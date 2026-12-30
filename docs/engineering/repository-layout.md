@@ -1,6 +1,6 @@
 # Repository layout
 
-**Status:** Baseline — established by [T1.1.1](../../WorkItems/work-items/E1-platform-deployment-and-engineering-foundation/F1.1-monorepo-and-modular-backend/T1.1.1-create-monorepo-solution-layout.md) (2026-12-30).  
+**Status:** Baseline — established by [T1.1.1](../WorkItems/work-items/E1-platform-deployment-and-engineering-foundation/F1.1-monorepo-and-modular-backend/T1.1.1-create-monorepo-solution-layout.md) (2026-12-30).  
 **Source of truth:** this page describes the actual repository layout; the target product architecture is in [Software Architecture Design v0.3](../Software%20Architecture%20Design%20v0.3.md) §12.
 
 ## Top-level areas
@@ -27,7 +27,7 @@ docs/                     Requirements, architecture, work items, engineering do
 tools/                    Repository automation and developer tooling
 ```
 
-Directories that belong to later work items contain only a `.gitkeep` placeholder until their work item lands. Do not infer progress from directory existence — progress is tracked in [STATUS.csv](../../WorkItems/STATUS.csv).
+Directories that belong to later work items contain only a `.gitkeep` placeholder until their work item lands. Do not infer progress from directory existence — progress is tracked in [STATUS.csv](../WorkItems/STATUS.csv).
 
 ## Toolchain and configuration
 
