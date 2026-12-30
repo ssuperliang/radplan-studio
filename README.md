@@ -5,7 +5,7 @@
 RadPlan Studio reconsiders the planning workflow around clinical safety, reproducibility, interoperability and usability. It keeps the clinically valuable capabilities of the Monaco 6.3 baseline, retires avoidable legacy patterns (PC-to-PC patient transfers, manual beam-model folder deployment, opaque optimizer controls, print-based review), and adds modern foundations: one shared browser/desktop client, signed one-click installers, unified DICOM and custom-API ingestion, object-centric multi-dataset navigation, isolated compute workers and durable crash recovery.
 
 > **Status: implementation started (platform foundation, E1/F1.1).**
-> The planning baseline (requirements, architecture, work breakdown) is in place and implementation has begun: T1.1.1 (monorepo solution layout) is in review — see [STATUS.csv](docs/WorkItems/STATUS.csv) for live task status.
+> The planning baseline (requirements, architecture, work breakdown) is in place and implementation has begun: T1.1.1 (monorepo solution layout) and T1.1.2 (ASP.NET Core host) are in review — see [STATUS.csv](docs/WorkItems/STATUS.csv) for live task status.
 
 ## Project status
 
@@ -15,7 +15,7 @@ RadPlan Studio reconsiders the planning workflow around clinical safety, reprodu
 | Software architecture | Draft v0.3 for review — 25 sections, `AR-001`–`AR-012`, 22 proposed ADRs, 16 interface contracts (`IF-01`–`IF-16`) | [Software Architecture Design v0.3](docs/Software%20Architecture%20Design%20v0.3.md) |
 | Work breakdown | Proposed backlog v1.0 — 5 epics, 25 features, 130 implementation tasks | [Work Items](docs/WorkItems/README.md) |
 | Tracking | Canonical status register — 160 items, all `Ready` | [STATUS.csv](docs/WorkItems/STATUS.csv) · [STATUS.md](docs/WorkItems/STATUS.md) |
-| Implementation | Started — E1/F1.1 platform foundation (T1.1.1 in review, 2026-12-30) | [STATUS.csv](docs/WorkItems/STATUS.csv) |
+| Implementation | Started — E1/F1.1 platform foundation (T1.1.1, T1.1.2 in review, 2026-12-30) | [STATUS.csv](docs/WorkItems/STATUS.csv) |
 
 ## Scope
 
@@ -86,11 +86,17 @@ Prerequisites: .NET SDK 10.0.1xx or later (see `global.json`), plus Node.js 22 a
 
 ```bash
 dotnet build RadPlanStudio.slnx -c Release
+dotnet test RadPlanStudio.slnx -c Release
+
+# Run the server host (http://localhost:5080)
+dotnet run --project apps/server/RadPlan.Server.csproj
+
+# Client workspace (no app packages yet — no-op until T1.2.1)
 pnpm install --frozen-lockfile
 pnpm build
 ```
 
-No client package exists yet — `pnpm build` is a no-op until the shared React shell lands in T1.2.1. See [docs/engineering/repository-layout.md](docs/engineering/repository-layout.md) for the toolchain and layout details.
+No client package exists yet — `pnpm build` is a no-op until the shared React shell lands in T1.2.1. See [docs/engineering/repository-layout.md](docs/engineering/repository-layout.md) for the toolchain and layout details, and [apps/server/README.md](apps/server/README.md) for the host endpoints and configuration.
 
 ## Repository layout
 

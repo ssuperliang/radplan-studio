@@ -1,6 +1,13 @@
 <Solution>
+  <Folder Name="/apps/">
+    <Project Path="apps/server/RadPlan.Server.csproj" />
+  </Folder>
   <Folder Name="/src/" />
   <Folder Name="/src/Contracts/">
     <Project Path="src/Contracts/RadPlan.Contracts/RadPlan.Contracts.csproj" />
+  </Folder>
+  <Folder Name="/tests/" />
+  <Folder Name="/tests/integration/">
+    <Project Path="tests/integration/RadPlan.Server.Tests/RadPlan.Server.Tests.csproj" />
   </Folder>
 </Solution>

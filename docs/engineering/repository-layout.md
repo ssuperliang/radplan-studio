@@ -57,11 +57,14 @@ pnpm build
 
 `pnpm build` currently reports "No projects matched the filters" and exits 0 until `apps/web/package.json` is added.
 
-## Current contents (baseline)
+## Current contents
 
-- .NET projects: `src/Contracts/RadPlan.Contracts/RadPlan.Contracts.csproj` (`net10.0` classlib, no business logic).
-- Frontend packages: none yet.
-- Native code, connectors, tests, deployment: directories only.
+- .NET projects:
+  - `src/Contracts/RadPlan.Contracts/RadPlan.Contracts.csproj` — `net10.0` class library, no business logic.
+  - `apps/server/RadPlan.Server.csproj` — ASP.NET Core host with `/health/live`, `/health/ready`, validated `Server` options and ProblemDetails error responses (T1.1.2). See [apps/server/README.md](../../apps/server/README.md).
+  - `tests/integration/RadPlan.Server.Tests/RadPlan.Server.Tests.csproj` — host integration tests (`WebApplicationFactory<Program>`).
+- Frontend packages: none yet (`apps/web` still a placeholder until T1.2.1).
+- Native code, connectors, deployment: directories only.
 
 ## Adding a new area or project
 
