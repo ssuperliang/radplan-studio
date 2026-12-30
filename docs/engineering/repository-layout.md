@@ -60,9 +60,11 @@ pnpm build
 ## Current contents
 
 - .NET projects:
-  - `src/Contracts/RadPlan.Contracts/RadPlan.Contracts.csproj` — `net10.0` class library, no business logic.
+  - `src/Contracts/RadPlan.Contracts/RadPlan.Contracts.csproj` — shared `net10.0` contracts (module identity marker `IModule`/`ModuleDescriptor`), no business logic.
+  - `src/Modules/<Name>/RadPlan.Modules.<Name>.Contracts` + `RadPlan.Modules.<Name>` — eight module pairs (Patient, Imaging, Structures, Planning, Dose, Approval, Interoperability, Workspace). Each `*.Contracts` project is the public boundary; implementations are referenced only by composition roots. Boundary rules and the dependency matrix: [docs/architecture/module-boundaries.md](../architecture/module-boundaries.md) (T1.1.3).
   - `apps/server/RadPlan.Server.csproj` — ASP.NET Core host with `/health/live`, `/health/ready`, validated `Server` options and ProblemDetails error responses (T1.1.2). See [apps/server/README.md](../../apps/server/README.md).
   - `tests/integration/RadPlan.Server.Tests/RadPlan.Server.Tests.csproj` — host integration tests (`WebApplicationFactory<Program>`).
+  - `tests/unit/RadPlan.Architecture.Tests/RadPlan.Architecture.Tests.csproj` — module boundary enforcement over `.csproj` and compiled assembly references.
 - Frontend packages: none yet (`apps/web` still a placeholder until T1.2.1).
 - Native code, connectors, deployment: directories only.
 

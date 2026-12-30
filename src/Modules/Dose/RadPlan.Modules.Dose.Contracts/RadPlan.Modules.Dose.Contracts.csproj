@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>RadPlan.Modules.Dose.Contracts</AssemblyName>
+    <RootNamespace>RadPlan.Modules.Dose.Contracts</RootNamespace>
+    <Description>Public application contract for the Dose module boundary (no implementation).</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\Contracts\RadPlan.Contracts\RadPlan.Contracts.csproj" />
+    <ProjectReference Include="..\..\Patient\RadPlan.Modules.Patient.Contracts\RadPlan.Modules.Patient.Contracts.csproj" />
+    <ProjectReference Include="..\..\Planning\RadPlan.Modules.Planning.Contracts\RadPlan.Modules.Planning.Contracts.csproj" />
+  </ItemGroup>
+
+</Project>

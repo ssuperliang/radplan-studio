@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>RadPlan.Modules.Approval.Contracts</AssemblyName>
+    <RootNamespace>RadPlan.Modules.Approval.Contracts</RootNamespace>
+    <Description>Public application contract for the Approval module boundary (no implementation).</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\Contracts\RadPlan.Contracts\RadPlan.Contracts.csproj" />
+    <ProjectReference Include="..\..\Patient\RadPlan.Modules.Patient.Contracts\RadPlan.Modules.Patient.Contracts.csproj" />
+    <ProjectReference Include="..\..\Planning\RadPlan.Modules.Planning.Contracts\RadPlan.Modules.Planning.Contracts.csproj" />
+    <ProjectReference Include="..\..\Dose\RadPlan.Modules.Dose.Contracts\RadPlan.Modules.Dose.Contracts.csproj" />
+  </ItemGroup>
+
+</Project>

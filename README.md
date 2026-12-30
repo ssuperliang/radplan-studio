@@ -5,7 +5,7 @@
 RadPlan Studio reconsiders the planning workflow around clinical safety, reproducibility, interoperability and usability. It keeps the clinically valuable capabilities of the Monaco 6.3 baseline, retires avoidable legacy patterns (PC-to-PC patient transfers, manual beam-model folder deployment, opaque optimizer controls, print-based review), and adds modern foundations: one shared browser/desktop client, signed one-click installers, unified DICOM and custom-API ingestion, object-centric multi-dataset navigation, isolated compute workers and durable crash recovery.
 
 > **Status: implementation started (platform foundation, E1/F1.1).**
-> The planning baseline (requirements, architecture, work breakdown) is in place and implementation has begun: T1.1.1 (monorepo solution layout) and T1.1.2 (ASP.NET Core host) are in review — see [STATUS.csv](docs/WorkItems/STATUS.csv) for live task status.
+> The planning baseline (requirements, architecture, work breakdown) is in place and implementation has begun: T1.1.1 (monorepo solution layout), T1.1.2 (ASP.NET Core host) and T1.1.3 (module boundaries) are in review — see [STATUS.csv](docs/WorkItems/STATUS.csv) for live task status.
 
 ## Project status
 
@@ -14,8 +14,8 @@ RadPlan Studio reconsiders the planning workflow around clinical safety, reprodu
 | Functional requirements | Proposed baseline v1 — 189 requirements (`TPS-FR-001`–`TPS-FR-189`) | [Functional Requirements Specification](docs/Functional%20Requirements%20Specification.md) |
 | Software architecture | Draft v0.3 for review — 25 sections, `AR-001`–`AR-012`, 22 proposed ADRs, 16 interface contracts (`IF-01`–`IF-16`) | [Software Architecture Design v0.3](docs/Software%20Architecture%20Design%20v0.3.md) |
 | Work breakdown | Proposed backlog v1.0 — 5 epics, 25 features, 130 implementation tasks | [Work Items](docs/WorkItems/README.md) |
-| Tracking | Canonical status register — 160 items, all `Ready` | [STATUS.csv](docs/WorkItems/STATUS.csv) · [STATUS.md](docs/WorkItems/STATUS.md) |
-| Implementation | Started — E1/F1.1 platform foundation (T1.1.1, T1.1.2 in review, 2026-12-30) | [STATUS.csv](docs/WorkItems/STATUS.csv) |
+| Tracking | Canonical status register — 160 items (3 tasks in `Review`, rest `Ready`) | [STATUS.csv](docs/WorkItems/STATUS.csv) · [STATUS.md](docs/WorkItems/STATUS.md) |
+| Implementation | Started — E1/F1.1 platform foundation (T1.1.1–T1.1.3 in review, 2026-12-31) | [STATUS.csv](docs/WorkItems/STATUS.csv) |
 
 ## Scope
 
@@ -111,7 +111,7 @@ docs/         requirements and architecture · WorkItems/ · engineering/ · adr
 tools/        repository automation
 ```
 
-Directories belonging to later work items contain a `.gitkeep` placeholder. The annotated layout, toolchain and ownership rules are in [docs/engineering/repository-layout.md](docs/engineering/repository-layout.md); the target product tree is defined in [architecture §12](docs/Software%20Architecture%20Design%20v0.3.md).
+Directories belonging to later work items contain a `.gitkeep` placeholder. The annotated layout, toolchain and ownership rules are in [docs/engineering/repository-layout.md](docs/engineering/repository-layout.md); the eight module boundaries and their enforced dependency matrix are in [docs/architecture/module-boundaries.md](docs/architecture/module-boundaries.md); the target product tree is defined in [architecture §12](docs/Software%20Architecture%20Design%20v0.3.md).
 
 The documents baseline remains:
 

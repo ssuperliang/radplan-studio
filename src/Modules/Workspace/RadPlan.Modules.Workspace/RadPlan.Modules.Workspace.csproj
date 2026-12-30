@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>RadPlan.Modules.Workspace</AssemblyName>
+    <RootNamespace>RadPlan.Modules.Workspace</RootNamespace>
+    <Description>Implementation assembly for the Workspace module. Cross-module access goes through contract assemblies only.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\RadPlan.Modules.Workspace.Contracts\RadPlan.Modules.Workspace.Contracts.csproj" />
+    <ProjectReference Include="..\..\..\Contracts\RadPlan.Contracts\RadPlan.Contracts.csproj" />
+    <ProjectReference Include="..\..\Patient\RadPlan.Modules.Patient.Contracts\RadPlan.Modules.Patient.Contracts.csproj" />
+    <ProjectReference Include="..\..\Imaging\RadPlan.Modules.Imaging.Contracts\RadPlan.Modules.Imaging.Contracts.csproj" />
+    <ProjectReference Include="..\..\Structures\RadPlan.Modules.Structures.Contracts\RadPlan.Modules.Structures.Contracts.csproj" />
+    <ProjectReference Include="..\..\Planning\RadPlan.Modules.Planning.Contracts\RadPlan.Modules.Planning.Contracts.csproj" />
+    <ProjectReference Include="..\..\Dose\RadPlan.Modules.Dose.Contracts\RadPlan.Modules.Dose.Contracts.csproj" />
+    <ProjectReference Include="..\..\Approval\RadPlan.Modules.Approval.Contracts\RadPlan.Modules.Approval.Contracts.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>RadPlan.Modules.Imaging</AssemblyName>
+    <RootNamespace>RadPlan.Modules.Imaging</RootNamespace>
+    <Description>Implementation assembly for the Imaging module. Cross-module access goes through contract assemblies only.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\RadPlan.Modules.Imaging.Contracts\RadPlan.Modules.Imaging.Contracts.csproj" />
+    <ProjectReference Include="..\..\..\Contracts\RadPlan.Contracts\RadPlan.Contracts.csproj" />
+    <ProjectReference Include="..\..\Patient\RadPlan.Modules.Patient.Contracts\RadPlan.Modules.Patient.Contracts.csproj" />
+  </ItemGroup>
+
+</Project>

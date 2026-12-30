@@ -1,0 +1,34 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.5" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\src\Modules\Patient\RadPlan.Modules.Patient.Contracts\RadPlan.Modules.Patient.Contracts.csproj" />
+    <ProjectReference Include="..\..\..\src\Modules\Patient\RadPlan.Modules.Patient\RadPlan.Modules.Patient.csproj" />
+    <ProjectReference Include="..\..\..\src\Modules\Imaging\RadPlan.Modules.Imaging.Contracts\RadPlan.Modules.Imaging.Contracts.csproj" />
+    <ProjectReference Include="..\..\..\src\Modules\Imaging\RadPlan.Modules.Imaging\RadPlan.Modules.Imaging.csproj" />
+    <ProjectReference Include="..\..\..\src\Modules\Structures\RadPlan.Modules.Structures.Contracts\RadPlan.Modules.Structures.Contracts.csproj" />
+    <ProjectReference Include="..\..\..\src\Modules\Structures\RadPlan.Modules.Structures\RadPlan.Modules.Structures.csproj" />
+    <ProjectReference Include="..\..\..\src\Modules\Planning\RadPlan.Modules.Planning.Contracts\RadPlan.Modules.Planning.Contracts.csproj" />
+    <ProjectReference Include="..\..\..\src\Modules\Planning\RadPlan.Modules.Planning\RadPlan.Modules.Planning.csproj" />
+    <ProjectReference Include="..\..\..\src\Modules\Dose\RadPlan.Modules.Dose.Contracts\RadPlan.Modules.Dose.Contracts.csproj" />
+    <ProjectReference Include="..\..\..\src\Modules\Dose\RadPlan.Modules.Dose\RadPlan.Modules.Dose.csproj" />
+    <ProjectReference Include="..\..\..\src\Modules\Approval\RadPlan.Modules.Approval.Contracts\RadPlan.Modules.Approval.Contracts.csproj" />
+    <ProjectReference Include="..\..\..\src\Modules\Approval\RadPlan.Modules.Approval\RadPlan.Modules.Approval.csproj" />
+    <ProjectReference Include="..\..\..\src\Modules\Interoperability\RadPlan.Modules.Interoperability.Contracts\RadPlan.Modules.Interoperability.Contracts.csproj" />
+    <ProjectReference Include="..\..\..\src\Modules\Interoperability\RadPlan.Modules.Interoperability\RadPlan.Modules.Interoperability.csproj" />
+    <ProjectReference Include="..\..\..\src\Modules\Workspace\RadPlan.Modules.Workspace.Contracts\RadPlan.Modules.Workspace.Contracts.csproj" />
+    <ProjectReference Include="..\..\..\src\Modules\Workspace\RadPlan.Modules.Workspace\RadPlan.Modules.Workspace.csproj" />
+  </ItemGroup>
+
+</Project>

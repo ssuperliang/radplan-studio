@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>RadPlan.Modules.Planning.Contracts</AssemblyName>
+    <RootNamespace>RadPlan.Modules.Planning.Contracts</RootNamespace>
+    <Description>Public application contract for the Planning module boundary (no implementation).</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\Contracts\RadPlan.Contracts\RadPlan.Contracts.csproj" />
+    <ProjectReference Include="..\..\Patient\RadPlan.Modules.Patient.Contracts\RadPlan.Modules.Patient.Contracts.csproj" />
+    <ProjectReference Include="..\..\Structures\RadPlan.Modules.Structures.Contracts\RadPlan.Modules.Structures.Contracts.csproj" />
+  </ItemGroup>
+
+</Project>

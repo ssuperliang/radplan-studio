@@ -6,8 +6,44 @@
   <Folder Name="/src/Contracts/">
     <Project Path="src/Contracts/RadPlan.Contracts/RadPlan.Contracts.csproj" />
   </Folder>
+  <Folder Name="/src/Modules/" />
+  <Folder Name="/src/Modules/Approval/">
+    <Project Path="src/Modules/Approval/RadPlan.Modules.Approval.Contracts/RadPlan.Modules.Approval.Contracts.csproj" />
+    <Project Path="src/Modules/Approval/RadPlan.Modules.Approval/RadPlan.Modules.Approval.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/Dose/">
+    <Project Path="src/Modules/Dose/RadPlan.Modules.Dose.Contracts/RadPlan.Modules.Dose.Contracts.csproj" />
+    <Project Path="src/Modules/Dose/RadPlan.Modules.Dose/RadPlan.Modules.Dose.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/Imaging/">
+    <Project Path="src/Modules/Imaging/RadPlan.Modules.Imaging.Contracts/RadPlan.Modules.Imaging.Contracts.csproj" />
+    <Project Path="src/Modules/Imaging/RadPlan.Modules.Imaging/RadPlan.Modules.Imaging.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/Interoperability/">
+    <Project Path="src/Modules/Interoperability/RadPlan.Modules.Interoperability.Contracts/RadPlan.Modules.Interoperability.Contracts.csproj" />
+    <Project Path="src/Modules/Interoperability/RadPlan.Modules.Interoperability/RadPlan.Modules.Interoperability.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/Patient/">
+    <Project Path="src/Modules/Patient/RadPlan.Modules.Patient.Contracts/RadPlan.Modules.Patient.Contracts.csproj" />
+    <Project Path="src/Modules/Patient/RadPlan.Modules.Patient/RadPlan.Modules.Patient.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/Planning/">
+    <Project Path="src/Modules/Planning/RadPlan.Modules.Planning.Contracts/RadPlan.Modules.Planning.Contracts.csproj" />
+    <Project Path="src/Modules/Planning/RadPlan.Modules.Planning/RadPlan.Modules.Planning.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/Structures/">
+    <Project Path="src/Modules/Structures/RadPlan.Modules.Structures.Contracts/RadPlan.Modules.Structures.Contracts.csproj" />
+    <Project Path="src/Modules/Structures/RadPlan.Modules.Structures/RadPlan.Modules.Structures.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/Workspace/">
+    <Project Path="src/Modules/Workspace/RadPlan.Modules.Workspace.Contracts/RadPlan.Modules.Workspace.Contracts.csproj" />
+    <Project Path="src/Modules/Workspace/RadPlan.Modules.Workspace/RadPlan.Modules.Workspace.csproj" />
+  </Folder>
   <Folder Name="/tests/" />
   <Folder Name="/tests/integration/">
     <Project Path="tests/integration/RadPlan.Server.Tests/RadPlan.Server.Tests.csproj" />
+  </Folder>
+  <Folder Name="/tests/unit/">
+    <Project Path="tests/unit/RadPlan.Architecture.Tests/RadPlan.Architecture.Tests.csproj" />
   </Folder>
 </Solution>
