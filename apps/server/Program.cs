@@ -1,4 +1,6 @@
+using RadPlan.Capabilities;
 using RadPlan.Contracts.Errors;
+using RadPlan.Server.Capabilities;
 using RadPlan.Server.Configuration;
 using RadPlan.Server.Health;
 using RadPlan.Server.OpenApi;
@@ -26,8 +28,11 @@ builder.Services.AddProblemDetails(options =>
 {
     options.CustomizeProblemDetails = context =>
     {
-        var status = context.ProblemDetails.Status ?? context.HttpContext.Response.StatusCode;
-        context.ProblemDetails.Extensions["code"] = RadPlanErrorCodes.ForStatusCode(status);
+        if (!context.ProblemDetails.Extensions.ContainsKey("code"))
+        {
+            var status = context.ProblemDetails.Status ?? context.HttpContext.Response.StatusCode;
+            context.ProblemDetails.Extensions["code"] = RadPlanErrorCodes.ForStatusCode(status);
+        }
     };
 });
 
@@ -39,6 +44,10 @@ builder.Services.AddOpenApi(RadPlanOpenApiDocument.DocumentName, options =>
 builder.Services.AddHealthChecks()
     .AddCheck<SelfHealthCheck>("self", tags: [HealthCheckTags.Ready]);
 
+// Site capability registry: gates modalities, engines, workflows and interfaces by licence,
+// commissioning and regional authorization (TPS-FR-126/164). Invalid configuration fails startup.
+builder.Services.AddCapabilityRegistry(builder.Configuration);
+
 var app = builder.Build();
 
 // Uniform ProblemDetails responses for unhandled errors and empty status-code responses.
@@ -47,6 +56,7 @@ app.UseStatusCodePages();
 
 app.MapOpenApi();
 app.MapHealthEndpoints();
+app.MapCapabilityEndpoints();
 
 app.Run();
 

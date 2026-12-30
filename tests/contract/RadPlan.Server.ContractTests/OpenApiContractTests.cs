@@ -60,6 +60,10 @@ public sealed class OpenApiContractTests : IClassFixture<WebApplicationFactory<P
         Assert.Contains("EntityId", schemas.Select(pair => pair.Key));
         Assert.Contains("HealthResponse", schemas.Select(pair => pair.Key));
         Assert.Contains("HealthCheckEntry", schemas.Select(pair => pair.Key));
+        Assert.Contains("CapabilityOverview", schemas.Select(pair => pair.Key));
+        Assert.Contains("CapabilityAvailability", schemas.Select(pair => pair.Key));
+        Assert.Contains("CapabilityBlocker", schemas.Select(pair => pair.Key));
+        Assert.DoesNotContain("ProblemDetails", schemas.Select(pair => pair.Key));
 
         var parameters = document["components"]!["parameters"]!.AsObject();
         Assert.Equal("limit", parameters["Limit"]?["name"]?.GetValue<string>());
@@ -68,6 +72,8 @@ public sealed class OpenApiContractTests : IClassFixture<WebApplicationFactory<P
         var paths = document["paths"]!.AsObject();
         Assert.Contains("/health/live", paths.Select(pair => pair.Key));
         Assert.Contains("/health/ready", paths.Select(pair => pair.Key));
+        Assert.Contains("/api/v1/capabilities", paths.Select(pair => pair.Key));
+        Assert.Contains("/api/v1/capabilities/{capabilityKey}", paths.Select(pair => pair.Key));
     }
 
     [Fact]
@@ -97,6 +103,56 @@ public sealed class OpenApiContractTests : IClassFixture<WebApplicationFactory<P
         Assert.Equal(PageRequest.MaxLimit, limitSchema["maximum"]?.GetValue<int>());
         Assert.Equal(1, limitSchema["minimum"]?.GetValue<int>());
         Assert.Equal(PageRequest.DefaultLimit, limitSchema["default"]?.GetValue<int>());
+    }
+
+    [Fact]
+    public async Task Declared_problem_responses_use_the_canonical_problem_schema()
+    {
+        var document = await LoadSnapshotAsync();
+        var detail = document["paths"]!["/api/v1/capabilities/{capabilityKey}"]!["get"]!["responses"]!["404"]!;
+        var schemaRef = detail["content"]!["application/problem+json"]!["schema"]!["$ref"]?.GetValue<string>();
+
+        Assert.Equal("#/components/schemas/Problem", schemaRef);
+    }
+
+    [Fact]
+    public async Task Capability_overview_response_conforms_to_declared_schemas()
+    {
+        using var client = _factory.CreateClient();
+        using var response = await client.GetAsync("/api/v1/capabilities");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        var document = await LoadSnapshotAsync();
+        var schemas = document["components"]!["schemas"]!;
+        var payload = JsonNode.Parse(await response.Content.ReadAsStringAsync())!.AsObject();
+
+        AssertPropertiesMatchSchema(payload, schemas["CapabilityOverview"]!);
+        foreach (var capability in payload["capabilities"]!.AsArray())
+        {
+            AssertPropertiesMatchSchema(capability!.AsObject(), schemas["CapabilityAvailability"]!);
+            foreach (var blocker in capability!["blockers"]!.AsArray())
+            {
+                AssertPropertiesMatchSchema(blocker!.AsObject(), schemas["CapabilityBlocker"]!);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task Unknown_capability_returns_not_found_problem_conforming_to_schema()
+    {
+        using var client = _factory.CreateClient();
+        using var response = await client.GetAsync("/api/v1/capabilities/modality.made-up");
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+
+        var raw = await response.Content.ReadAsStringAsync();
+        var problem = JsonSerializer.Deserialize<ProblemDocument>(raw, WebJson);
+
+        Assert.NotNull(problem);
+        Assert.Equal(RadPlanErrorCodes.NotFound, problem.Code);
+        Assert.False(string.IsNullOrWhiteSpace(problem.TraceId));
+        await AssertProblemPropertiesAreDeclaredAsync(raw);
     }
 
     [Fact]
@@ -152,6 +208,16 @@ public sealed class OpenApiContractTests : IClassFixture<WebApplicationFactory<P
 
         Assert.All(actualProperties, name => Assert.Contains(name, declaredProperties));
         Assert.All(required, name => Assert.Contains(name, actualProperties));
+    }
+
+    private static void AssertPropertiesMatchSchema(JsonObject payload, JsonNode schema)
+    {
+        var declared = schema["properties"]!.AsObject().Select(pair => pair.Key).ToHashSet(StringComparer.Ordinal);
+        var required = schema["required"]!.AsArray().Select(node => node!.GetValue<string>()).ToHashSet(StringComparer.Ordinal);
+        var actual = payload.Select(pair => pair.Key).ToHashSet(StringComparer.Ordinal);
+
+        Assert.All(actual, name => Assert.Contains(name, declared));
+        Assert.All(required, name => Assert.Contains(name, actual));
     }
 
     private async Task AssertProblemPropertiesAreDeclaredAsync(string rawJson)

@@ -3,6 +3,9 @@
     <Project Path="apps/server/RadPlan.Server.csproj" />
   </Folder>
   <Folder Name="/src/" />
+  <Folder Name="/src/BuildingBlocks/">
+    <Project Path="src/BuildingBlocks/RadPlan.Capabilities/RadPlan.Capabilities.csproj" />
+  </Folder>
   <Folder Name="/src/Contracts/">
     <Project Path="src/Contracts/RadPlan.Contracts/RadPlan.Contracts.csproj" />
   </Folder>
@@ -48,6 +51,7 @@
   </Folder>
   <Folder Name="/tests/unit/">
     <Project Path="tests/unit/RadPlan.Architecture.Tests/RadPlan.Architecture.Tests.csproj" />
+    <Project Path="tests/unit/RadPlan.Capabilities.Tests/RadPlan.Capabilities.Tests.csproj" />
     <Project Path="tests/unit/RadPlan.Contracts.Tests/RadPlan.Contracts.Tests.csproj" />
   </Folder>
 </Solution>

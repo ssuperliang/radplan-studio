@@ -11,6 +11,7 @@ apps/desktop/             Windows/macOS desktop host and installer packaging (T1
 apps/server/              ASP.NET Core modular-monolith host (T1.1.2)
 apps/compute-worker/      Isolated CPU/GPU compute worker host (T4.2.1)
 src/BuildingBlocks/       Cross-cutting technical building blocks
+src/BuildingBlocks/       Cross-cutting platform building blocks (RadPlan.Capabilities)
 src/Contracts/            Shared contracts: RadPlan.Contracts (.NET), openapi/ (versioned
                           OpenAPI snapshots), RadPlan.Contracts.Client (generated TypeScript client)
 src/Modules/              Clinical and platform modules (patient, imaging, structures, planning,
@@ -66,10 +67,12 @@ pnpm --filter @radplan/contracts-client generate
 - .NET projects:
   - `src/Contracts/RadPlan.Contracts/RadPlan.Contracts.csproj` — shared `net10.0` contracts (module markers, `RadPlanErrorCodes`, `ProblemDocument`, `PageRequest`/`PageResponse<T>`), no business logic.
   - `src/Modules/<Name>/RadPlan.Modules.<Name>.Contracts` + `RadPlan.Modules.<Name>` — eight module pairs (Patient, Imaging, Structures, Planning, Dose, Approval, Interoperability, Workspace). Each `*.Contracts` project is the public boundary; implementations are referenced only by composition roots. Boundary rules and the dependency matrix: [docs/architecture/module-boundaries.md](../architecture/module-boundaries.md) (T1.1.3).
-  - `apps/server/RadPlan.Server.csproj` — ASP.NET Core host with `/health/live`, `/health/ready`, validated `Server` options and ProblemDetails error responses (T1.1.2). See [apps/server/README.md](../../apps/server/README.md).
-  - `tests/integration/RadPlan.Server.Tests/RadPlan.Server.Tests.csproj` — host integration tests (`WebApplicationFactory<Program>`).
+  - `apps/server/RadPlan.Server.csproj` — ASP.NET Core host with `/health/live`, `/health/ready`, `/api/v1/capabilities` (T1.1.5), validated `Server`/`Capabilities` options and ProblemDetails error responses. See [apps/server/README.md](../../apps/server/README.md).
+  - `src/BuildingBlocks/RadPlan.Capabilities/RadPlan.Capabilities.csproj` — site capability registry (configuration model, startup validation, evaluation against licences/commissioning/regional authorization) and the reusable `RequireCapability` endpoint filter (T1.1.5).
+  - `tests/integration/RadPlan.Server.Tests/RadPlan.Server.Tests.csproj` — host integration tests (`WebApplicationFactory<Program>`) and capability-gate pipeline tests (TestServer).
   - `tests/unit/RadPlan.Architecture.Tests/RadPlan.Architecture.Tests.csproj` — module boundary enforcement over `.csproj` and compiled assembly references.
   - `tests/unit/RadPlan.Contracts.Tests/RadPlan.Contracts.Tests.csproj` — error-code and pagination primitive tests.
+  - `tests/unit/RadPlan.Capabilities.Tests/RadPlan.Capabilities.Tests.csproj` — capability registry evaluation, catalog integrity and configuration-validation tests.
   - `tests/contract/RadPlan.Server.ContractTests/RadPlan.Server.ContractTests.csproj` — server OpenAPI document vs committed snapshot, plus live problem/health payload conformance.
 - Contract artifacts: `src/Contracts/openapi/radplan-api-v1.json` (server-generated OpenAPI v1 snapshot) and `src/Contracts/RadPlan.Contracts.Client` (`@radplan/contracts-client`: generated `src/schema.d.ts`, `createRadPlanClient`, `toProblemError`, vitest suite).
 - Frontend app packages: none yet (`apps/web` still a placeholder until T1.2.1).

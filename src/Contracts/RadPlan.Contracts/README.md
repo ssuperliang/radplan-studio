@@ -6,6 +6,8 @@ This project is the single place for cross-module and client/backend contract
 building blocks:
 
 - `Modules/` — module boundary markers (`IModule`, `ModuleDescriptor`).
+- `Capabilities/` — capability keys/catalog, blocker codes, status/availability read models and
+  `ICapabilityRegistry` (site gating by licence, commissioning and regional authorization).
 - `Errors/` — `RadPlanErrorCodes` (stable `code` values for RFC 9457 problem responses)
   and `ProblemDocument` (the wire shape mirrored by the OpenAPI `Problem` schema).
 - `Pagination/` — `PageRequest` (cursor + bounded limit, default 50, max 200) and

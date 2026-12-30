@@ -6,7 +6,7 @@
 
 ## Versioning
 
-- The contract is versioned by document: `radplan-api-v1.json` (`info.version` `1.0.0`). Business endpoints live under `/api/v1` when they arrive; the current document covers the host's health endpoints and the shared components below.
+- The contract is versioned by document: `radplan-api-v1.json` (`info.version` `1.0.0`). Business endpoints live under `/api/v1`; the current document covers the host's health endpoints, the capability read model (`/api/v1/capabilities`) and the shared components below.
 - Additive, backwards-compatible changes (new optional fields, new endpoints, new error codes) bump the minor version inside v1.
 - Breaking changes (removed/renamed fields, changed types or required semantics) require a new document (`radplan-api-v2.json`) and a new `/api/v2` prefix; v1 stays available until clients migrate.
 - Payload-level schema versions for geometry/dose/manifests follow architecture §20 (`schemaVersion`), independently of the HTTP document version.
@@ -34,7 +34,7 @@ All non-2xx responses use RFC 9457 `application/problem+json` with a stable `cod
 | `type` / `detail` / `instance` | no | RFC 9457 details; `detail` must be actionable for this occurrence. |
 | `errors` | no | Field-level validation failures, keyed by JSON path (`{"beams[0].energyMv": ["must be greater than 0"]}`). |
 
-Codes are defined in `RadPlanErrorCodes` (`src/Contracts/RadPlan.Contracts/Errors`): `validation_failed` (400), `unauthorized` (401), `forbidden` (403), `not_found` (404), `method_not_allowed` (405), `conflict` (409), `revision_conflict` (409/412), `precondition_failed` (412), `unsupported_media_type` (415), `rate_limited` (429), `internal_error` (5xx), `service_unavailable` (503). Unknown statuses fall back to `http_<status>` so `code` is always present. The wire shape is mirrored by `ProblemDocument`, the OpenAPI `Problem` schema and the generated TypeScript `components["schemas"]["Problem"]`; a contract test asserts the property sets match.
+Codes are defined in `RadPlanErrorCodes` (`src/Contracts/RadPlan.Contracts/Errors`): `validation_failed` (400), `unauthorized` (401), `forbidden` (403), `not_found` (404), `method_not_allowed` (405), `conflict` (409), `revision_conflict` (409/412), `precondition_failed` (412), `unsupported_media_type` (415), `rate_limited` (429), `capability_unavailable` (403, set explicitly when a capability gate blocks an endpoint), `internal_error` (5xx), `service_unavailable` (503). Unknown statuses fall back to `http_<status>` so `code` is always present. The wire shape is mirrored by `ProblemDocument`, the OpenAPI `Problem` schema and the generated TypeScript `components["schemas"]["Problem"]`; a contract test asserts the property sets match.
 
 Conflict handling follows architecture §18.2: clinical writes carry an expected revision and an idempotency key; concurrent edits return 409/412 (`conflict` / `revision_conflict`) — never silent last-write-wins. Long-running operations return `202 Accepted` with a job URI.
 
@@ -74,5 +74,6 @@ pnpm --filter @radplan/contracts-client test
 ```
 
 - `tests/contract/RadPlan.Server.ContractTests` fails when the server document, the committed snapshot and the live problem/health payloads diverge, or when the `Problem` schema and `ProblemDocument` properties differ.
+- Declared `application/problem+json` responses always reference the canonical `Problem` schema; the host transformer replaces the framework `ProblemDetails` reference and removes the duplicate schema.
 - The client package's `schema.test.ts` fails when `src/schema.d.ts` is stale relative to the snapshot. CI (T1.4.1) will run both checks and reject drift.
-- The TypeScript package exposes `createRadPlanClient` (typed `openapi-fetch` client) and `toProblemError` (normalizes any problem response to `RadPlanApiError` preserving `code` and `traceId`). Do not hand-write transport types in application code; import them from `@radplan/contracts-client`.
+- The TypeScript package exposes `createRadPlanClient` (typed `openapi-fetch` client), `toProblemError` (normalizes any problem response to `RadPlanApiError` preserving `code` and `traceId`) and `createCapabilityGate` (UI gate built from `GET /api/v1/capabilities`, see [capability-registry.md](capability-registry.md)). Do not hand-write transport types in application code; import them from `@radplan/contracts-client`.

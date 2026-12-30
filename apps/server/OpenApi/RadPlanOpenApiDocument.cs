@@ -38,6 +38,38 @@ internal static class RadPlanOpenApiDocument
         components.Parameters["Limit"] = CreateLimitParameter();
         components.Parameters["Cursor"] = CreateCursorParameter();
 
+        // Endpoints declaring .ProducesProblem() initially reference the framework's weaker
+        // ProblemDetails schema (no code/traceId). Point every problem+json response at the
+        // canonical Problem schema and drop the unused generated type so generated clients see a
+        // single error envelope.
+        foreach (var path in document.Paths.Values)
+        {
+            if (path is not OpenApiPathItem pathItem || pathItem.Operations is null)
+            {
+                continue;
+            }
+
+            foreach (var operation in pathItem.Operations.Values)
+            {
+                if (operation.Responses is null)
+                {
+                    continue;
+                }
+
+                foreach (var response in operation.Responses.Values)
+                {
+                    if (response.Content is not null
+                        && response.Content.TryGetValue("application/problem+json", out var mediaType)
+                        && mediaType.Schema is not null)
+                    {
+                        mediaType.Schema = new OpenApiSchemaReference("Problem", document);
+                    }
+                }
+            }
+        }
+
+        components.Schemas.Remove("ProblemDetails");
+
         return Task.CompletedTask;
     }
 
