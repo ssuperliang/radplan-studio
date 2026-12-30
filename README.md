@@ -5,7 +5,7 @@
 RadPlan Studio reconsiders the planning workflow around clinical safety, reproducibility, interoperability and usability. It keeps the clinically valuable capabilities of the Monaco 6.3 baseline, retires avoidable legacy patterns (PC-to-PC patient transfers, manual beam-model folder deployment, opaque optimizer controls, print-based review), and adds modern foundations: one shared browser/desktop client, signed one-click installers, unified DICOM and custom-API ingestion, object-centric multi-dataset navigation, isolated compute workers and durable crash recovery.
 
 > **Status: implementation started (platform foundation, E1/F1.1).**
-> The planning baseline (requirements, architecture, work breakdown) is in place and implementation has begun: T1.1.1 (monorepo solution layout), T1.1.2 (ASP.NET Core host) and T1.1.3 (module boundaries) are in review — see [STATUS.csv](docs/WorkItems/STATUS.csv) for live task status.
+> The planning baseline (requirements, architecture, work breakdown) is in place and implementation has begun: T1.1.1 (monorepo solution layout), T1.1.2 (ASP.NET Core host), T1.1.3 (module boundaries) and T1.1.4 (contract generation) are in review — see [STATUS.csv](docs/WorkItems/STATUS.csv) for live task status.
 
 ## Project status
 
@@ -14,8 +14,8 @@ RadPlan Studio reconsiders the planning workflow around clinical safety, reprodu
 | Functional requirements | Proposed baseline v1 — 189 requirements (`TPS-FR-001`–`TPS-FR-189`) | [Functional Requirements Specification](docs/Functional%20Requirements%20Specification.md) |
 | Software architecture | Draft v0.3 for review — 25 sections, `AR-001`–`AR-012`, 22 proposed ADRs, 16 interface contracts (`IF-01`–`IF-16`) | [Software Architecture Design v0.3](docs/Software%20Architecture%20Design%20v0.3.md) |
 | Work breakdown | Proposed backlog v1.0 — 5 epics, 25 features, 130 implementation tasks | [Work Items](docs/WorkItems/README.md) |
-| Tracking | Canonical status register — 160 items (3 tasks in `Review`, rest `Ready`) | [STATUS.csv](docs/WorkItems/STATUS.csv) · [STATUS.md](docs/WorkItems/STATUS.md) |
-| Implementation | Started — E1/F1.1 platform foundation (T1.1.1–T1.1.3 in review, 2026-12-31) | [STATUS.csv](docs/WorkItems/STATUS.csv) |
+| Tracking | Canonical status register — 160 items (4 tasks in `Review`, rest `Ready`) | [STATUS.csv](docs/WorkItems/STATUS.csv) · [STATUS.md](docs/WorkItems/STATUS.md) |
+| Implementation | Started — E1/F1.1 platform foundation (T1.1.1–T1.1.4 in review, 2026-12-31) | [STATUS.csv](docs/WorkItems/STATUS.csv) |
 
 ## Scope
 
@@ -91,12 +91,17 @@ dotnet test RadPlanStudio.slnx -c Release
 # Run the server host (http://localhost:5080)
 dotnet run --project apps/server/RadPlan.Server.csproj
 
-# Client workspace (no app packages yet — no-op until T1.2.1)
+# JavaScript workspace (contracts client; the React app lands in T1.2.1)
 pnpm install --frozen-lockfile
 pnpm build
+pnpm test
+
+# Refresh the OpenAPI snapshot and regenerate the TypeScript client
+RADPLAN_UPDATE_OPENAPI_SNAPSHOT=1 dotnet test tests/contract/RadPlan.Server.ContractTests/RadPlan.Server.ContractTests.csproj -c Release
+pnpm --filter @radplan/contracts-client generate
 ```
 
-No client package exists yet — `pnpm build` is a no-op until the shared React shell lands in T1.2.1. See [docs/engineering/repository-layout.md](docs/engineering/repository-layout.md) for the toolchain and layout details, and [apps/server/README.md](apps/server/README.md) for the host endpoints and configuration.
+The shared React shell lands in `apps/web` at T1.2.1; the workspace currently contains the generated TypeScript client (`@radplan/contracts-client`). See [docs/engineering/repository-layout.md](docs/engineering/repository-layout.md) for the toolchain and layout details, [apps/server/README.md](apps/server/README.md) for the host endpoints and configuration, and [docs/architecture/api-contract-conventions.md](docs/architecture/api-contract-conventions.md) for errors, IDs, units, pagination and the contract generation workflow.
 
 ## Repository layout
 
@@ -111,7 +116,7 @@ docs/         requirements and architecture · WorkItems/ · engineering/ · adr
 tools/        repository automation
 ```
 
-Directories belonging to later work items contain a `.gitkeep` placeholder. The annotated layout, toolchain and ownership rules are in [docs/engineering/repository-layout.md](docs/engineering/repository-layout.md); the eight module boundaries and their enforced dependency matrix are in [docs/architecture/module-boundaries.md](docs/architecture/module-boundaries.md); the target product tree is defined in [architecture §12](docs/Software%20Architecture%20Design%20v0.3.md).
+Directories belonging to later work items contain a `.gitkeep` placeholder. The annotated layout, toolchain and ownership rules are in [docs/engineering/repository-layout.md](docs/engineering/repository-layout.md); the eight module boundaries and their enforced dependency matrix are in [docs/architecture/module-boundaries.md](docs/architecture/module-boundaries.md); API contract conventions and generation are in [docs/architecture/api-contract-conventions.md](docs/architecture/api-contract-conventions.md); the target product tree is defined in [architecture §12](docs/Software%20Architecture%20Design%20v0.3.md).
 
 The documents baseline remains:
 

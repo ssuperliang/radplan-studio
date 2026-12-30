@@ -1,0 +1,189 @@
+using System.Net;
+using System.Reflection;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Microsoft.AspNetCore.Mvc.Testing;
+using RadPlan.Contracts.Errors;
+using RadPlan.Contracts.Pagination;
+using Xunit;
+
+namespace RadPlan.Server.ContractTests;
+
+/// <summary>
+/// Verifies that the server's generated OpenAPI document, its live responses and the committed
+/// contract snapshot (which feeds TypeScript generation) describe the same v1 contract.
+/// Set <c>RADPLAN_UPDATE_OPENAPI_SNAPSHOT=1</c> to refresh src/Contracts/openapi/radplan-api-v1.json.
+/// </summary>
+public sealed class OpenApiContractTests : IClassFixture<WebApplicationFactory<Program>>
+{
+    private const string SnapshotRelativePath = "src/Contracts/openapi/radplan-api-v1.json";
+    private static readonly JsonSerializerOptions WebJson = new(JsonSerializerDefaults.Web);
+
+    private readonly WebApplicationFactory<Program> _factory;
+
+    public OpenApiContractTests(WebApplicationFactory<Program> factory) => _factory = factory;
+
+    [Fact]
+    public async Task OpenApi_document_matches_committed_v1_snapshot()
+    {
+        using var client = _factory.CreateClient();
+        using var response = await client.GetAsync("/openapi/v1.json");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        var live = JsonNode.Parse(await response.Content.ReadAsStringAsync());
+        var snapshotPath = Path.Combine(RepositoryRoot(), SnapshotRelativePath);
+
+        if (Environment.GetEnvironmentVariable("RADPLAN_UPDATE_OPENAPI_SNAPSHOT") == "1")
+        {
+            var formatted = live!.ToJsonString(new JsonSerializerOptions { WriteIndented = true }) + "\n";
+            await File.WriteAllTextAsync(snapshotPath, formatted);
+        }
+
+        var snapshot = JsonNode.Parse(await File.ReadAllTextAsync(snapshotPath));
+
+        Assert.True(
+            JsonNode.DeepEquals(snapshot, live),
+            "Server-generated OpenAPI differs from the committed snapshot. Regenerate with RADPLAN_UPDATE_OPENAPI_SNAPSHOT=1 and rerun the TypeScript generator.");
+    }
+
+    [Fact]
+    public async Task Versioned_contract_declares_standard_components()
+    {
+        var document = await LoadSnapshotAsync();
+
+        Assert.Equal("3.1.1", document["openapi"]?.GetValue<string>());
+        Assert.Equal("RadPlan Studio API", document["info"]?["title"]?.GetValue<string>());
+        Assert.Equal("1.0.0", document["info"]?["version"]?.GetValue<string>());
+
+        var schemas = document["components"]!["schemas"]!.AsObject();
+        Assert.Contains("Problem", schemas.Select(pair => pair.Key));
+        Assert.Contains("EntityId", schemas.Select(pair => pair.Key));
+        Assert.Contains("HealthResponse", schemas.Select(pair => pair.Key));
+        Assert.Contains("HealthCheckEntry", schemas.Select(pair => pair.Key));
+
+        var parameters = document["components"]!["parameters"]!.AsObject();
+        Assert.Equal("limit", parameters["Limit"]?["name"]?.GetValue<string>());
+        Assert.Equal("cursor", parameters["Cursor"]?["name"]?.GetValue<string>());
+
+        var paths = document["paths"]!.AsObject();
+        Assert.Contains("/health/live", paths.Select(pair => pair.Key));
+        Assert.Contains("/health/ready", paths.Select(pair => pair.Key));
+    }
+
+    [Fact]
+    public async Task Problem_schema_matches_shared_problem_document_properties()
+    {
+        var document = await LoadSnapshotAsync();
+        var schema = document["components"]!["schemas"]!["Problem"]!;
+
+        var schemaProperties = schema["properties"]!.AsObject().Select(pair => pair.Key).Order(StringComparer.Ordinal);
+        var contractProperties = typeof(ProblemDocument)
+            .GetProperties(BindingFlags.Public | BindingFlags.Instance)
+            .Select(property => JsonNamingPolicy.CamelCase.ConvertName(property.Name))
+            .Order(StringComparer.Ordinal);
+
+        Assert.Equal(contractProperties, schemaProperties);
+
+        var required = schema["required"]!.AsArray().Select(node => node!.GetValue<string>()).ToHashSet(StringComparer.Ordinal);
+        Assert.Equal(new HashSet<string>(StringComparer.Ordinal) { "title", "status", "code", "traceId" }, required);
+    }
+
+    [Fact]
+    public async Task Pagination_parameters_match_page_request_limits()
+    {
+        var document = await LoadSnapshotAsync();
+        var limitSchema = document["components"]!["parameters"]!["Limit"]!["schema"]!;
+
+        Assert.Equal(PageRequest.MaxLimit, limitSchema["maximum"]?.GetValue<int>());
+        Assert.Equal(1, limitSchema["minimum"]?.GetValue<int>());
+        Assert.Equal(PageRequest.DefaultLimit, limitSchema["default"]?.GetValue<int>());
+    }
+
+    [Fact]
+    public async Task NotFound_problem_response_conforms_to_problem_schema()
+    {
+        using var client = _factory.CreateClient();
+        using var response = await client.GetAsync("/does-not-exist");
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+
+        var raw = await response.Content.ReadAsStringAsync();
+        var problem = JsonSerializer.Deserialize<ProblemDocument>(raw, WebJson);
+
+        Assert.NotNull(problem);
+        Assert.Equal(404, problem.Status);
+        Assert.Equal(RadPlanErrorCodes.NotFound, problem.Code);
+        Assert.False(string.IsNullOrWhiteSpace(problem.TraceId));
+        await AssertProblemPropertiesAreDeclaredAsync(raw);
+    }
+
+    [Fact]
+    public async Task Method_not_allowed_problem_response_maps_to_stable_code()
+    {
+        using var client = _factory.CreateClient();
+        using var response = await client.PostAsync("/health/live", content: null);
+
+        Assert.Equal(HttpStatusCode.MethodNotAllowed, response.StatusCode);
+
+        var raw = await response.Content.ReadAsStringAsync();
+        var problem = JsonSerializer.Deserialize<ProblemDocument>(raw, WebJson);
+
+        Assert.NotNull(problem);
+        Assert.Equal(RadPlanErrorCodes.MethodNotAllowed, problem.Code);
+        Assert.False(string.IsNullOrWhiteSpace(problem.TraceId));
+        await AssertProblemPropertiesAreDeclaredAsync(raw);
+    }
+
+    [Fact]
+    public async Task Health_response_conforms_to_health_response_schema()
+    {
+        using var client = _factory.CreateClient();
+        using var response = await client.GetAsync("/health/live");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        var document = await LoadSnapshotAsync();
+        var schema = document["components"]!["schemas"]!["HealthResponse"]!;
+        var declaredProperties = schema["properties"]!.AsObject().Select(pair => pair.Key).ToHashSet(StringComparer.Ordinal);
+        var required = schema["required"]!.AsArray().Select(node => node!.GetValue<string>()).ToHashSet(StringComparer.Ordinal);
+
+        var payload = JsonNode.Parse(await response.Content.ReadAsStringAsync())!.AsObject();
+        var actualProperties = payload.Select(pair => pair.Key).ToHashSet(StringComparer.Ordinal);
+
+        Assert.All(actualProperties, name => Assert.Contains(name, declaredProperties));
+        Assert.All(required, name => Assert.Contains(name, actualProperties));
+    }
+
+    private async Task AssertProblemPropertiesAreDeclaredAsync(string rawJson)
+    {
+        var document = await LoadSnapshotAsync();
+        var declared = document["components"]!["schemas"]!["Problem"]!["properties"]!.AsObject()
+            .Select(pair => pair.Key)
+            .ToHashSet(StringComparer.Ordinal);
+        var actual = JsonNode.Parse(rawJson)!.AsObject().Select(pair => pair.Key);
+
+        Assert.All(actual, name => Assert.Contains(name, declared));
+    }
+
+    private static async Task<JsonNode> LoadSnapshotAsync()
+    {
+        var path = Path.Combine(RepositoryRoot(), SnapshotRelativePath);
+        return JsonNode.Parse(await File.ReadAllTextAsync(path))!;
+    }
+
+    private static string RepositoryRoot()
+    {
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        while (directory is not null)
+        {
+            if (File.Exists(Path.Combine(directory.FullName, "RadPlanStudio.slnx")))
+            {
+                return directory.FullName;
+            }
+
+            directory = directory.Parent;
+        }
+
+        throw new InvalidOperationException("Could not locate RadPlanStudio.slnx above the test output directory.");
+    }
+}

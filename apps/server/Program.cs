@@ -1,7 +1,7 @@
-using Microsoft.AspNetCore.Diagnostics.HealthChecks;
-using Microsoft.Extensions.Diagnostics.HealthChecks;
+using RadPlan.Contracts.Errors;
 using RadPlan.Server.Configuration;
 using RadPlan.Server.Health;
+using RadPlan.Server.OpenApi;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -20,7 +20,22 @@ builder.Services
     .ValidateDataAnnotations()
     .ValidateOnStart();
 
-builder.Services.AddProblemDetails();
+// Every problem response carries a stable machine-readable code alongside the traceId, so clients
+// can branch on code rather than parsing titles. See docs/architecture/api-contract-conventions.md.
+builder.Services.AddProblemDetails(options =>
+{
+    options.CustomizeProblemDetails = context =>
+    {
+        var status = context.ProblemDetails.Status ?? context.HttpContext.Response.StatusCode;
+        context.ProblemDetails.Extensions["code"] = RadPlanErrorCodes.ForStatusCode(status);
+    };
+});
+
+// Versioned OpenAPI contract (v1). The server owns generation; the committed snapshot lives in
+// src/Contracts/openapi/radplan-api-v1.json and feeds TypeScript client generation.
+builder.Services.AddOpenApi(RadPlanOpenApiDocument.DocumentName, options =>
+    options.AddDocumentTransformer(RadPlanOpenApiDocument.TransformAsync));
+
 builder.Services.AddHealthChecks()
     .AddCheck<SelfHealthCheck>("self", tags: [HealthCheckTags.Ready]);
 
@@ -30,17 +45,8 @@ var app = builder.Build();
 app.UseExceptionHandler();
 app.UseStatusCodePages();
 
-app.MapHealthChecks("/health/live", new HealthCheckOptions
-{
-    Predicate = _ => false,
-    ResponseWriter = HealthResponseWriter.WriteAsync,
-});
-
-app.MapHealthChecks("/health/ready", new HealthCheckOptions
-{
-    Predicate = registration => registration.Tags.Contains(HealthCheckTags.Ready),
-    ResponseWriter = HealthResponseWriter.WriteAsync,
-});
+app.MapOpenApi();
+app.MapHealthEndpoints();
 
 app.Run();
 

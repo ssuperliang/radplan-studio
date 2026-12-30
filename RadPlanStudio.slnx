@@ -40,10 +40,14 @@
     <Project Path="src/Modules/Workspace/RadPlan.Modules.Workspace/RadPlan.Modules.Workspace.csproj" />
   </Folder>
   <Folder Name="/tests/" />
+  <Folder Name="/tests/contract/">
+    <Project Path="tests/contract/RadPlan.Server.ContractTests/RadPlan.Server.ContractTests.csproj" />
+  </Folder>
   <Folder Name="/tests/integration/">
     <Project Path="tests/integration/RadPlan.Server.Tests/RadPlan.Server.Tests.csproj" />
   </Folder>
   <Folder Name="/tests/unit/">
     <Project Path="tests/unit/RadPlan.Architecture.Tests/RadPlan.Architecture.Tests.csproj" />
+    <Project Path="tests/unit/RadPlan.Contracts.Tests/RadPlan.Contracts.Tests.csproj" />
   </Folder>
 </Solution>

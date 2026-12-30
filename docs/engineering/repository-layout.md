@@ -11,7 +11,8 @@ apps/desktop/             Windows/macOS desktop host and installer packaging (T1
 apps/server/              ASP.NET Core modular-monolith host (T1.1.2)
 apps/compute-worker/      Isolated CPU/GPU compute worker host (T4.2.1)
 src/BuildingBlocks/       Cross-cutting technical building blocks
-src/Contracts/            Shared, versioned cross-module contracts (RadPlan.Contracts project)
+src/Contracts/            Shared contracts: RadPlan.Contracts (.NET), openapi/ (versioned
+                          OpenAPI snapshots), RadPlan.Contracts.Client (generated TypeScript client)
 src/Modules/              Clinical and platform modules (patient, imaging, structures, planning,
                           dose, approval, interoperability, workspace)
 src/Infrastructure/       Persistence, event/outbox and infrastructure adapters
@@ -36,7 +37,7 @@ Directories that belong to later work items contain only a `.gitkeep` placeholde
 | .NET SDK selection | `global.json` | Pins the 10.0.1xx feature band; `rollForward: latestFeature` accepts any 10.0.1xx–10.0.9xx SDK. Current build agent: 10.0.405. |
 | .NET build defaults | `Directory.Build.props` | `LangVersion=latest`, nullable + implicit usings on, warnings as errors, deterministic builds. |
 | .NET solution | `RadPlanStudio.slnx` | .NET 10 XML solution. Projects are added under solution folders matching the repository areas (`/src/…`, later `/apps/…`, `/tests/…`). |
-| JavaScript workspace | `pnpm-workspace.yaml`, `package.json`, `pnpm-lock.yaml` | pnpm 12 workspace. `apps/web` is the first workspace package (T1.2.1); root scripts fan out with `pnpm -r --if-present <script>`. |
+| JavaScript workspace | `pnpm-workspace.yaml`, `package.json`, `pnpm-lock.yaml` | pnpm 12 workspace. Current package: `@radplan/contracts-client` (generated API client, T1.1.4); `apps/web` follows in T1.2.1. Root scripts fan out with `pnpm -r --if-present <script>`. |
 | Editor + ignore rules | `.editorconfig`, `.gitignore` | UTF-8/LF, 4-space C#, 2-space YAML/JSON, build/node/IDE output ignored. |
 | Code ownership | `.github/CODEOWNERS` | Every path maps to an owner; enable "Require review from Code Owners" in branch protection to enforce. |
 
@@ -50,22 +51,28 @@ Prerequisites: .NET SDK 10.0.1xx or later; Node.js 22+ and pnpm 12 for the clien
 # .NET solution
 dotnet build RadPlanStudio.slnx -c Release
 
-# JavaScript workspace (no app packages exist yet; the commands become meaningful at T1.2.1)
+# JavaScript workspace (contracts client; apps/web lands in T1.2.1)
 pnpm install --frozen-lockfile
 pnpm build
-```
+pnpm test
 
-`pnpm build` currently reports "No projects matched the filters" and exits 0 until `apps/web/package.json` is added.
+# Contract generation workflow (details in docs/architecture/api-contract-conventions.md)
+RADPLAN_UPDATE_OPENAPI_SNAPSHOT=1 dotnet test tests/contract/RadPlan.Server.ContractTests/RadPlan.Server.ContractTests.csproj -c Release
+pnpm --filter @radplan/contracts-client generate
+```
 
 ## Current contents
 
 - .NET projects:
-  - `src/Contracts/RadPlan.Contracts/RadPlan.Contracts.csproj` — shared `net10.0` contracts (module identity marker `IModule`/`ModuleDescriptor`), no business logic.
+  - `src/Contracts/RadPlan.Contracts/RadPlan.Contracts.csproj` — shared `net10.0` contracts (module markers, `RadPlanErrorCodes`, `ProblemDocument`, `PageRequest`/`PageResponse<T>`), no business logic.
   - `src/Modules/<Name>/RadPlan.Modules.<Name>.Contracts` + `RadPlan.Modules.<Name>` — eight module pairs (Patient, Imaging, Structures, Planning, Dose, Approval, Interoperability, Workspace). Each `*.Contracts` project is the public boundary; implementations are referenced only by composition roots. Boundary rules and the dependency matrix: [docs/architecture/module-boundaries.md](../architecture/module-boundaries.md) (T1.1.3).
   - `apps/server/RadPlan.Server.csproj` — ASP.NET Core host with `/health/live`, `/health/ready`, validated `Server` options and ProblemDetails error responses (T1.1.2). See [apps/server/README.md](../../apps/server/README.md).
   - `tests/integration/RadPlan.Server.Tests/RadPlan.Server.Tests.csproj` — host integration tests (`WebApplicationFactory<Program>`).
   - `tests/unit/RadPlan.Architecture.Tests/RadPlan.Architecture.Tests.csproj` — module boundary enforcement over `.csproj` and compiled assembly references.
-- Frontend packages: none yet (`apps/web` still a placeholder until T1.2.1).
+  - `tests/unit/RadPlan.Contracts.Tests/RadPlan.Contracts.Tests.csproj` — error-code and pagination primitive tests.
+  - `tests/contract/RadPlan.Server.ContractTests/RadPlan.Server.ContractTests.csproj` — server OpenAPI document vs committed snapshot, plus live problem/health payload conformance.
+- Contract artifacts: `src/Contracts/openapi/radplan-api-v1.json` (server-generated OpenAPI v1 snapshot) and `src/Contracts/RadPlan.Contracts.Client` (`@radplan/contracts-client`: generated `src/schema.d.ts`, `createRadPlanClient`, `toProblemError`, vitest suite).
+- Frontend app packages: none yet (`apps/web` still a placeholder until T1.2.1).
 - Native code, connectors, deployment: directories only.
 
 ## Adding a new area or project
