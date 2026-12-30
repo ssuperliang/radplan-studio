@@ -1,0 +1,60 @@
+# Modern TPS Work Item Status Register
+
+**Baseline:** backlog v1.0 / architecture v0.3  
+**Status vocabulary:** Ready, In progress, Review, Done, Blocked, Deferred.  
+**Initial state:** All work items Ready; no implementation completion is claimed.
+
+## Rollup
+
+| Type | Total | Ready | In progress | Review | Done | Blocked | Deferred |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Epic | 5 | 5 | 0 | 0 | 0 | 0 | 0 |
+| Feature | 25 | 25 | 0 | 0 | 0 | 0 | 0 |
+| Task | 130 | 130 | 0 | 0 | 0 | 0 | 0 |
+
+## All epics and features
+
+| ID | Type | Title | Status | File |
+|---|---|---|---|---|
+| E1 | Epic | Platform, Deployment and Engineering Foundation | Ready | [E1](work-items/E1-platform-deployment-and-engineering-foundation/epic.md) |
+| F1.1 | Feature | Monorepo and modular backend | Ready | [F1.1](work-items/E1-platform-deployment-and-engineering-foundation/F1.1-monorepo-and-modular-backend/feature.md) |
+| F1.2 | Feature | Cross-platform client and one-click install | Ready | [F1.2](work-items/E1-platform-deployment-and-engineering-foundation/F1.2-cross-platform-client-and-one-click-install/feature.md) |
+| F1.3 | Feature | Persistence, identity and security | Ready | [F1.3](work-items/E1-platform-deployment-and-engineering-foundation/F1.3-persistence-identity-and-security/feature.md) |
+| F1.4 | Feature | CI/CD, quality and release evidence | Ready | [F1.4](work-items/E1-platform-deployment-and-engineering-foundation/F1.4-ci-cd-quality-and-release-evidence/feature.md) |
+| F1.5 | Feature | Observability, audit and operations | Ready | [F1.5](work-items/E1-platform-deployment-and-engineering-foundation/F1.5-observability-audit-and-operations/feature.md) |
+| E2 | Epic | Clinical Data, Interoperability and Workspace | Ready | [E2](work-items/E2-clinical-data-interoperability-and-workspace/epic.md) |
+| F2.1 | Feature | Canonical clinical graph and revision model | Ready | [F2.1](work-items/E2-clinical-data-interoperability-and-workspace/F2.1-canonical-clinical-graph-and-revision-model/feature.md) |
+| F2.2 | Feature | DICOM folder and remote import | Ready | [F2.2](work-items/E2-clinical-data-interoperability-and-workspace/F2.2-dicom-folder-and-remote-import/feature.md) |
+| F2.3 | Feature | Custom API and external integration contracts | Ready | [F2.3](work-items/E2-clinical-data-interoperability-and-workspace/F2.3-custom-api-and-external-integration-contracts/feature.md) |
+| F2.4 | Feature | Object explorer and multi-dataset navigation | Ready | [F2.4](work-items/E2-clinical-data-interoperability-and-workspace/F2.4-object-explorer-and-multi-dataset-navigation/feature.md) |
+| F2.5 | Feature | Workspace persistence and crash recovery | Ready | [F2.5](work-items/E2-clinical-data-interoperability-and-workspace/F2.5-workspace-persistence-and-crash-recovery/feature.md) |
+| E3 | Epic | Client Rendering, Imaging and Contouring | Ready | [E3](work-items/E3-client-rendering-imaging-and-contouring/epic.md) |
+| F3.1 | Feature | Display manifests, chunk streaming and cache | Ready | [F3.1](work-items/E3-client-rendering-imaging-and-contouring/F3.1-display-manifests-chunk-streaming-and-cache/feature.md) |
+| F3.2 | Feature | 2D/3D medical image viewer | Ready | [F3.2](work-items/E3-client-rendering-imaging-and-contouring/F3.2-2d-3d-medical-image-viewer/feature.md) |
+| F3.3 | Feature | Registration and spatial geometry | Ready | [F3.3](work-items/E3-client-rendering-imaging-and-contouring/F3.3-registration-and-spatial-geometry/feature.md) |
+| F3.4 | Feature | RTSS contour editing and structure lifecycle | Ready | [F3.4](work-items/E3-client-rendering-imaging-and-contouring/F3.4-rtss-contour-editing-and-structure-lifecycle/feature.md) |
+| F3.5 | Feature | Dose/beam visualization and comparison | Ready | [F3.5](work-items/E3-client-rendering-imaging-and-contouring/F3.5-dose-beam-visualization-and-comparison/feature.md) |
+| E4 | Epic | Planning, Computation and Clinical Decision Workflow | Ready | [E4](work-items/E4-planning-computation-and-clinical-decision-workflow/epic.md) |
+| F4.1 | Feature | Prescription, protocols and machine commissioning | Ready | [F4.1](work-items/E4-planning-computation-and-clinical-decision-workflow/F4.1-prescription-protocols-and-machine-commissioning/feature.md) |
+| F4.2 | Feature | Compute worker and durable orchestration | Ready | [F4.2](work-items/E4-planning-computation-and-clinical-decision-workflow/F4.2-compute-worker-and-durable-orchestration/feature.md) |
+| F4.3 | Feature | Dose calculation and physical modeling | Ready | [F4.3](work-items/E4-planning-computation-and-clinical-decision-workflow/F4.3-dose-calculation-and-physical-modeling/feature.md) |
+| F4.4 | Feature | Optimization and automated planning | Ready | [F4.4](work-items/E4-planning-computation-and-clinical-decision-workflow/F4.4-optimization-and-automated-planning/feature.md) |
+| F4.5 | Feature | Plan evaluation and clinical safety gates | Ready | [F4.5](work-items/E4-planning-computation-and-clinical-decision-workflow/F4.5-plan-evaluation-and-clinical-safety-gates/feature.md) |
+| E5 | Epic | Advanced Workflows, Verification and Product Hardening | Ready | [E5](work-items/E5-advanced-workflows-verification-and-product-hardening/epic.md) |
+| F5.1 | Feature | Adaptive planning workflows | Ready | [F5.1](work-items/E5-advanced-workflows-verification-and-product-hardening/F5.1-adaptive-planning-workflows/feature.md) |
+| F5.2 | Feature | Optional particle planning | Ready | [F5.2](work-items/E5-advanced-workflows-verification-and-product-hardening/F5.2-optional-particle-planning/feature.md) |
+| F5.3 | Feature | System interoperability and migration hardening | Ready | [F5.3](work-items/E5-advanced-workflows-verification-and-product-hardening/F5.3-system-interoperability-and-migration-hardening/feature.md) |
+| F5.4 | Feature | Clinical safety, cybersecurity and usability validation | Ready | [F5.4](work-items/E5-advanced-workflows-verification-and-product-hardening/F5.4-clinical-safety-cybersecurity-and-usability-validation/feature.md) |
+| F5.5 | Feature | Operational readiness and release validation | Ready | [F5.5](work-items/E5-advanced-workflows-verification-and-product-hardening/F5.5-operational-readiness-and-release-validation/feature.md) |
+
+## Task status inventory
+
+All 130 tasks are tracked individually in [STATUS.csv](STATUS.csv), including parent epic/feature, file path, requirement references, owner, updated date and blockers. Update the CSV as the **canonical tracker**, then regenerate this Markdown rollup to avoid divergence.
+
+## Status maintenance
+
+1. Change the item status in `STATUS.csv` and add owner, date and blockers/evidence reference.
+2. Keep the corresponding Markdown work item `Status` field synchronized.
+3. Mark a feature Done only after all child tasks are Done and feature integration evidence is accepted.
+4. Mark an epic Done only after all features are Done and epic exit evidence is accepted.
+5. A task in Review requires test evidence and reviewer; blocked/deferred items require a rationale.

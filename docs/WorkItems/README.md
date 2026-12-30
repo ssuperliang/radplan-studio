@@ -1,0 +1,21 @@
+# Modern TPS Work Items
+
+**Hierarchy:** 5 Epics → 25 Features → 130 Tasks.  
+**Status:** All items initially `Ready`; no implementation is claimed.
+
+## Layout
+
+- `work-items/E#-.../epic.md`: one Epic per folder.
+- `work-items/E#-.../F#.#-.../feature.md`: one Feature per folder.
+- `work-items/E#-.../F#.#-.../T#.#.#-....md`: one Task per file, following the supplied task template.
+- `STATUS.csv`: canonical tracker for **all 160 items** (5 + 25 + 130).
+- `STATUS.md`: human-readable rollup and links to epics/features.
+- `templates/`: task template supplied by user and proposed feature/epic templates.
+- `references/`: architecture v0.3 and implementation backlog v1.0.
+
+## Working agreement
+
+- Status: Ready / In progress / Review / Done; Blocked / Deferred allowed for tracking.
+- Each task includes scope/non-goals, dependencies, constraints, acceptance, tests/oracle, evidence and approval.
+- Requirement references are feature-level starting points; refine exact TPS-FR revision and risk links before implementation.
+- Keep the CSV and file status synchronized; do not infer progress from folder existence.
