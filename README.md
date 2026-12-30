@@ -4,8 +4,8 @@
 
 RadPlan Studio reconsiders the planning workflow around clinical safety, reproducibility, interoperability and usability. It keeps the clinically valuable capabilities of the Monaco 6.3 baseline, retires avoidable legacy patterns (PC-to-PC patient transfers, manual beam-model folder deployment, opaque optimizer controls, print-based review), and adds modern foundations: one shared browser/desktop client, signed one-click installers, unified DICOM and custom-API ingestion, object-centric multi-dataset navigation, isolated compute workers and durable crash recovery.
 
-> **Status: planning baseline only — no implementation code yet.**
-> This repository holds the functional requirements, software architecture and work-breakdown baseline. All 160 work items (5 epics, 25 features, 130 tasks) are `Ready`; no work item has started.
+> **Status: implementation started (platform foundation, E1/F1.1).**
+> The planning baseline (requirements, architecture, work breakdown) is in place and implementation has begun: T1.1.1 (monorepo solution layout) is in review — see [STATUS.csv](docs/WorkItems/STATUS.csv) for live task status.
 
 ## Project status
 
@@ -15,7 +15,7 @@ RadPlan Studio reconsiders the planning workflow around clinical safety, reprodu
 | Software architecture | Draft v0.3 for review — 25 sections, `AR-001`–`AR-012`, 22 proposed ADRs, 16 interface contracts (`IF-01`–`IF-16`) | [Software Architecture Design v0.3](docs/Software%20Architecture%20Design%20v0.3.md) |
 | Work breakdown | Proposed backlog v1.0 — 5 epics, 25 features, 130 implementation tasks | [Work Items](docs/WorkItems/README.md) |
 | Tracking | Canonical status register — 160 items, all `Ready` | [STATUS.csv](docs/WorkItems/STATUS.csv) · [STATUS.md](docs/WorkItems/STATUS.md) |
-| Implementation | Not started | — |
+| Implementation | Started — E1/F1.1 platform foundation (T1.1.1 in review, 2026-12-30) | [STATUS.csv](docs/WorkItems/STATUS.csv) |
 
 ## Scope
 
@@ -80,7 +80,34 @@ Every task file defines scope and non-goals, dependencies, constraints, acceptan
 
 The critical path and the early proof-of-concept exit criteria are in the [implementation backlog](docs/WorkItems/references/implementation-backlog.md) and [architecture §14](docs/Software%20Architecture%20Design%20v0.3.md).
 
+## Build from a clean checkout
+
+Prerequisites: .NET SDK 10.0.1xx or later (see `global.json`), plus Node.js 22 and pnpm 12 for the client workspace.
+
+```bash
+dotnet build RadPlanStudio.slnx -c Release
+pnpm install --frozen-lockfile
+pnpm build
+```
+
+No client package exists yet — `pnpm build` is a no-op until the shared React shell lands in T1.2.1. See [docs/engineering/repository-layout.md](docs/engineering/repository-layout.md) for the toolchain and layout details.
+
 ## Repository layout
+
+```text
+apps/         web client · desktop host · server host · compute worker
+src/          BuildingBlocks · Contracts (RadPlan.Contracts) · Modules · Infrastructure
+native/       geometry · imaging · registration · optimization · dose
+connectors/   dicom-folder · dimse · dicomweb · custom-api
+tests/        unit · integration · contract · clinical-regression · performance · security · recovery · end-to-end
+deployment/   containers · on-prem · desktop-installers
+docs/         requirements and architecture · WorkItems/ · engineering/ · adr/ · risk-controls/ · verification/
+tools/        repository automation
+```
+
+Directories belonging to later work items contain a `.gitkeep` placeholder. The annotated layout, toolchain and ownership rules are in [docs/engineering/repository-layout.md](docs/engineering/repository-layout.md); the target product tree is defined in [architecture §12](docs/Software%20Architecture%20Design%20v0.3.md).
+
+The documents baseline remains:
 
 ```text
 docs/
@@ -95,8 +122,6 @@ docs/
     work-items/
       E1-.../ .../ ...                         # epic.md → feature.md → T#.#.# task files
 ```
-
-The planned implementation tree (`apps/web`, `apps/desktop`, `apps/server`, `apps/compute-worker`, `src/Modules`, `native/`, `connectors/`, `tests/`, `deployment/`) is defined in [architecture §12](docs/Software%20Architecture%20Design%20v0.3.md) and is not created yet.
 
 ## Document conventions
 

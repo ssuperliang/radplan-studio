@@ -1,0 +1,28 @@
+# RadPlan Studio code ownership.
+# Every path in the monorepo must have an owner; reviews from the owning
+# team are required before merge once branch protection is enabled.
+
+*                                     @ssuperliang
+
+# Repository and build infrastructure
+/.github/                             @ssuperliang
+/global.json                          @ssuperliang
+/Directory.Build.props                @ssuperliang
+/RadPlanStudio.slnx                   @ssuperliang
+/.editorconfig                        @ssuperliang
+/.gitignore                           @ssuperliang
+/pnpm-workspace.yaml                  @ssuperliang
+/package.json                         @ssuperliang
+
+# Product code by area
+/apps/                                @ssuperliang
+/src/                                 @ssuperliang
+/native/                              @ssuperliang
+/connectors/                          @ssuperliang
+/tests/                               @ssuperliang
+/deployment/                          @ssuperliang
+/tools/                               @ssuperliang
+
+# Documentation, requirements and work tracking
+/docs/                                @ssuperliang
+/README.md                            @ssuperliang

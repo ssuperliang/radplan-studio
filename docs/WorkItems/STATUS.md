@@ -2,22 +2,23 @@
 
 **Baseline:** backlog v1.0 / architecture v0.3  
 **Status vocabulary:** Ready, In progress, Review, Done, Blocked, Deferred.  
-**Initial state:** All work items Ready; no implementation completion is claimed.
+**Initial state:** All work items Ready; no implementation completion is claimed.  
+**Last updated:** 2026-12-30 — T1.1.1 in Review; E1 and F1.1 In progress.
 
 ## Rollup
 
 | Type | Total | Ready | In progress | Review | Done | Blocked | Deferred |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| Epic | 5 | 5 | 0 | 0 | 0 | 0 | 0 |
-| Feature | 25 | 25 | 0 | 0 | 0 | 0 | 0 |
-| Task | 130 | 130 | 0 | 0 | 0 | 0 | 0 |
+| Epic | 5 | 4 | 1 | 0 | 0 | 0 | 0 |
+| Feature | 25 | 24 | 1 | 0 | 0 | 0 | 0 |
+| Task | 130 | 129 | 0 | 1 | 0 | 0 | 0 |
 
 ## All epics and features
 
 | ID | Type | Title | Status | File |
 |---|---|---|---|---|
-| E1 | Epic | Platform, Deployment and Engineering Foundation | Ready | [E1](work-items/E1-platform-deployment-and-engineering-foundation/epic.md) |
-| F1.1 | Feature | Monorepo and modular backend | Ready | [F1.1](work-items/E1-platform-deployment-and-engineering-foundation/F1.1-monorepo-and-modular-backend/feature.md) |
+| E1 | Epic | Platform, Deployment and Engineering Foundation | In progress | [E1](work-items/E1-platform-deployment-and-engineering-foundation/epic.md) |
+| F1.1 | Feature | Monorepo and modular backend | In progress | [F1.1](work-items/E1-platform-deployment-and-engineering-foundation/F1.1-monorepo-and-modular-backend/feature.md) |
 | F1.2 | Feature | Cross-platform client and one-click install | Ready | [F1.2](work-items/E1-platform-deployment-and-engineering-foundation/F1.2-cross-platform-client-and-one-click-install/feature.md) |
 | F1.3 | Feature | Persistence, identity and security | Ready | [F1.3](work-items/E1-platform-deployment-and-engineering-foundation/F1.3-persistence-identity-and-security/feature.md) |
 | F1.4 | Feature | CI/CD, quality and release evidence | Ready | [F1.4](work-items/E1-platform-deployment-and-engineering-foundation/F1.4-ci-cd-quality-and-release-evidence/feature.md) |

@@ -1,6 +1,7 @@
 # Feature F1.1: Monorepo and modular backend
 
-**Status:** Ready  
+**Status:** In progress  
+**Progress:** T1.1.1 in review (2026-12-30)  
 **Epic:** E1  
 **Requirements:** AR-003/004; TPS-FR-147,186  
 **Architecture baseline:** v0.3, proposed

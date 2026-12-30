@@ -1,0 +1,48 @@
+# .NET build output
+bin/
+obj/
+*.binlog
+TestResults/
+coverage/
+*.coverage
+*.coveragexml
+artifacts/
+
+# IDE and user state
+.vs/
+.idea/
+*.user
+*.suo
+*.sln.docstates
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+
+# Node / frontend workspace
+node_modules/
+.pnpm-store/
+dist/
+build/
+out/
+.turbo/
+*.tsbuildinfo
+.eslintcache
+
+# Native build output
+cmake-build-*/
+native/**/build/
+
+# Environment and secrets
+.env
+.env.*
+*.pem
+*.key
+*.pfx
+
+# Operating system files
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+logs/

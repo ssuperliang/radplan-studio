@@ -1,0 +1,72 @@
+# Repository layout
+
+**Status:** Baseline — established by [T1.1.1](../../WorkItems/work-items/E1-platform-deployment-and-engineering-foundation/F1.1-monorepo-and-modular-backend/T1.1.1-create-monorepo-solution-layout.md) (2026-12-30).  
+**Source of truth:** this page describes the actual repository layout; the target product architecture is in [Software Architecture Design v0.3](../Software%20Architecture%20Design%20v0.3.md) §12.
+
+## Top-level areas
+
+```text
+apps/web/                 React + TypeScript client, shared browser/desktop shell (T1.2.1)
+apps/desktop/             Windows/macOS desktop host and installer packaging (T1.2.2)
+apps/server/              ASP.NET Core modular-monolith host (T1.1.2)
+apps/compute-worker/      Isolated CPU/GPU compute worker host (T4.2.1)
+src/BuildingBlocks/       Cross-cutting technical building blocks
+src/Contracts/            Shared, versioned cross-module contracts (RadPlan.Contracts project)
+src/Modules/              Clinical and platform modules (patient, imaging, structures, planning,
+                          dose, approval, interoperability, workspace)
+src/Infrastructure/       Persistence, event/outbox and infrastructure adapters
+native/                   C++/CUDA numerical engines:
+  geometry/ imaging/ registration/ optimization/ dose/
+connectors/               Source and target adapters:
+  dicom-folder/ dimse/ dicomweb/ custom-api/
+tests/                    Test suites:
+  unit/ integration/ contract/ clinical-regression/ performance/ security/ recovery/ end-to-end/
+deployment/               containers/ on-prem/ desktop-installers/
+docs/                     Requirements, architecture, work items, engineering docs;
+  architecture/ adr/ requirements/ risk-controls/ verification/ engineering/
+tools/                    Repository automation and developer tooling
+```
+
+Directories that belong to later work items contain only a `.gitkeep` placeholder until their work item lands. Do not infer progress from directory existence — progress is tracked in [STATUS.csv](../../WorkItems/STATUS.csv).
+
+## Toolchain and configuration
+
+| Concern | File | Notes |
+|---|---|---|
+| .NET SDK selection | `global.json` | Pins the 10.0.1xx feature band; `rollForward: latestFeature` accepts any 10.0.1xx–10.0.9xx SDK. Current build agent: 10.0.405. |
+| .NET build defaults | `Directory.Build.props` | `LangVersion=latest`, nullable + implicit usings on, warnings as errors, deterministic builds. |
+| .NET solution | `RadPlanStudio.slnx` | .NET 10 XML solution. Projects are added under solution folders matching the repository areas (`/src/…`, later `/apps/…`, `/tests/…`). |
+| JavaScript workspace | `pnpm-workspace.yaml`, `package.json`, `pnpm-lock.yaml` | pnpm 12 workspace. `apps/web` is the first workspace package (T1.2.1); root scripts fan out with `pnpm -r --if-present <script>`. |
+| Editor + ignore rules | `.editorconfig`, `.gitignore` | UTF-8/LF, 4-space C#, 2-space YAML/JSON, build/node/IDE output ignored. |
+| Code ownership | `.github/CODEOWNERS` | Every path maps to an owner; enable "Require review from Code Owners" in branch protection to enforce. |
+
+Target framework for new .NET projects: `net10.0` (set per project; `Directory.Build.props` carries shared quality settings).
+
+## Build from a clean checkout
+
+Prerequisites: .NET SDK 10.0.1xx or later; Node.js 22+ and pnpm 12 for the client workspace.
+
+```bash
+# .NET solution
+dotnet build RadPlanStudio.slnx -c Release
+
+# JavaScript workspace (no app packages exist yet; the commands become meaningful at T1.2.1)
+pnpm install --frozen-lockfile
+pnpm build
+```
+
+`pnpm build` currently reports "No projects matched the filters" and exits 0 until `apps/web/package.json` is added.
+
+## Current contents (baseline)
+
+- .NET projects: `src/Contracts/RadPlan.Contracts/RadPlan.Contracts.csproj` (`net10.0` classlib, no business logic).
+- Frontend packages: none yet.
+- Native code, connectors, tests, deployment: directories only.
+
+## Adding a new area or project
+
+1. Add the directory under the correct top-level area (do not create new roots without an architecture decision).
+2. For .NET: create the project, add it to `RadPlanStudio.slnx` under the matching solution folder.
+3. For client packages: add `package.json` under the package directory; the workspace glob in `pnpm-workspace.yaml` picks it up.
+4. Update `.github/CODEOWNERS` so the new path has an explicit owner.
+5. Update this document and the related work item documents in the same commit.
