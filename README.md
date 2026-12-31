@@ -4,8 +4,8 @@
 
 RadPlan Studio reconsiders the planning workflow around clinical safety, reproducibility, interoperability and usability. It keeps the clinically valuable capabilities of the Monaco 6.3 baseline, retires avoidable legacy patterns (PC-to-PC patient transfers, manual beam-model folder deployment, opaque optimizer controls, print-based review), and adds modern foundations: one shared browser/desktop client, signed one-click installers, unified DICOM and custom-API ingestion, object-centric multi-dataset navigation, isolated compute workers and durable crash recovery.
 
-> **Status: implementation started (platform foundation, E1/F1.1 done).**
-> The planning baseline (requirements, architecture, work breakdown) is in place, the first feature is complete and F1.2 has started: T1.1.1 (monorepo solution layout), T1.1.2 (ASP.NET Core host), T1.1.3 (module boundaries), T1.1.4 (contract generation) and T1.1.5 (capability registry) are Done as of 2026-12-31; T1.2.1 (shared React shell), T1.2.2 (Tauri desktop host prototype), T1.2.3 (signed installer packaging), T1.2.4 (first-run connection wizard) and T1.2.5 (upgrade, rollback and repair) are implemented and awaiting feature review — see [STATUS.csv](docs/WorkItems/STATUS.csv) for live task status. Next: F1.2 feature review, then F1.3 persistence, identity and security.
+> **Status: implementation started (platform foundation, E1/F1.1–F1.2 done).**
+> The planning baseline (requirements, architecture, work breakdown) is in place and the first two features are complete: T1.1.1–T1.1.5 (monorepo layout, ASP.NET Core host, module boundaries, contract generation, capability registry) and T1.2.1–T1.2.5 (shared React shell, Tauri desktop host prototype, signed installer packaging, first-run connection wizard, upgrade/rollback/repair) are Done as of 2026-12-31 — see [STATUS.csv](docs/WorkItems/STATUS.csv) for live task status. Next: F1.3 persistence, identity and security (starting with its feature entry review).
 >
 > **Designs are provisional.** The architecture, API surface and UI are working designs, not final versions; the repository is built to absorb design changes (see [design change tolerance](docs/engineering/design-change-tolerance.md)).
 
@@ -16,8 +16,8 @@ RadPlan Studio reconsiders the planning workflow around clinical safety, reprodu
 | Functional requirements | Proposed baseline v1 — 189 requirements (`TPS-FR-001`–`TPS-FR-189`) | [Functional Requirements Specification](docs/Functional%20Requirements%20Specification.md) |
 | Software architecture | Draft v0.3 for review — 25 sections, `AR-001`–`AR-012`, 22 proposed ADRs, 16 interface contracts (`IF-01`–`IF-16`) | [Software Architecture Design v0.3](docs/Software%20Architecture%20Design%20v0.3.md) |
 | Work breakdown | Proposed backlog v1.0 — 5 epics, 25 features, 130 implementation tasks | [Work Items](docs/WorkItems/README.md) |
-| Tracking | Canonical status register — 160 items (F1.1 + 5 tasks `Done`; F1.2 feature + T1.2.1–T1.2.5 `Review`) | [STATUS.csv](docs/WorkItems/STATUS.csv) · [STATUS.md](docs/WorkItems/STATUS.md) |
-| Implementation | E1/F1.1 Done; F1.2 Review — T1.2.1–T1.2.5 implemented (2026-12-31) | [STATUS.csv](docs/WorkItems/STATUS.csv) |
+| Tracking | Canonical status register — 160 items (F1.1–F1.2 + T1.1.1–T1.1.5, T1.2.1–T1.2.5 `Done`) | [STATUS.csv](docs/WorkItems/STATUS.csv) · [STATUS.md](docs/WorkItems/STATUS.md) |
+| Implementation | E1/F1.1–F1.2 Done — 10 tasks completed (2026-12-31) | [STATUS.csv](docs/WorkItems/STATUS.csv) |
 
 ## Scope
 
