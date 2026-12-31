@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using RadPlan.Contracts.Capabilities;
@@ -50,6 +51,9 @@ public sealed class CapabilityEndpointFilter : IEndpointFilter
                 ["code"] = RadPlanErrorCodes.CapabilityUnavailable,
                 ["capability"] = status.Key,
                 ["blockers"] = status.Blockers,
+                // The API contract requires traceId on every problem response; provide it here so
+                // the gate stays contract-complete even in hosts without the server convention.
+                ["traceId"] = Activity.Current?.Id ?? context.HttpContext.TraceIdentifier,
             });
     }
 }

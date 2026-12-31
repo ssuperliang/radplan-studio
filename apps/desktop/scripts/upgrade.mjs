@@ -32,6 +32,7 @@ try {
         artifactPath: options.artifact,
         manifestPath: options.manifest,
         platform: options.platform,
+        trustedKeysDirectory: options["trusted-keys"],
       });
       break;
     case "activate":

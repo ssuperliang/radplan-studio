@@ -10,6 +10,7 @@ using RadPlan.Capabilities;
 using RadPlan.Capabilities.Http;
 using RadPlan.Contracts.Capabilities;
 using RadPlan.Contracts.Errors;
+using RadPlan.Server.ProblemDetails;
 using Xunit;
 
 namespace RadPlan.Server.Tests;
@@ -49,6 +50,8 @@ public sealed class CapabilityGateTests
         Assert.Equal(CapabilityKeys.ModalityProton, json.RootElement.GetProperty("capability").GetString());
         Assert.Equal(403, json.RootElement.GetProperty("status").GetInt32());
         Assert.False(string.IsNullOrWhiteSpace(json.RootElement.GetProperty("detail").GetString()));
+        // Contract: traceId is required on every problem response, gate-blocked ones included.
+        Assert.False(string.IsNullOrWhiteSpace(json.RootElement.GetProperty("traceId").GetString()));
 
         var blockers = json.RootElement.GetProperty("blockers").EnumerateArray().ToArray();
         Assert.NotEmpty(blockers);
@@ -88,16 +91,7 @@ public sealed class CapabilityGateTests
         });
 
         builder.Services.AddProblemDetails(options =>
-        {
-            options.CustomizeProblemDetails = context =>
-            {
-                if (!context.ProblemDetails.Extensions.ContainsKey("code"))
-                {
-                    var status = context.ProblemDetails.Status ?? context.HttpContext.Response.StatusCode;
-                    context.ProblemDetails.Extensions["code"] = RadPlanErrorCodes.ForStatusCode(status);
-                }
-            };
-        });
+            options.CustomizeProblemDetails = RadPlanProblemDetailsConvention.Customize);
         builder.Services.AddCapabilityRegistry(builder.Configuration);
 
         var app = builder.Build();

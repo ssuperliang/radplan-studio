@@ -2,6 +2,10 @@ using System.Net;
 using System.Text.Json;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+using RadPlan.Capabilities;
 using RadPlan.Contracts.Capabilities;
 using RadPlan.Server.Capabilities;
 using RadPlan.Contracts.Errors;
@@ -117,17 +121,28 @@ public sealed class CapabilityEndpointTests : IClassFixture<WebApplicationFactor
     [Fact]
     public async Task Invalid_capability_configuration_fails_startup_with_actionable_diagnostics()
     {
-        using var factory = _factory.WithWebHostBuilder(builder =>
-            builder.ConfigureAppConfiguration((_, config) =>
-                config.AddInMemoryCollection(new Dictionary<string, string?>
-                {
-                    ["Capabilities:SiteId"] = "",
-                    ["Capabilities:Licenses:0:Capabilities:0"] = "modality.unknown",
-                })));
+        // ValidateOnStart surfaces option validation failures through IStartupValidator while the
+        // host is starting. Exercising the validator directly is deterministic: driving the failure
+        // through WebApplicationFactory.CreateClient() races with host disposal and can observe an
+        // ObjectDisposedException instead of the actionable validation messages.
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Capabilities:SiteId"] = "",
+                ["Capabilities:Licenses:0:Capabilities:0"] = "modality.unknown",
+            })
+            .Build();
+
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddCapabilityRegistry(configuration);
+
+        using var provider = services.BuildServiceProvider();
+        var validator = provider.GetRequiredService<IStartupValidator>();
 
         var exception = await Record.ExceptionAsync(() =>
         {
-            using var _ = factory.CreateClient();
+            validator.Validate();
             return Task.CompletedTask;
         });
 

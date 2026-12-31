@@ -1,9 +1,9 @@
 using RadPlan.Capabilities;
-using RadPlan.Contracts.Errors;
 using RadPlan.Server.Capabilities;
 using RadPlan.Server.Configuration;
 using RadPlan.Server.Health;
 using RadPlan.Server.OpenApi;
+using RadPlan.Server.ProblemDetails;
 using RadPlan.Server.Versioning;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -24,18 +24,10 @@ builder.Services
     .ValidateOnStart();
 
 // Every problem response carries a stable machine-readable code alongside the traceId, so clients
-// can branch on code rather than parsing titles. See docs/architecture/api-contract-conventions.md.
+// can branch on code rather than parsing titles, and can correlate failures with server logs and
+// the audit trail. See docs/architecture/api-contract-conventions.md.
 builder.Services.AddProblemDetails(options =>
-{
-    options.CustomizeProblemDetails = context =>
-    {
-        if (!context.ProblemDetails.Extensions.ContainsKey("code"))
-        {
-            var status = context.ProblemDetails.Status ?? context.HttpContext.Response.StatusCode;
-            context.ProblemDetails.Extensions["code"] = RadPlanErrorCodes.ForStatusCode(status);
-        }
-    };
-});
+    options.CustomizeProblemDetails = RadPlanProblemDetailsConvention.Customize);
 
 // Versioned OpenAPI contract (v1). The server owns generation; the committed snapshot lives in
 // src/Contracts/openapi/radplan-api-v1.json and feeds TypeScript client generation.

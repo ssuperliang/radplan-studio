@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import {
   copyFileSync,
   existsSync,
@@ -6,16 +6,47 @@ import {
   readFileSync,
   renameSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { sha256FileStreaming, verifyManifestSignature } from "./manifest-signing.mjs";
 
 const supportedPlatforms = new Set(["windows-x64", "macos-arm64", "macos-x64"]);
 const versionPattern = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 
+// Trusted release signing keys: explicit calls override the module configuration, which overrides
+// the environment, which overrides the key store shipped next to this updater. An empty store is
+// valid but fail-closed: nothing installs until a release public key is pinned.
+const shippedTrustedKeysDir = join(dirname(fileURLToPath(import.meta.url)), "trusted-keys");
+let configuredTrustedKeysDir;
+
+/** Pins the trusted manifest signing key store for this process (used by hosts and tests). */
+export function setTrustedKeysDirectory(directory) {
+  configuredTrustedKeysDirectoryCheck(directory);
+  configuredTrustedKeysDir = directory;
+}
+
+function configuredTrustedKeysDirectoryCheck(directory) {
+  if (directory !== undefined && (typeof directory !== "string" || directory.length === 0)) {
+    throw new UpdateError("invalid_trusted_keys", "The trusted key store must be a non-empty directory path.", "Point the trusted key store at a directory containing '<keyId>.pub' PEM files.");
+  }
+}
+
+function trustedKeysDir(explicit) {
+  if (explicit !== undefined) {
+    configuredTrustedKeysDirectoryCheck(explicit);
+    return explicit;
+  }
+  if (configuredTrustedKeysDir !== undefined) return configuredTrustedKeysDir;
+  if (process.env.RADPLAN_UPDATE_TRUSTED_KEYS) return process.env.RADPLAN_UPDATE_TRUSTED_KEYS;
+  return shippedTrustedKeysDir;
+}
+
 export class UpdateError extends Error {
   constructor(code, message, remediation, options = {}) {
-    super(message);
+    super(message, { cause: options.cause });
     this.name = "UpdateError";
     this.code = code;
     this.remediation = remediation;
@@ -57,17 +88,26 @@ function writeJsonAtomic(file, value) {
 function readJson(file) {
   return JSON.parse(readFileSync(file, "utf8"));
 }
-function sha256(file) {
-  return createHash("sha256").update(readFileSync(file)).digest("hex");
-}
 
-function verifyManifest(manifest, artifactPath, platform) {
+function verifyManifest(manifest, artifactPath, platform, keysDirectory) {
   if (!manifest || manifest.schemaVersion !== 1 || manifest.application !== "RadPlan Studio") {
     throw new UpdateError("invalid_manifest", "The update manifest is not a RadPlan Studio v1 artifact manifest.", "Rebuild the release manifest with deployment/desktop-installers.");
   }
   assertVersion(manifest.version);
   if (!supportedPlatforms.has(manifest.platform) || manifest.platform !== platform) {
     throw new UpdateError("platform_mismatch", `Package platform ${manifest.platform} does not match this target (${platform}).`, "Download the installer for the exact OS and architecture.");
+  }
+  // Trust anchor: the manifest must carry an Ed25519 signature made by a pinned release key.
+  // `signature.status` below is OS signing evidence recorded at packaging time, not a trust anchor.
+  try {
+    verifyManifestSignature(manifest, keysDirectory);
+  } catch (error) {
+    throw new UpdateError(
+      "untrusted_manifest",
+      `The update manifest failed release-signature verification: ${error instanceof Error ? error.message : String(error)}`,
+      "Install only packages signed by the approved release key; verify the trusted key store and rebuild the manifest with deployment/desktop-installers.",
+      { cause: error instanceof Error ? error : undefined },
+    );
   }
   const expected = manifest.platform === "windows-x64" ? "verified" : "notarized";
   if (manifest.signature?.status !== expected) {
@@ -76,8 +116,14 @@ function verifyManifest(manifest, artifactPath, platform) {
   if (!manifest.prerequisites || manifest.prerequisites.developerSdkRequired !== false || manifest.prerequisites.localDatabaseRequired !== false) {
     throw new UpdateError("invalid_prerequisites", "Connected-client package incorrectly requires a developer SDK or local database.", "Use a connected-client release package; do not add local database prerequisites.");
   }
-  const stat = readFileSync(artifactPath);
-  if (stat.length !== manifest.artifact?.bytes || sha256(artifactPath) !== manifest.artifact?.sha256) {
+  if (typeof manifest.artifact?.bytes !== "number" || typeof manifest.artifact?.sha256 !== "string") {
+    throw new UpdateError("invalid_manifest", "The manifest is missing the artifact hash and size binding.", "Rebuild the release manifest with deployment/desktop-installers.");
+  }
+  // Stream the artifact through SHA-256 in bounded chunks: installers can be hundreds of MB
+  // and must never be read into memory as a single buffer.
+  const { size } = statSync(artifactPath);
+  const actualHash = sha256FileStreaming(artifactPath);
+  if (size !== manifest.artifact.bytes || actualHash !== manifest.artifact.sha256) {
     throw new UpdateError("hash_mismatch", "The update package does not match its signed manifest hash/size.", "Download the package again from the approved release; do not install a modified artifact.");
   }
 }
@@ -97,7 +143,7 @@ function verifyStaged(root, version, platform) {
   if (manifest.version !== version) {
     throw new UpdateError("manifest_mismatch", "The staged manifest belongs to another version.", "Restage the intended version; never mix version directories.");
   }
-  verifyManifest(manifest, staged.package, platform ?? manifest.platform);
+  verifyManifest(manifest, staged.package, platform ?? manifest.platform, trustedKeysDir());
   return manifest;
 }
 
@@ -121,7 +167,7 @@ function clearJournal(root) {
 }
 
 /** Copies a verified package into versions/<version>; never changes the active version or data/. */
-export function stageUpdate(root, { version, artifactPath, manifestPath, platform, now = new Date().toISOString() }) {
+export function stageUpdate(root, { version, artifactPath, manifestPath, platform, trustedKeysDirectory, now = new Date().toISOString() }) {
   assertRoot(root);
   assertVersion(version);
   if (!supportedPlatforms.has(platform)) {
@@ -131,7 +177,7 @@ export function stageUpdate(root, { version, artifactPath, manifestPath, platfor
   if (manifest.version !== version) {
     throw new UpdateError("manifest_mismatch", "The requested version does not match the manifest.", "Select the version recorded in the release manifest.");
   }
-  verifyManifest(manifest, artifactPath, platform);
+  verifyManifest(manifest, artifactPath, platform, trustedKeysDir(trustedKeysDirectory));
 
   const staged = stagedPaths(root, version);
   mkdirSync(staged.directory, { recursive: true });
@@ -139,10 +185,12 @@ export function stageUpdate(root, { version, artifactPath, manifestPath, platfor
   const temporary = `${staged.package}.tmp-${randomUUID()}`;
   try {
     copyFileSync(artifactPath, temporary);
-    if (sha256(temporary) !== manifest.artifact.sha256) {
+    if (sha256FileStreaming(temporary) !== manifest.artifact.sha256) {
       throw new UpdateError("hash_mismatch", "The copied package failed verification.", "Retry staging; check free disk space and storage integrity.");
     }
     renameSync(temporary, staged.package);
+    // stagedAt is installer-local bookkeeping; the embedded release signature excludes it, so the
+    // signed manifest can be re-verified verbatim after staging.
     writeJsonAtomic(staged.manifest, { ...manifest, stagedAt: now });
   } finally {
     rmSync(temporary, { force: true });
