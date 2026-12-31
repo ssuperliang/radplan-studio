@@ -248,6 +248,21 @@ artifacts/<name>/...           # artifacts copied exactly as verified against bu
 - **CI permission boundary:** workflows never invoke `promote.mjs`, hold no promotion state/approval/activation credentials, use read-only permissions and are covered by a boundary test asserting absence of `promote.mjs`/`--state-dir`/`promotion-record.json`/write tokens/unexpected secrets.
 - **Audit and rollback relationship:** the append-only hash-chained ledger is designed for F1.5/T1.5.3 audit ingestion (copy bytes/digests, recompute chain, map history to audit events); promotion `rollback` records the organisational decision while T1.2.5 updater rollback executes per-machine reversion to `previousKnownGood`. F5.5 owns real site acceptance and qualification evidence content.
 
+### Internal test environment exemption (F1.6)
+
+The controlled promotion flow above does not apply to the internal test environment delivered by
+F1.6 (`deployment/testenv/`, `.github/workflows/deploy-testenv.yml`). The exemption is valid only
+for that environment (single cloud VM, synthetic/de-identified data, never PHI) and is bounded by
+structural constraints: the workflow holds no registry push or release credentials, never invokes
+`deployment/release/promote.mjs`, deploys only to the single host named by the `TESTENV_*`
+secrets, and is header-marked "internal test environment only". The exemption shape is pinned by
+`tools/ci/tests/testenv-deploy.test.mjs`, and the promotion workflow boundary tests in
+`tools/ci/tests/promotion.test.mjs` keep guarding the clinical channel. The decision is recorded
+in the [F1.6 entry
+review](../WorkItems/work-items/E1-platform-deployment-and-engineering-foundation/F1.6-internal-test-environment-deployment/entry-review.md)
+and the threat model ([T-20](../security/threat-model.md)); see also the full exemption statement
+in [controlled deployment](../engineering/controlled-deployment.md).
+
 ## Explicit placeholders and future jobs
 
 Jobs whose sources do not exist yet are recorded as `not_available` with an explicit reason in `build-metadata.json`; they are never reported as executed:

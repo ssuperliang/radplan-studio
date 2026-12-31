@@ -1,7 +1,7 @@
 # Feature F1.5: Observability, audit and operations
 
-**Status:** In progress  
-**Progress:** entry review accepted 2026-12-31 (ADR-009 accepted); T1.5.1–T1.5.5 Review — structured logs, metrics/tracing, tamper-evident audit, operational dashboards and backup/restore tooling implemented; awaiting F1.5 feature review  
+**Status:** Done  
+**Progress:** T1.5.1–T1.5.5 Done — entry review accepted 2026-12-31 (ADR-009 accepted); feature review completed in two rounds with findings closed by PR #136 (`1d80819`: audit atomicity, verify locking, backup tooling hardening); accepted per the Epic E1 exit review (architecture review + QA evidence audit)
 **Epic:** E1  
 **Requirements:** TPS-FR-113,166-167,183,187-188  
 **Architecture baseline:** v0.3, proposed  
@@ -49,12 +49,12 @@ Completed 2026-12-31 before T1.5.1: see [entry-review.md](entry-review.md). ADR-
 
 ## Feature acceptance and evidence
 
-- All child tasks Done with evidence links and reviewed exceptions.
-- Feature-level integration and negative-path tests pass: PHI/secret leak fixtures rejected by redaction; end-to-end correlation ID spans logs, ProblemDetails and audit events; audit chain tamper matrix detected with first-broken-sequence reporting; alerts reference only implemented instruments and diagnostics degrade actionably; backup verification detects missing/tampered members and refuses unconfirmed reactivation.
-- Requirements, risk controls and architecture/interface traceability reviewed: TPS-FR-113/166/167/183/187/188 mapped to tasks and tests; ADR-009 and observability/audit/operations documentation updated; centralized backends, clinical event sources, site DR infrastructure and downtime UX remain explicit release gates.
+- All child tasks Done with evidence links and reviewed exceptions. — T1.5.1–T1.5.5 are Done (approved by @ssuperliang, 2026-12-31); the first-round feature-review findings were closed by PR #136 (`1d80819`: transactional audit append for provisioning, verification advisory-lock isolation, CanonicalJson/cursor hardening, backup `--audit-chain-head` cross-check, confirmed-reactivation file isolation, `/metrics` authentication option, threat-model T-19).
+- Feature-level integration and negative-path tests pass. — Measured 2026-12-31: 17 structured-logging tests, 19 telemetry tests, 28 audit tests (18 unit with independent SHA-256/canonical-JSON oracles + 10 PostgreSQL integration), 8 observability tests (5 alert/dashboard consistency + 3 diagnostics endpoint) and 9 backup/restore tests; the whole-repository node tool suite passes 91/91 (re-measured post PR #136 and F1.6). Negative paths verified: PHI/secret leak fixtures rejected by pipeline redaction; end-to-end correlation ID spans logs, ProblemDetails and audit events; audit chain tamper matrix detected with first-broken-sequence reporting; alerts reference only implemented instruments and diagnostics degrade actionably; backup verification detects missing/tampered members and refuses unconfirmed reactivation. Full report: [F1.5 verification report](../../../../verification/F1.5-verification-report.md).
+- Requirements, risk controls and architecture/interface traceability reviewed: TPS-FR-113/166/167/183/187/188 mapped to tasks and tests; ADR-009 accepted and observability/audit/operations documentation updated; threat-model controls T-17/T-19 recorded. CI green: PR #136 records Quality gates, Server container image and Reproducible build check passing; pipeline run evidence under F1.4 (ci.yml run 52905744456, release-candidate run 52906023903). Centralized backends, clinical event sources, site DR infrastructure and downtime UX remain explicit release gates.
 
 ## Reviewer and approval
 
-- Owner: TBD
-- Engineering/clinical reviewers: TBD
-- Approval record: TBD
+- Owner: @ssuperliang
+- Engineering/clinical reviewers: @ssuperliang (engineering, 2026-12-31); clinical/physics review deferred to clinical deployment milestones (F4.1/F5.4)
+- Approval record: @ssuperliang, 2026-12-31, accepted per Epic E1 exit review (architecture review + QA evidence audit, this change closes blockers B1-B3)

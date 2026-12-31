@@ -334,6 +334,9 @@ Pipeline: formatting and static checks → .NET/native/React builds → unit and
 | **ADR-012** | **Unified source adapters for folder/DIMSE/DICOMweb/custom API** | **Proposed** |
 | **ADR-013** | **Typed clinical reference graph, not strict RTSS/plan hierarchy** | **Proposed** |
 | **ADR-014** | **Object-centric navigation, deep links and saved multi-dataset views** | **Proposed** |
+| ADR-023 | Desktop host prototype — Tauri 2 with a .NET WebView fallback | Qualified for connected-client prototyping only — see [ADR-023](adr/ADR-023-desktop-host-prototype.md) |
+
+Formal ADR files are landed at the corresponding feature entry review; table rows are the proposal record.
 
 ---
 
@@ -785,6 +788,8 @@ These are **proposed test targets**, not approved clinical specifications:
 | ADR-020 | DICOM reference graph with explicit spatial frames and revisions | Proposed |
 | ADR-021 | Client edits are drafts until backend validation/commit | Proposed |
 | ADR-022 | Clinical calculations and approval gates remain server/worker authoritative | Proposed |
+
+Formal ADR files are landed at the corresponding feature entry review; table rows are the proposal record.
 
 ---
 

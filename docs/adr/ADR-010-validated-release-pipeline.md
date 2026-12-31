@@ -53,6 +53,21 @@ Constraints:
 - The repository stays free of secrets, signing material and patient data.
 - No public API/OpenAPI change results from this decision.
 
+## Internal test environment exemption (F1.6)
+
+The controlled promotion state machine above applies to clinical releases only. It does not apply
+to the internal test environment delivered by F1.6 (`deployment/testenv/`,
+`.github/workflows/deploy-testenv.yml`) — a single cloud VM running docker compose with
+synthetic/de-identified data (never PHI). The exemption is bounded by structural constraints that
+keep this tooling incapable of serving as a clinical channel: no container-registry push or
+release credentials, no invocation of `deployment/release/promote.mjs`, deployment only to the
+single host named by the `TESTENV_*` secrets, a workflow header marking the file "internal test
+environment only", and static tests (`tools/ci/tests/testenv-deploy.test.mjs`) pinning that shape
+while `tools/ci/tests/promotion.test.mjs` keeps guarding the clinical channel. The decision is
+recorded in the [F1.6 entry
+review](../WorkItems/work-items/E1-platform-deployment-and-engineering-foundation/F1.6-internal-test-environment-deployment/entry-review.md)
+and the threat model ([T-20](../security/threat-model.md)); this ADR decision is unchanged.
+
 ## Verification
 
 Implemented and verified by T1.4.1–T1.4.5; evidence is recorded in the task files, `docs/architecture/release-pipeline.md`, `docs/engineering/test-dataset-governance.md`, `docs/engineering/controlled-deployment.md` and CI runs.

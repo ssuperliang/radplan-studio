@@ -224,6 +224,32 @@ node deployment/release/promote.mjs status --state-dir /secure/promotions/v0.1.0
   `previousRecordSha256`). Ingestion is one-way: the audit service must never edit the promotion
   record.
 
+## Internal test environment exemption (F1.6)
+
+The promotion state machine above does **not** apply to the internal test environment delivered by
+F1.6 (`deployment/testenv/`, `.github/workflows/deploy-testenv.yml`). The exemption is valid only
+for that environment and only because its tooling is structurally incapable of serving as a
+clinical channel:
+
+- **Scope:** the F1.6 internal test environment only (single cloud VM running docker compose with
+  synthetic/de-identified data, never PHI). Any future clinical/site deployment remains fully
+  subject to the state machine.
+- **No registry and no release credentials:** the workflow holds no container-registry push, no
+  signing keys and no approval/activation credentials; images move as CI artifacts
+  (`docker save`/`scp`), never through a registry.
+- **Never invokes the state machine:** the workflow and `deploy.sh` never call
+  `deployment/release/promote.mjs` transitions and never touch a `promotion-record.json`.
+- **Single host:** deployment targets only the one host named by the `TESTENV_*` secrets.
+- **Workflow header marking:** `deploy-testenv.yml` is header-marked "internal test environment
+  only" so the file self-declares its non-clinical scope.
+- **Tests lock the boundary:** `tools/ci/tests/testenv-deploy.test.mjs` pins the exemption shape
+  (no registry, no `promote.mjs` usage, guard job) and the promotion workflow boundary tests in
+  `tools/ci/tests/promotion.test.mjs` keep guarding the clinical channel.
+
+The decision is recorded twice: the [F1.6 entry
+review](../WorkItems/work-items/E1-platform-deployment-and-engineering-foundation/F1.6-internal-test-environment-deployment/entry-review.md)
+and the security threat model ([T-20](../security/threat-model.md)).
+
 ## Explicit release gates not claimed by T1.4.5
 
 - Real clinical site acceptance, periodic checks and qualification evidence content (F5.5).
