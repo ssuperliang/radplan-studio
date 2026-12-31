@@ -10,8 +10,8 @@
 | Type | Total | Ready | In progress | Review | Done | Blocked | Deferred |
 |---|---:|---:|---:|---:|---:|---:|---:|
 | Epic | 5 | 3 | 1 | 0 | 1 | 0 | 0 |
-| Feature | 26 | 19 | 0 | 0 | 6 | 0 | 1 |
-| Task | 133 | 99 | 0 | 0 | 31 | 0 | 3 |
+| Feature | 26 | 18 | 0 | 1 | 6 | 0 | 1 |
+| Task | 133 | 94 | 0 | 5 | 31 | 0 | 3 |
 
 ## All epics and features
 
@@ -26,7 +26,7 @@
 | F1.6 | Feature | Internal test environment deployment | Deferred | [F1.6](work-items/E1-platform-deployment-and-engineering-foundation/F1.6-internal-test-environment-deployment/feature.md) |
 | E2 | Epic | Clinical Data, Interoperability and Workspace | In progress | [E2](work-items/E2-clinical-data-interoperability-and-workspace/epic.md) |
 | F2.1 | Feature | Canonical clinical graph and revision model | Done | [F2.1](work-items/E2-clinical-data-interoperability-and-workspace/F2.1-canonical-clinical-graph-and-revision-model/feature.md) |
-| F2.2 | Feature | DICOM folder and remote import | Ready | [F2.2](work-items/E2-clinical-data-interoperability-and-workspace/F2.2-dicom-folder-and-remote-import/feature.md) |
+| F2.2 | Feature | DICOM folder and remote import | Review | [F2.2](work-items/E2-clinical-data-interoperability-and-workspace/F2.2-dicom-folder-and-remote-import/feature.md) |
 | F2.3 | Feature | Custom API and external integration contracts | Ready | [F2.3](work-items/E2-clinical-data-interoperability-and-workspace/F2.3-custom-api-and-external-integration-contracts/feature.md) |
 | F2.4 | Feature | Object explorer and multi-dataset navigation | Ready | [F2.4](work-items/E2-clinical-data-interoperability-and-workspace/F2.4-object-explorer-and-multi-dataset-navigation/feature.md) |
 | F2.5 | Feature | Workspace persistence and crash recovery | Ready | [F2.5](work-items/E2-clinical-data-interoperability-and-workspace/F2.5-workspace-persistence-and-crash-recovery/feature.md) |

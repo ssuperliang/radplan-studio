@@ -331,7 +331,7 @@ Pipeline: formatting and static checks → .NET/native/React builds → unit and
 | ADR-009 | Structured logs + separate clinical audit | Accepted for F1.5 — see [ADR-009](adr/ADR-009-structured-logs-and-clinical-audit.md) |
 | ADR-010 | Monorepo and validated release pipeline | Accepted for F1.4 — see [ADR-010](adr/ADR-010-validated-release-pipeline.md) |
 | **ADR-011** | **One-click signed desktop packaging and managed first run** | **Proposed** |
-| **ADR-012** | **Unified source adapters for folder/DIMSE/DICOMweb/custom API** | **Proposed** |
+| **ADR-012** | **Unified source adapters for folder/DIMSE/DICOMweb/custom API** | **Accepted for F2.2 — see [ADR-012](adr/ADR-012-unified-source-adapters.md)** |
 | **ADR-013** | **Typed clinical reference graph, not strict RTSS/plan hierarchy** | **Accepted for F2.1 — see [ADR-013](adr/ADR-013-typed-clinical-reference-graph.md)** |
 | **ADR-014** | **Object-centric navigation, deep links and saved multi-dataset views** | **Proposed** |
 | ADR-023 | Desktop host prototype — Tauri 2 with a .NET WebView fallback | Qualified for connected-client prototyping only — see [ADR-023](adr/ADR-023-desktop-host-prototype.md) |

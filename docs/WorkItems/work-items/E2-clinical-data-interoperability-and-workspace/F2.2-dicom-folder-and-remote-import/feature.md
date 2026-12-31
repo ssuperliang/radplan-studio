@@ -1,6 +1,6 @@
 # Feature F2.2: DICOM folder and remote import
 
-**Status:** In progress  
+**Status:** Review  
 **Epic:** E2  
 **Requirements:** TPS-FR-012,039,138-146  
 **Architecture baseline:** v0.3, proposed  
