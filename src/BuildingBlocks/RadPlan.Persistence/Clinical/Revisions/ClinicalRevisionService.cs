@@ -1,0 +1,282 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
+
+namespace RadPlan.Persistence.Clinical;
+
+/// <summary>
+/// Immutable revision service (T2.1.3, ADR-007): draft/in-review/approved lifecycle, content
+/// hashes, append-only provenance manifests and optimistic revision tokens (token wire semantics
+/// land with T2.1.5). Approved revisions cannot be overwritten — the service refuses invalid
+/// transitions and the database guard trigger rejects any UPDATE/DELETE on approved rows.
+/// </summary>
+public sealed class ClinicalRevisionService
+{
+    private readonly IDbContextFactory<RadPlanDbContext> _contextFactory;
+    private readonly TimeProvider _timeProvider;
+    private readonly ILogger<ClinicalRevisionService> _logger;
+
+    public ClinicalRevisionService(
+        IDbContextFactory<RadPlanDbContext> contextFactory,
+        TimeProvider timeProvider,
+        ILogger<ClinicalRevisionService> logger)
+    {
+        _contextFactory = contextFactory ?? throw new ArgumentNullException(nameof(contextFactory));
+        _timeProvider = timeProvider ?? throw new ArgumentNullException(nameof(timeProvider));
+        _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+    }
+
+    /// <summary>
+    /// Creates a new draft revision of a clinical object with its provenance manifest. The
+    /// revision number is assigned server-side (max+1). Idempotent per idempotency key.
+    /// </summary>
+    /// <param name="contentHash">SHA-256 over the canonical revision content (caller-computed over its representation).</param>
+    /// <param name="provenance">Typed provenance entries recorded once, append-only.</param>
+    public async Task<RevisionCreationResult> CreateDraftAsync(
+        ClinicalActor actor,
+        Guid objectId,
+        string contentHash,
+        IReadOnlyList<RevisionProvenanceDraft> provenance,
+        string? idempotencyKey = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(actor);
+        ArgumentNullException.ThrowIfNull(provenance);
+        var normalizedHash = ClinicalRevisionRules.RequireContentHash(contentHash, nameof(contentHash));
+        var now = _timeProvider.GetUtcNow();
+
+        await using var context = await _contextFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
+
+        if (!string.IsNullOrWhiteSpace(idempotencyKey))
+        {
+            var replayed = await context.ClinicalRevisions
+                .SingleOrDefaultAsync(row => row.IdempotencyKey == idempotencyKey, cancellationToken)
+                .ConfigureAwait(false);
+            if (replayed is not null)
+            {
+                return new RevisionCreationResult(
+                    RevisionCreationOutcome.IdempotentReplay,
+                    replayed.RevisionId,
+                    replayed.RevisionNo,
+                    replayed.RevisionToken,
+                    [new ClinicalDiagnostic("clinical_revision.idempotent_replay", $"Revision create with idempotency key '{idempotencyKey}' was already applied.")]);
+            }
+        }
+
+        var clinicalObject = await context.ClinicalObjects.FindAsync(new object[] { objectId }, cancellationToken).ConfigureAwait(false)
+            ?? throw new InvalidOperationException($"Clinical object {objectId} does not exist; revisions require a registered object.");
+
+        var nextRevisionNo = await context.ClinicalRevisions
+            .Where(row => row.ObjectId == objectId)
+            .MaxAsync(row => (int?)row.RevisionNo, cancellationToken).ConfigureAwait(false) ?? 0;
+        nextRevisionNo++;
+
+        var revisionId = Guid.NewGuid();
+        var manifestEntries = new List<RevisionProvenanceRecord>();
+        var provenanceNo = 0;
+        foreach (var draft in provenance)
+        {
+            provenanceNo++;
+            manifestEntries.Add(new RevisionProvenanceRecord
+            {
+                ProvenanceId = Guid.NewGuid(),
+                RevisionId = revisionId,
+                ProvenanceNo = provenanceNo,
+                EntryType = draft.EntryType,
+                ExternalReference = string.IsNullOrWhiteSpace(draft.ExternalReference) ? null : draft.ExternalReference.Trim(),
+                ReferencedRevisionId = draft.ReferencedRevisionId,
+                ArtifactSha256 = string.IsNullOrWhiteSpace(draft.ArtifactSha256) ? null : draft.ArtifactSha256.Trim().ToLowerInvariant(),
+                Detail = string.IsNullOrWhiteSpace(draft.Detail) ? null : draft.Detail.Trim(),
+                CreatedAt = now,
+            });
+        }
+
+        var manifestHash = ClinicalRevisionRules.ComputeProvenanceManifestHash(manifestEntries);
+        var revision = new ClinicalRevisionRecord
+        {
+            RevisionId = revisionId,
+            ObjectId = objectId,
+            RevisionNo = nextRevisionNo,
+            Status = ClinicalRevisionStatus.Draft,
+            ContentHash = normalizedHash,
+            ProvenanceManifestHash = manifestHash,
+            RevisionToken = ClinicalRevisionRules.ComputeRevisionToken(nextRevisionNo, normalizedHash),
+            IdempotencyKey = string.IsNullOrWhiteSpace(idempotencyKey) ? null : idempotencyKey.Trim(),
+            CreatedByIdentity = actor.Identity,
+            CreatedAt = now,
+            UpdatedAt = now,
+        };
+        context.ClinicalRevisions.Add(revision);
+        context.RevisionProvenance.AddRange(manifestEntries);
+        await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+
+        _logger.LogInformation(
+            "Created draft revision {RevisionId} (#{RevisionNo}, token {RevisionToken}) of object {ObjectId} by {Actor}",
+            revisionId, nextRevisionNo, revision.RevisionToken, objectId, actor.Identity);
+        return new RevisionCreationResult(RevisionCreationOutcome.Created, revisionId, nextRevisionNo, revision.RevisionToken, []);
+    }
+
+    /// <summary>Submits a draft revision for review (draft → in_review).</summary>
+    public async Task<RevisionTransitionResult> SubmitForReviewAsync(
+        ClinicalActor actor,
+        Guid revisionId,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(actor);
+        return await TransitionAsync(actor, revisionId, ClinicalRevisionStatus.InReview, null, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Approves a revision (draft/in_review → approved). Approval is terminal and immutable: the
+    /// approved row can never be updated or deleted afterwards (service guard + database trigger).
+    /// The approving actor and justification are recorded on the revision.
+    /// </summary>
+    public async Task<RevisionTransitionResult> ApproveAsync(
+        ClinicalActor actor,
+        Guid revisionId,
+        string? justification = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(actor);
+        return await TransitionAsync(actor, revisionId, ClinicalRevisionStatus.Approved, justification, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Returns the current approved revision of an object, or null when none exists.</summary>
+    public async Task<RevisionSnapshot?> GetCurrentApprovedAsync(Guid objectId, CancellationToken cancellationToken = default)
+    {
+        await using var context = await _contextFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
+
+        var revision = await context.ClinicalRevisions
+            .AsNoTracking()
+            .Where(row => row.ObjectId == objectId && row.Status == ClinicalRevisionStatus.Approved)
+            .OrderByDescending(row => row.RevisionNo)
+            .FirstOrDefaultAsync(cancellationToken)
+            .ConfigureAwait(false);
+        if (revision is null)
+        {
+            return null;
+        }
+
+        return await ProjectSnapshotAsync(context, revision, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Returns a revision snapshot including its append-only provenance manifest.</summary>
+    public async Task<RevisionSnapshot> GetRevisionAsync(Guid revisionId, CancellationToken cancellationToken = default)
+    {
+        await using var context = await _contextFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
+
+        var revision = await context.ClinicalRevisions
+            .AsNoTracking()
+            .SingleOrDefaultAsync(row => row.RevisionId == revisionId, cancellationToken)
+            .ConfigureAwait(false)
+            ?? throw new InvalidOperationException($"Revision {revisionId} does not exist.");
+
+        return await ProjectSnapshotAsync(context, revision, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Lists all revisions of an object, newest first.</summary>
+    public async Task<IReadOnlyList<RevisionSnapshot>> ListRevisionsAsync(Guid objectId, CancellationToken cancellationToken = default)
+    {
+        await using var context = await _contextFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
+
+        var revisions = await context.ClinicalRevisions
+            .AsNoTracking()
+            .Where(row => row.ObjectId == objectId)
+            .OrderByDescending(row => row.RevisionNo)
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+
+        var snapshots = new List<RevisionSnapshot>(revisions.Count);
+        foreach (var revision in revisions)
+        {
+            snapshots.Add(await ProjectSnapshotAsync(context, revision, cancellationToken).ConfigureAwait(false));
+        }
+
+        return snapshots;
+    }
+
+    private async Task<RevisionTransitionResult> TransitionAsync(
+        ClinicalActor actor,
+        Guid revisionId,
+        ClinicalRevisionStatus target,
+        string? justification,
+        CancellationToken cancellationToken)
+    {
+        var now = _timeProvider.GetUtcNow();
+        await using var context = await _contextFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
+
+        var revision = await context.ClinicalRevisions
+            .FindAsync(new object[] { revisionId }, cancellationToken).ConfigureAwait(false)
+            ?? throw new InvalidOperationException($"Revision {revisionId} does not exist.");
+
+        if (!ClinicalRevisionRules.CanTransition(revision.Status, target))
+        {
+            throw new InvalidOperationException(
+                ClinicalRevisionRules.DescribeIllegalTransition(revision.Status, target));
+        }
+
+        revision.Status = target;
+        if (target == ClinicalRevisionStatus.Approved)
+        {
+            revision.ApprovedByIdentity = actor.Identity;
+            revision.ApprovedAt = now;
+            revision.ApprovalJustification = string.IsNullOrWhiteSpace(justification) ? null : justification.Trim();
+        }
+
+        revision.UpdatedAt = now;
+        try
+        {
+            await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (DbUpdateException exception) when (IsApprovedImmutabilityViolation(exception))
+        {
+            // Defense in depth: the database guard trigger fired. This is reachable only if state
+            // changed concurrently; surface it as an actionable refusal, never as a partial write.
+            throw new InvalidOperationException(
+                $"Revision {revisionId} is approved and immutable; the database rejected the mutation.",
+                exception);
+        }
+
+        _logger.LogInformation(
+            "Revision {RevisionId} transitioned to {Status} by {Actor}",
+            revisionId, target, actor.Identity);
+        return new RevisionTransitionResult(revisionId, target, revision.RevisionToken, []);
+    }
+
+    private static bool IsApprovedImmutabilityViolation(DbUpdateException exception) =>
+        exception.InnerException?.Message.Contains("immutable", StringComparison.OrdinalIgnoreCase) == true
+        || exception.Message.Contains("immutable", StringComparison.OrdinalIgnoreCase);
+
+    private static async Task<RevisionSnapshot> ProjectSnapshotAsync(
+        RadPlanDbContext context,
+        ClinicalRevisionRecord revision,
+        CancellationToken cancellationToken)
+    {
+        var provenance = await context.RevisionProvenance
+            .AsNoTracking()
+            .Where(row => row.RevisionId == revision.RevisionId)
+            .OrderBy(row => row.ProvenanceNo)
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+
+        return new RevisionSnapshot(
+            revision.RevisionId,
+            revision.ObjectId,
+            revision.RevisionNo,
+            revision.Status,
+            revision.ContentHash,
+            revision.ProvenanceManifestHash,
+            revision.RevisionToken,
+            provenance
+                .Select(row => new ClinicalProvenanceEntry(
+                    row.ProvenanceId, row.EntryType, row.ExternalReference, row.ReferencedRevisionId, row.ArtifactSha256, row.Detail))
+                .ToList());
+    }
+}
+
+/// <summary>Input draft of one provenance entry handed to <see cref="ClinicalRevisionService.CreateDraftAsync"/>.</summary>
+public sealed record RevisionProvenanceDraft(
+    ClinicalProvenanceEntryType EntryType,
+    string? ExternalReference = null,
+    Guid? ReferencedRevisionId = null,
+    string? ArtifactSha256 = null,
+    string? Detail = null);

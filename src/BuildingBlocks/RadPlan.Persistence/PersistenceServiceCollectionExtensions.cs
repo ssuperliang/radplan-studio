@@ -49,6 +49,7 @@ public static class PersistenceServiceCollectionExtensions
         // DatabaseSchemaService.
         services.TryAddSingleton<PatientIdentityService>();
         services.TryAddSingleton<ClinicalGraphService>();
+        services.TryAddSingleton<ClinicalRevisionService>();
         return services;
     }
 }
