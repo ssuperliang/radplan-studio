@@ -2,6 +2,7 @@ using System.Net;
 using System.Text.Json;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Configuration;
+using RadPlan.Contracts.Errors;
 using Xunit;
 
 namespace RadPlan.Server.Tests;
@@ -90,6 +91,8 @@ public sealed class ServerHostTests : IClassFixture<WebApplicationFactory<Progra
         Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
         using var json = await ReadJsonAsync(response);
         Assert.Equal(404, json.RootElement.GetProperty("status").GetInt32());
+        // Both contract-required extensions must be present on framework-generated problems.
+        Assert.Equal(RadPlanErrorCodes.NotFound, json.RootElement.GetProperty("code").GetString());
         Assert.False(string.IsNullOrWhiteSpace(json.RootElement.GetProperty("traceId").GetString()));
     }
 

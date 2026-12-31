@@ -13,6 +13,11 @@ if [[ "$ARCH" != "arm64" && "$ARCH" != "x64" ]]; then
 fi
 : "${APPLE_SIGNING_IDENTITY:?APPLE_SIGNING_IDENTITY is required; unsigned clinical apps are not produced.}"
 : "${RADPLAN_NOTARY_PROFILE:?RADPLAN_NOTARY_PROFILE must name a notarytool keychain profile.}"
+: "${RADPLAN_MANIFEST_PRIVATE_KEY:?RADPLAN_MANIFEST_PRIVATE_KEY must point to the release Ed25519 signing key PEM; unsigned manifests are rejected by every updater.}"
+: "${RADPLAN_MANIFEST_PUBLIC_KEY_ID:?RADPLAN_MANIFEST_PUBLIC_KEY_ID is required; it names the '<id>.pub' pinned in the installer trusted key store.}"
+: "${RADPLAN_UPDATE_TRUSTED_KEYS:?RADPLAN_UPDATE_TRUSTED_KEYS must point to the directory containing '<id>.pub' trusted manifest keys.}"
+[[ -f "$RADPLAN_MANIFEST_PRIVATE_KEY" ]] || { echo "RADPLAN_MANIFEST_PRIVATE_KEY does not point to a readable key file." >&2; exit 1; }
+[[ -d "$RADPLAN_UPDATE_TRUSTED_KEYS" ]] || { echo "RADPLAN_UPDATE_TRUSTED_KEYS does not point to a directory." >&2; exit 1; }
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 OUTPUT="$ROOT/deployment/desktop-installers/out/macos-$ARCH"
@@ -41,6 +46,7 @@ cp "$DMG" "$OUTPUT/"
 COPIED_DMG="$OUTPUT/$(basename "$DMG")"
 node deployment/desktop-installers/write-artifact-manifest.mjs \
   --version "$VERSION" --platform "macos-$ARCH" --artifact "$COPIED_DMG" \
-  --signature-status notarized --output "${COPIED_DMG%.dmg}.manifest.json"
-node deployment/desktop-installers/verify-artifact-manifest.mjs "${COPIED_DMG%.dmg}.manifest.json"
+  --signature-status notarized --signing-key "$RADPLAN_MANIFEST_PRIVATE_KEY" \
+  --public-key-id "$RADPLAN_MANIFEST_PUBLIC_KEY_ID" --output "${COPIED_DMG%.dmg}.manifest.json"
+node deployment/desktop-installers/verify-artifact-manifest.mjs "${COPIED_DMG%.dmg}.manifest.json" --trusted-keys "$RADPLAN_UPDATE_TRUSTED_KEYS"
 echo "Signed and notarized connected-client package ready: $COPIED_DMG"
