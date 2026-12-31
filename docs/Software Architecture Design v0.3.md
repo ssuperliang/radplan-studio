@@ -328,7 +328,7 @@ Pipeline: formatting and static checks → .NET/native/React builds → unit and
 | ADR-006 | Native C++ engine boundary | Proposed |
 | ADR-007 | Immutable clinical revisions and dependency graph | Proposed |
 | ADR-008 | Durable workspace and job recovery | Proposed |
-| ADR-009 | Structured logs + separate clinical audit | Proposed |
+| ADR-009 | Structured logs + separate clinical audit | Accepted for F1.5 — see [ADR-009](adr/ADR-009-structured-logs-and-clinical-audit.md) |
 | ADR-010 | Monorepo and validated release pipeline | Accepted for F1.4 — see [ADR-010](adr/ADR-010-validated-release-pipeline.md) |
 | **ADR-011** | **One-click signed desktop packaging and managed first run** | **Proposed** |
 | **ADR-012** | **Unified source adapters for folder/DIMSE/DICOMweb/custom API** | **Proposed** |
