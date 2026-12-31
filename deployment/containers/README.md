@@ -37,7 +37,15 @@ docker run --rm -p 8080:8080 \
 
 Never place passwords, signing keys or patient data in the Dockerfile or image layers. Registry
 push and production image signing require release credentials and are recorded as release gates in
-`docs/architecture/release-pipeline.md`; SBOM/checksum/signing hooks are added by T1.4.3.
+`docs/architecture/release-pipeline.md`.
+
+The release candidate generates `sbom-container.cdx.json` (CycloneDX 1.5: `radplan-server`
+container component, base image `mcr.microsoft.com/dotnet/aspnet:10.0` and the NuGet package
+inventory) and records artifact/checksum evidence in the release bundle. For production OCI image
+signing, `deployment/release/container-signing-hook.mjs` produces a detached Ed25519 signature
+record over an immutable image digest supplied by the release agent; it holds no keys/credentials
+itself and fails closed when they are absent. Pushing the image, resolving its registry digest and
+OCI signing remain release-agent gates (see [release tooling](../release/README.md)).
 
 ## Placeholders
 

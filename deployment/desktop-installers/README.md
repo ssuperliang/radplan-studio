@@ -48,4 +48,12 @@ node deployment/desktop-installers/verify-artifact-manifest.mjs \
   deployment/desktop-installers/out/windows-x64/<installer>.manifest.json
 ```
 
-Release automation and signed provenance are wired into CI by T1.4.1/T1.4.3 (CI: `.github/workflows/ci.yml`). Upgrade, rollback and repair are implemented by T1.2.5.
+Release automation and signed provenance are wired into CI by T1.4.1/T1.4.3
+(`.github/workflows/ci.yml`, `.github/workflows/release-candidate.yml`). The packaging scripts and
+their signed artifact manifests are unchanged: the release-candidate workflow passes the same
+injected signing secrets to the self-hosted release agents, and `assemble` includes the produced
+desktop directory (installer plus its signed `.manifest.json`) as a `desktop` artifact in the
+digest-pinned release bundle (`deployment/release/README.md`). Desktop signing/notarization and
+fresh-machine install remain target-OS release gates; Linux CI verifies release-bundle consistency
+and that the existing manifest tooling stays compatible. Upgrade, rollback and repair are
+implemented by T1.2.5.

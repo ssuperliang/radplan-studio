@@ -48,6 +48,13 @@ test("release-candidate workflow runs on tags and manual dispatch with explicit 
   assert.match(releaseWorkflow, /downloaded\/gate-summary\.json/);
   assert.match(releaseWorkflow, /node tools\/ci\/datasets\.mjs references --output artifacts\/dataset-references\.json/);
   assert.match(releaseWorkflow, /downloaded\/dataset-references\.json/);
+  assert.match(releaseWorkflow, /node deployment\/release\/generate-sbom\.mjs/);
+  assert.match(releaseWorkflow, /artifacts\/sbom/);
+  assert.match(releaseWorkflow, /node deployment\/release\/assemble-release\.mjs/);
+  assert.match(releaseWorkflow, /RADPLAN_RELEASE_SIGNING_KEY/);
+  assert.match(releaseWorkflow, /RADPLAN_RELEASE_PUBLIC_KEY_ID/);
+  assert.match(releaseWorkflow, /--sbom-dir downloaded\/sbom/);
+  assert.match(releaseWorkflow, /path: release/);
   assert.match(releaseWorkflow, /runs-on: \[self-hosted, windows, release-agent\]/);
   assert.match(releaseWorkflow, /runs-on: \[self-hosted, macos, release-agent\]/);
   assert.match(releaseWorkflow, /node tools\/ci\/build-metadata\.mjs/);

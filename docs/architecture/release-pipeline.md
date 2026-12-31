@@ -1,6 +1,6 @@
 # CI/CD, Quality Gates and Release Evidence
 
-**Status:** Pipeline baseline implemented by T1.4.1 (2026-12-31, in review); required gates, change-impact selection, skip guard and vulnerability scans implemented by T1.4.2 (2026-12-31, in review); dataset governance, synthetic fixtures and registry validation implemented by T1.4.4 (2026-12-31, in review); release artifacts and controlled promotion are extended by T1.4.3/T1.4.5.  
+**Status:** Pipeline baseline implemented by T1.4.1 (2026-12-31, in review); required gates, change-impact selection, skip guard and vulnerability scans implemented by T1.4.2 (2026-12-31, in review); dataset governance, synthetic fixtures and registry validation implemented by T1.4.4 (2026-12-31, in review); release evidence bundle, SBOMs, provenance, checksums and detached signing hooks implemented by T1.4.3 (2026-12-31, in review); controlled promotion is extended by T1.4.5.  
 **Requirements:** AR-007; TPS-FR-165, 182, 186  
 **Decision:** [ADR-010](../adr/ADR-010-validated-release-pipeline.md) (accepted for F1.4)  
 **Related:** [feature entry review](../WorkItems/work-items/E1-platform-deployment-and-engineering-foundation/F1.4-ci-cd-quality-and-release-evidence/entry-review.md) · [versioning and upgrades](versioning-and-upgrades.md) · [installation packaging](../../deployment/desktop-installers/README.md) · [container deployments](../../deployment/containers/README.md)
@@ -21,7 +21,7 @@ RadPlan Studio separates **CI verification** from **release candidates** and fro
 | [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml) | Push to `main`, pull requests | Merge gate: required test gates through `tools/ci/gates.mjs` (change-impact selection on pull requests, full suite on `main`), server container image build + smoke, reproducible build comparison. |
 | [`.github/workflows/release-candidate.yml`](../../.github/workflows/release-candidate.yml) | Version tag `v*` or manual `workflow_dispatch` on `main` | Builds a release candidate, runs the same full required gate set on Linux, optionally invokes signed desktop packaging on self-hosted release agents, and publishes `build-metadata.json` plus `gate-summary.json` evidence. |
 
-Both workflows use `permissions: contents: read`, cancel superseded CI runs and do not request write tokens or OIDC release credentials. Release-candidate artifacts and evidence are retained for 7 days; durable release archives belong to T1.4.3/T1.4.5.
+Both workflows use `permissions: contents: read`, cancel superseded CI runs and do not request write tokens or OIDC release credentials. Release-candidate artifacts and evidence are retained for 7 days; durable release archives and controlled promotion belong to T1.4.5.
 
 ### CI jobs (`.github/workflows/ci.yml`)
 
@@ -39,7 +39,7 @@ Both workflows use `permissions: contents: read`, cancel superseded CI runs and 
 | `container` | `ubuntu-latest` | Builds the server image and runs the liveness smoke. |
 | `desktop-windows` | `[self-hosted, windows, release-agent]` | Runs only when manual dispatch sets `package_desktop=true`; invokes `deployment/desktop-installers/package-windows.ps1` with signing/secret inputs from repository secrets. The script fails closed when signing configuration is missing. Uploads `desktop-windows`. |
 | `desktop-macos` | `[self-hosted, macos, release-agent]` | Same gating; invokes `package-macos.sh <version> arm64` and uploads `desktop-macos`. |
-| `assemble` | `ubuntu-latest` | Runs when `candidate` succeeded (even if optional jobs failed/skipped). Downloads artifacts and writes `build-metadata.json` with per-job statuses, uploading it together with `gate-summary.json` as `release-evidence`. |
+| `assemble` | `ubuntu-latest` | Runs when `candidate` succeeded (even if optional jobs failed/skipped). Downloads artifacts, writes `build-metadata.json` with per-job statuses, then runs `deployment/release/assemble-release.mjs` to build and atomically publish the release evidence bundle (`release/`: manifest, provenance, checksums, SBOMs, gate summary, dataset references, artifacts, optional detached signatures) and uploads it as `release-evidence`. Failed jobs/gates or mismatched artifacts fail assembly. |
 
 Job results are mapped explicitly into build metadata: `success → executed`, `skipped → not_available` with a reason, `failure/cancelled → failed` with a reason. A skipped or unavailable job can never appear as a successful build.
 
@@ -200,11 +200,38 @@ The script writes nothing and exits non-zero on invalid arguments, missing artif
 - No secrets, connection strings or certificates are baked into the image; configuration is supplied at runtime via environment variables or mounted secret files (same conventions as the host).
 - `deployment/containers/smoke-test.sh <image> [port]` starts the container on loopback, polls `GET /health/live` for up to 30 s and prints container logs on failure.
 
-Registry push and production OCI image signing require release credentials and are release gates; T1.4.3 attaches SBOM/checksum evidence and a signing hook.
+Registry push and production OCI image signing require release credentials and are release gates; T1.4.3 adds SBOM/checksum evidence and the detached [container signing hook](../../deployment/release/README.md).
 
 ## Clinical dataset governance
 
 [`docs/engineering/test-dataset-governance.md`](../engineering/test-dataset-governance.md) defines dataset lifecycle, roles, storage/PHI rules, the versioned manifest schema, digest/immutability rules, expected-outcome/tolerance approval rules and registry index. `tools/ci/datasets.mjs` validates the repository end to end (`validate`, `references`); `tools/ci/generate-clinical-fixtures.mjs` deterministically generates the synthetic PHI-free fixtures under [`tests/clinical-regression/`](../../tests/clinical-regression/README.md). The `dataset-governance` gate runs on every change set, and the release candidate writes `dataset-references.json` (id/version/digest/eligibility) for the T1.4.3 release manifest. Real golden datasets and clinically approved tolerances remain release gates owned by F2/F4 and clinical validation.
+
+## Signed release evidence bundle (T1.4.3)
+
+Implemented by `deployment/release/` (see [release tooling README](../../deployment/release/README.md)); contracts are validated by `release-contracts.mjs` and used by both assembly and verification.
+
+Bundle (`release/`):
+
+```text
+release-manifest.json          # schema v1: version, source, toolchain, lockfiles, artifacts, datasets, evidence digests, signature block, releaseReady
+release-manifest.sig.json      # detached Ed25519 signature over manifest bytes (signed candidates only)
+checksums.sha256               # "<sha256>  <relative-path>" for every other regular file in the bundle (including artifact files)
+checksums.sha256.sig.json      # detached Ed25519 signature over checksums.sha256 (signed candidates only)
+build-metadata.json            # T1.4.1 evidence copied from the candidate job
+gate-summary.json              # T1.4.2 gate summary; assembly/verification require overall "passed"
+dataset-references.json        # T1.4.4 dataset id/version/digest/eligibility references
+provenance.json                # builder identity/workflow/run, source, toolchain, lockfiles, input/SBOM/artifact digests, job statuses
+sbom/sbom-{nuget,npm,container}.cdx.json   # CycloneDX 1.5, offline and deterministic
+artifacts/<name>/...           # artifacts copied exactly as verified against build metadata
+```
+
+- **Traceability:** every manifest artifact is cross-checked against `build-metadata.json` (name, kind, type, size, file count, SHA-256) and copied into the bundle; `provenance.json` repeats source/toolchain/lockfiles/SBOM/artifact digests; the manifest pins digests of build metadata, gate summary, dataset references, provenance, checksums and each SBOM; `checksums.sha256` covers every other bundle file. Manifest datasets mirror `dataset-references.json`.
+- **SBOMs:** `generate-sbom.mjs` parses `dotnet list RadPlanStudio.slnx package --include-transitive --format json` for NuGet and `pnpm-lock.yaml` for npm, and emits a container SBOM whose root component is `radplan-server` with base image `mcr.microsoft.com/dotnet/aspnet:10.0` and the NuGet inventory. Components are sorted, serial numbers are content-derived and project paths/credentials are never copied. No external service is required.
+- **Detached signatures:** `release-signing.mjs` signs the canonical descriptor `radplan-detached-signature-v1\n<type>\n<fileName>\n<bytes>\n<sha256>\n` with Ed25519; container signing signs `radplan-container-signature-v1\n<imageReference>\n<imageDigest>\n`. Records carry `algorithm`, `publicKeyId`, target metadata and base64 signature; verification resolves `<publicKeyId>.pub` from the trusted key store. `sign-file.mjs` and `container-signing-hook.mjs` expose the hooks as CLIs.
+- **Signing configuration:** only injected secrets are used — `RADPLAN_RELEASE_SIGNING_KEY` (PEM content or path) and `RADPLAN_RELEASE_PUBLIC_KEY_ID`. Both absent → explicit `signature.state: "unsigned"`, `releaseReady: false`, no signature files. Only one configured, invalid key material, or wrong key id → assembly fails closed. A signed manifest declares `releaseReady: true`; verification requires a trusted key store for signed candidates and rejects unsigned bundles when `--require-release-ready` is passed.
+- **Verification:** `verifyRelease()` / `verify-release.mjs` checks manifest schema, detached signatures, checksum coverage and digests, artifact digests, provenance/SBOM/gate-summary/dataset-reference consistency, unlisted/stray files, tampered bytes and signature/trust failures with actionable reasons. Unsigned bundles can pass integrity verification (`verified: true`) but stay `releaseReady: false`; they cannot be activated.
+- **Atomicity:** assembly stages the complete bundle in a sibling directory and renames it into place (preserving an existing output only on explicit `--overwrite`); any failure leaves no partial manifest or output directory.
+- **Desktop pass-through:** target-OS packaging scripts and their signed artifact manifests are unchanged; the desktop directory (installer + signed manifest) enters the release bundle as a `desktop` artifact with platform `windows-x64`/`macos-arm64` and NuGet/npm SBOM references.
 
 ## Explicit placeholders and future jobs
 
@@ -223,7 +250,7 @@ When a later feature adds a job, it registers the job in the workflow, adds its 
 
 - Windows Authenticode signing, macOS signing/notarization/stapling and fresh-VM install on self-hosted release agents.
 - Production signing keys, HSM/KMS custody, container registry push and production OCI image signing.
-- SBOM/provenance/checksum/release manifest and signing hooks (T1.4.3); controlled promotion and site qualification records (T1.4.5). Dataset governance, registry index and synthetic fixtures are implemented in T1.4.4 (see [test dataset governance](../engineering/test-dataset-governance.md)).
+- Controlled promotion and site qualification records (T1.4.5). Dataset governance, registry index and synthetic fixtures are implemented in T1.4.4 (see [test dataset governance](../engineering/test-dataset-governance.md)); SBOMs, provenance, checksums, release manifest and detached signing hooks are implemented in T1.4.3 (see [release tooling](../../deployment/release/README.md)).
 - Approved golden clinical datasets/tolerances (F2/F4), site acceptance/periodic checks (F5.5) and independent penetration/supply-chain audit (F5.4).
 - Branch-protection settings themselves: the required check names are documented above, but enabling them is repository administration owned by the repository owner.
 

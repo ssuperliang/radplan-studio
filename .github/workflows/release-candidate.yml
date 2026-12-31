@@ -97,6 +97,17 @@ jobs:
       - name: Write dataset references
         run: node tools/ci/datasets.mjs references --output artifacts/dataset-references.json
 
+      - name: Generate CycloneDX SBOMs
+        run: |
+          mkdir -p artifacts/sbom
+          dotnet list RadPlanStudio.slnx package --include-transitive --format json > artifacts/nuget-packages.json
+          node deployment/release/generate-sbom.mjs \
+            --output artifacts/sbom \
+            --version "${{ steps.version.outputs.version }}" \
+            --pnpm-lock pnpm-lock.yaml \
+            --nuget-list artifacts/nuget-packages.json \
+            --container-image "radplan-server:${{ steps.version.outputs.version }}"
+
       - name: Publish server artifacts
         run: |
           dotnet publish apps/server/RadPlan.Server.csproj -c Release --no-build -o artifacts/server-publish /p:UseAppHost=false
@@ -119,6 +130,7 @@ jobs:
             artifacts/web-dist
             artifacts/gate-summary.json
             artifacts/dataset-references.json
+            artifacts/sbom
           if-no-files-found: error
           retention-days: 7
 
@@ -273,13 +285,39 @@ jobs:
 
           node tools/ci/build-metadata.mjs "${args[@]}"
 
-      - name: Upload build metadata
+      # Release bundle: assembles and verifies manifest/provenance/checksums/SBOM/gate-summary/
+      # dataset evidence into one atomically written directory. Signing keys come only from
+      # repository secrets; when absent the candidate remains explicitly unsigned with
+      # releaseReady=false. Target-OS installer signing already ran in the desktop jobs.
+      - name: Assemble release evidence bundle
+        env:
+          RADPLAN_RELEASE_SIGNING_KEY: ${{ secrets.RADPLAN_RELEASE_SIGNING_KEY }}
+          RADPLAN_RELEASE_PUBLIC_KEY_ID: ${{ secrets.RADPLAN_RELEASE_PUBLIC_KEY_ID }}
+        run: |
+          set -euo pipefail
+          args=(
+            --output release
+            --version "${{ needs.candidate.outputs.version }}"
+            --build-metadata build-metadata.json
+            --gate-summary downloaded/gate-summary.json
+            --dataset-references downloaded/dataset-references.json
+            --sbom-dir downloaded/sbom
+            --builder "${GITHUB_ACTOR:-github-actions}"
+            --artifact "server:server-publish=downloaded/server-publish"
+            --artifact "web:web-dist=downloaded/web-dist"
+          )
+          if [[ "${{ needs.desktop-windows.result }}" == "success" ]]; then
+            args+=(--artifact "desktop:desktop-windows-package=downloaded/windows-x64")
+          fi
+          if [[ "${{ needs.desktop-macos.result }}" == "success" ]]; then
+            args+=(--artifact "desktop:desktop-macos-package=downloaded/macos-arm64")
+          fi
+          node deployment/release/assemble-release.mjs "${args[@]}"
+
+      - name: Upload release evidence
         uses: actions/upload-artifact@v4
         with:
           name: release-evidence
-          path: |
-            build-metadata.json
-            downloaded/gate-summary.json
-            downloaded/dataset-references.json
+          path: release
           if-no-files-found: error
           retention-days: 7
