@@ -103,10 +103,10 @@ jobs:
           dotnet list RadPlanStudio.slnx package --include-transitive --format json > artifacts/nuget-packages.json
           node deployment/release/generate-sbom.mjs \
             --output artifacts/sbom \
+            --kinds nuget,npm \
             --version "${{ steps.version.outputs.version }}" \
             --pnpm-lock pnpm-lock.yaml \
-            --nuget-list artifacts/nuget-packages.json \
-            --container-image "radplan-server:${{ steps.version.outputs.version }}"
+            --nuget-list artifacts/nuget-packages.json
 
       - name: Publish server artifacts
         run: |
@@ -131,6 +131,7 @@ jobs:
             artifacts/gate-summary.json
             artifacts/dataset-references.json
             artifacts/sbom
+            artifacts/nuget-packages.json
           if-no-files-found: error
           retention-days: 7
 
@@ -142,10 +143,42 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Build server image
-        run: docker build --file deployment/containers/server/Dockerfile --tag radplan-server:candidate .
+        env:
+          VERSION: ${{ needs.candidate.outputs.version }}
+        run: docker build --file deployment/containers/server/Dockerfile --tag "radplan-server:${VERSION}" .
 
       - name: Smoke test liveness endpoint
-        run: bash deployment/containers/smoke-test.sh radplan-server:candidate
+        env:
+          VERSION: ${{ needs.candidate.outputs.version }}
+        run: bash deployment/containers/smoke-test.sh "radplan-server:${VERSION}"
+
+      - name: Record container image evidence
+        env:
+          VERSION: ${{ needs.candidate.outputs.version }}
+        run: |
+          set -euo pipefail
+          IMAGE_REF="radplan-server:${VERSION}"
+          BASE_IMAGE="mcr.microsoft.com/dotnet/aspnet:10.0"
+          IMAGE_DIGEST="$(docker image inspect --format '{{.Id}}' "$IMAGE_REF")"
+          BASE_IMAGE_DIGEST="$(docker image inspect --format '{{.Id}}' "$BASE_IMAGE")"
+          node deployment/release/container-evidence.mjs \
+            --output container-evidence.json \
+            --version "$VERSION" \
+            --image "$IMAGE_REF" \
+            --image-digest "$IMAGE_DIGEST" \
+            --base-image "$BASE_IMAGE" \
+            --base-image-digest "$BASE_IMAGE_DIGEST" \
+            --commit "$GITHUB_SHA" \
+            --run-id "$GITHUB_RUN_ID" \
+            --run-attempt "$GITHUB_RUN_ATTEMPT"
+
+      - name: Upload container evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: container-evidence
+          path: container-evidence.json
+          if-no-files-found: error
+          retention-days: 7
 
   desktop-windows:
     name: Windows installer package
@@ -217,6 +250,13 @@ jobs:
           name: candidate-artifacts
           path: downloaded
 
+      - name: Download container evidence
+        if: ${{ needs.container.result == 'success' }}
+        uses: actions/download-artifact@v4
+        with:
+          name: container-evidence
+          path: downloaded
+
       - name: Download Windows package
         if: ${{ needs.desktop-windows.result == 'success' }}
         uses: actions/download-artifact@v4
@@ -285,6 +325,20 @@ jobs:
 
           node tools/ci/build-metadata.mjs "${args[@]}"
 
+      - name: Generate container SBOM from recorded image digest
+        run: |
+          set -euo pipefail
+          if [[ "${{ needs.container.result }}" != "success" ]]; then
+            echo "Container job did not succeed; the container SBOM cannot be bound to a built image digest." >&2
+            exit 1
+          fi
+          node deployment/release/generate-sbom.mjs \
+            --output downloaded/sbom \
+            --kinds container \
+            --version "${{ needs.candidate.outputs.version }}" \
+            --nuget-list downloaded/nuget-packages.json \
+            --container-evidence downloaded/container-evidence.json
+
       # Release bundle: assembles and verifies manifest/provenance/checksums/SBOM/gate-summary/
       # dataset evidence into one atomically written directory. Signing keys come only from
       # repository secrets; when absent the candidate remains explicitly unsigned with
@@ -306,6 +360,9 @@ jobs:
             --artifact "server:server-publish=downloaded/server-publish"
             --artifact "web:web-dist=downloaded/web-dist"
           )
+          if [[ "${{ needs.container.result }}" == "success" ]]; then
+            args+=(--container-evidence downloaded/container-evidence.json)
+          fi
           if [[ "${{ needs.desktop-windows.result }}" == "success" ]]; then
             args+=(--artifact "desktop:desktop-windows-package=downloaded/windows-x64")
           fi
@@ -313,6 +370,19 @@ jobs:
             args+=(--artifact "desktop:desktop-macos-package=downloaded/macos-arm64")
           fi
           node deployment/release/assemble-release.mjs "${args[@]}"
+
+      - name: Verify release evidence bundle
+        env:
+          RADPLAN_RELEASE_PUBLIC_KEY: ${{ secrets.RADPLAN_RELEASE_PUBLIC_KEY }}
+          RADPLAN_RELEASE_PUBLIC_KEY_ID: ${{ secrets.RADPLAN_RELEASE_PUBLIC_KEY_ID }}
+        run: |
+          set -euo pipefail
+          if [[ -n "${RADPLAN_RELEASE_PUBLIC_KEY:-}" && -n "${RADPLAN_RELEASE_PUBLIC_KEY_ID:-}" ]]; then
+            mkdir -p trusted-keys
+            printf '%s\n' "$RADPLAN_RELEASE_PUBLIC_KEY" > "trusted-keys/${RADPLAN_RELEASE_PUBLIC_KEY_ID}.pub"
+            export RADPLAN_RELEASE_TRUSTED_KEYS=trusted-keys
+          fi
+          node deployment/release/verify-release.mjs release --json
 
       - name: Upload release evidence
         uses: actions/upload-artifact@v4

@@ -14,6 +14,7 @@ import { pathToFileURL } from "node:url";
 import { describeArtifact, validateBuildMetadata } from "../../tools/ci/build-metadata.mjs";
 import { validateGateSummary } from "../../tools/ci/gates.mjs";
 import { sha256FileStreaming } from "../../apps/desktop/updater/manifest-signing.mjs";
+import { validateContainerEvidence } from "./container-evidence.mjs";
 import { SBOM_FILES, validateCycloneDx } from "./generate-sbom.mjs";
 import {
   RELEASE_MANIFEST_SCHEMA_VERSION,
@@ -37,6 +38,7 @@ import {
  *     checksums.sha256 (+ checksums.sha256.sig.json when signed)
  *     build-metadata.json, gate-summary.json, dataset-references.json, provenance.json
  *     sbom/sbom-{nuget,npm,container}.cdx.json
+ *     container-evidence.json          # built image digest + smoke test record from the container job
  *     artifacts/<name>/...
  *
  * Fail-closed rules:
@@ -50,6 +52,7 @@ import {
 export const MANIFEST_FILE = "release-manifest.json";
 export const CHECKSUMS_FILE = "checksums.sha256";
 export const PROVENANCE_FILE = "provenance.json";
+export const CONTAINER_EVIDENCE_FILE = "container-evidence.json";
 
 const SIGNATURE_FILES = ["release-manifest.sig.json", "checksums.sha256.sig.json"];
 const ARTIFACT_KINDS = ["server", "web", "desktop", "container", "other"];
@@ -178,6 +181,46 @@ export async function assembleRelease(options = {}) {
     }
     const buildMetadataBytes = readFileSync(options.buildMetadataPath);
 
+    // 1b. Container image binding (T1.4.3): the container job must have executed, and the bundle
+    // binds the immutable image digest recorded by that job. The container SBOM is generated from
+    // this evidence, never from a mutable image tag.
+    const containerJob = buildMetadata.jobs.find((job) => job.name === "container");
+    if (!containerJob || containerJob.status !== "executed") {
+      throw new Error(
+        "Container job is not recorded as executed in build metadata; a release bundle requires the built image digest evidence.",
+      );
+    }
+    if (!options.containerEvidencePath) {
+      throw new Error(
+        "containerEvidencePath is required: pass --container-evidence <container-evidence.json> recorded by the container job",
+      );
+    }
+    const containerEvidence = readJsonFile(options.containerEvidencePath, "Container image evidence");
+    try {
+      validateContainerEvidence(containerEvidence);
+    } catch (error) {
+      throw new Error(`Container image evidence is invalid: ${error.message}`);
+    }
+    if (containerEvidence.version !== buildMetadata.version) {
+      throw new Error(
+        `Container image evidence version mismatch: evidence records ${containerEvidence.version}, build metadata records ${buildMetadata.version}`,
+      );
+    }
+    if (containerEvidence.commit !== buildMetadata.source.commit) {
+      throw new Error(
+        `Container image evidence commit ${containerEvidence.commit} does not match build metadata source commit ${buildMetadata.source.commit}`,
+      );
+    }
+    if (
+      buildMetadata.workflow?.runId !== undefined &&
+      String(buildMetadata.workflow.runId) !== containerEvidence.workflow.runId
+    ) {
+      throw new Error(
+        `Container image evidence run id ${containerEvidence.workflow.runId} does not match build metadata workflow run id ${buildMetadata.workflow.runId}`,
+      );
+    }
+    const containerEvidenceBytes = readFileSync(options.containerEvidencePath);
+
     // 2. Gate summary: must be present, valid and passed (T1.4.2 evidence).
     const gateSummary = readJsonFile(options.gateSummaryPath, "Gate summary");
     try {
@@ -217,6 +260,23 @@ export async function assembleRelease(options = {}) {
       sbomEvidence.push({ name, path: `sbom/${SBOM_FILES[name]}`, sha256: sha256Bytes(bytes) });
     }
 
+    // The container SBOM must be bound to the image digest recorded by the container job.
+    const containerSbom = JSON.parse(sbomBytes.container.toString("utf8"));
+    const expectedContainerPurl = `pkg:oci/radplan-server@${encodeURIComponent(containerEvidence.image.digest)}`;
+    if (containerSbom.metadata?.component?.purl !== expectedContainerPurl) {
+      throw new Error(
+        `Container SBOM root purl '${containerSbom.metadata?.component?.purl}' does not match the recorded image digest (${expectedContainerPurl}); regenerate it from container-evidence.json`,
+      );
+    }
+    const sbomImageDigest = (containerSbom.metadata?.properties ?? []).find(
+      (property) => property.name === "radplan:imageDigest",
+    )?.value;
+    if (sbomImageDigest !== containerEvidence.image.digest) {
+      throw new Error(
+        `Container SBOM radplan:imageDigest '${sbomImageDigest}' does not match the recorded image digest ${containerEvidence.image.digest}`,
+      );
+    }
+
     // 5. Copy evidence files into the bundle.
     writeTextFile(join(stagingDirectory, "build-metadata.json"), buildMetadataBytes);
     writeTextFile(join(stagingDirectory, "gate-summary.json"), gateSummaryBytes);
@@ -224,6 +284,13 @@ export async function assembleRelease(options = {}) {
     for (const entry of sbomEvidence) {
       writeTextFile(join(stagingDirectory, entry.path), sbomBytes[entry.name]);
     }
+    writeTextFile(join(stagingDirectory, CONTAINER_EVIDENCE_FILE), containerEvidenceBytes);
+    const containerBinding = {
+      image: { reference: containerEvidence.image.reference, digest: containerEvidence.image.digest },
+      baseImage: { reference: containerEvidence.baseImage.reference, digest: containerEvidence.baseImage.digest },
+      smokeTest: { status: containerEvidence.smokeTest.status, endpoint: containerEvidence.smokeTest.endpoint },
+      evidence: { path: CONTAINER_EVIDENCE_FILE, sha256: sha256Bytes(containerEvidenceBytes) },
+    };
 
     // 6. Validate and copy artifacts, cross-checking manifest <-> build metadata traces.
     const manifestArtifacts = [];
@@ -303,6 +370,7 @@ export async function assembleRelease(options = {}) {
       source: buildMetadata.source,
       toolchain: buildMetadata.toolchain ?? {},
       lockfiles: buildMetadata.lockfiles,
+      container: containerBinding,
       inputs: {
         buildMetadata: { path: "build-metadata.json", sha256: sha256Bytes(buildMetadataBytes) },
         gateSummary: { path: "gate-summary.json", sha256: sha256Bytes(gateSummaryBytes) },
@@ -345,6 +413,7 @@ export async function assembleRelease(options = {}) {
       toolchain: buildMetadata.toolchain ?? {},
       lockfiles: buildMetadata.lockfiles,
       artifacts: manifestArtifacts,
+      container: containerBinding,
       datasets: datasetReferences.datasets.map((dataset) => ({
         datasetId: dataset.datasetId,
         version: dataset.version,
@@ -429,6 +498,7 @@ function parseCliArguments(argv) {
     else if (flag === "--gate-summary") options.gateSummaryPath = value;
     else if (flag === "--dataset-references") options.datasetReferencesPath = value;
     else if (flag === "--sbom-dir") options.sbomDirectory = value;
+    else if (flag === "--container-evidence") options.containerEvidencePath = value;
     else if (flag === "--generated-at") options.generatedAt = value;
     else if (flag === "--builder") options.builderIdentity = value;
     else if (flag === "--signing-key") options.signingKey = value;
@@ -442,7 +512,7 @@ const invokedDirectly = process.argv[1] !== undefined && import.meta.url === pat
 if (invokedDirectly) {
   try {
     const options = parseCliArguments(process.argv.slice(2));
-    for (const required of ["outputDirectory", "version", "buildMetadataPath", "gateSummaryPath", "datasetReferencesPath", "sbomDirectory"]) {
+    for (const required of ["outputDirectory", "version", "buildMetadataPath", "gateSummaryPath", "datasetReferencesPath", "sbomDirectory", "containerEvidencePath"]) {
       if (!options[required]) {
         const flag = {
           outputDirectory: "--output",
@@ -451,6 +521,7 @@ if (invokedDirectly) {
           gateSummaryPath: "--gate-summary",
           datasetReferencesPath: "--dataset-references",
           sbomDirectory: "--sbom-dir",
+          containerEvidencePath: "--container-evidence",
         }[required];
         throw new Error(`Missing ${flag}`);
       }

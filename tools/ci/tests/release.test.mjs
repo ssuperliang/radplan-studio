@@ -39,6 +39,22 @@ const repositoryRoot = join(toolDirectory, "../..");
 const releaseDirectory = join(repositoryRoot, "deployment/release");
 const FIXED_TIME = "2026-12-31T00:00:00.000Z";
 const FIXED_PUBLIC_KEY_ID = "test-release";
+const FIXED_CONTAINER_DIGEST = `sha256:${"a".repeat(64)}`;
+const FIXED_BASE_IMAGE_DIGEST = `sha256:${"9".repeat(64)}`;
+
+function makeContainerEvidence(version = "0.1.0", overrides = {}) {
+  return {
+    schemaVersion: 1,
+    version,
+    commit: "abcdef1234567",
+    builtAt: FIXED_TIME,
+    image: { reference: `radplan-server:${version}`, digest: FIXED_CONTAINER_DIGEST },
+    baseImage: { reference: "mcr.microsoft.com/dotnet/aspnet:10.0", digest: FIXED_BASE_IMAGE_DIGEST },
+    smokeTest: { status: "passed", endpoint: "/health/live" },
+    workflow: { runId: "42", runAttempt: 1 },
+    ...overrides,
+  };
+}
 
 const pnpmLockFixture = `lockfileVersion: '9.0'
 
@@ -182,6 +198,9 @@ async function prepareReleaseFixture(options = {}) {
     datasetReferencesPath,
     `${JSON.stringify(buildDatasetReferences({ root: repositoryRoot, generatedAt: FIXED_TIME }), null, 2)}\n`,
   );
+  const containerEvidence = makeContainerEvidence(version);
+  const containerEvidencePath = join(root, "inputs/container-evidence.json");
+  writeFileSync(containerEvidencePath, `${JSON.stringify(containerEvidence, null, 2)}\n`);
   const sbomDir = join(root, "inputs/sbom");
   writeSbomBundle(
     sbomDir,
@@ -190,7 +209,7 @@ async function prepareReleaseFixture(options = {}) {
       generatedAt: FIXED_TIME,
       pnpmLockContent: pnpmLockFixture,
       nugetPackageList: nugetListFixture,
-      containerImage: `radplan-server:${version}`,
+      containerEvidence,
     }),
   );
 
@@ -211,6 +230,8 @@ async function prepareReleaseFixture(options = {}) {
     gateSummaryPath,
     datasetReferencesPath,
     sbomDir,
+    containerEvidence,
+    containerEvidencePath,
     artifactObjects,
     artifactSpecs,
     baseOptions: {
@@ -219,6 +240,7 @@ async function prepareReleaseFixture(options = {}) {
       gateSummaryPath,
       datasetReferencesPath,
       sbomDirectory: sbomDir,
+      containerEvidencePath,
       artifacts: artifactObjects,
       generatedAt: FIXED_TIME,
       builderIdentity: "test-builder",
@@ -243,19 +265,20 @@ test("SBOM generation is deterministic, schema-valid and free of paths or creden
     ["Example.Package@1.2.3", "Transitive.Package@4.5.6"],
   );
 
+  const containerEvidence = makeContainerEvidence("0.1.0");
   const bundle = buildSbomBundle({
     version: "0.1.0",
     generatedAt: FIXED_TIME,
     pnpmLockContent: pnpmLockFixture,
     nugetPackageList: nugetListFixture,
-    containerImage: "radplan-server:0.1.0",
+    containerEvidence,
   });
   const repeated = buildSbomBundle({
     version: "0.1.0",
     generatedAt: FIXED_TIME,
     pnpmLockContent: pnpmLockFixture,
     nugetPackageList: nugetListFixture,
-    containerImage: "radplan-server:0.1.0",
+    containerEvidence,
   });
   assert.deepEqual(bundle, repeated);
   for (const document of Object.values(bundle)) {
@@ -271,8 +294,45 @@ test("SBOM generation is deterministic, schema-valid and free of paths or creden
   assert.equal(bundle.nuget.metadata.component.name, "RadPlan Studio");
   assert.equal(bundle.nuget.components.length, 2);
   assert.equal(bundle.container.metadata.component.type, "container");
-  assert.equal(bundle.container.metadata.component.purl, "pkg:oci/radplan-server@0.1.0");
+  assert.equal(
+    bundle.container.metadata.component.purl,
+    `pkg:oci/radplan-server@${encodeURIComponent(FIXED_CONTAINER_DIGEST)}`,
+  );
   assert.ok(bundle.container.metadata.properties.some((property) => property.value === "mcr.microsoft.com/dotnet/aspnet:10.0"));
+  assert.ok(bundle.container.metadata.properties.some((property) => property.name === "radplan:imageDigest" && property.value === FIXED_CONTAINER_DIGEST));
+  assert.ok(bundle.container.metadata.properties.some((property) => property.name === "radplan:baseImageDigest" && property.value === FIXED_BASE_IMAGE_DIGEST));
+  assert.throws(
+    () =>
+      buildSbomBundle({
+        version: "0.1.0",
+        generatedAt: FIXED_TIME,
+        pnpmLockContent: pnpmLockFixture,
+        nugetPackageList: nugetListFixture,
+        containerEvidence: makeContainerEvidence("0.1.0", {
+          image: { reference: "radplan-server:0.1.0", digest: "latest" },
+        }),
+      }),
+    /image\.digest must be sha256/,
+  );
+  assert.throws(
+    () =>
+      buildSbomBundle({
+        version: "0.2.0",
+        generatedAt: FIXED_TIME,
+        pnpmLockContent: pnpmLockFixture,
+        nugetPackageList: nugetListFixture,
+        containerEvidence,
+      }),
+    /version 0.1.0 does not match SBOM version 0.2.0/,
+  );
+  const onlyPackages = buildSbomBundle({
+    version: "0.1.0",
+    generatedAt: FIXED_TIME,
+    pnpmLockContent: pnpmLockFixture,
+    nugetPackageList: nugetListFixture,
+    kinds: ["nuget", "npm"],
+  });
+  assert.deepEqual(Object.keys(onlyPackages).sort(), ["npm", "nuget"]);
 
   assert.throws(() => parsePnpmLock("garbage"), /missing lockfileVersion/);
   assert.throws(() => parsePnpmLock("lockfileVersion: '9.0'\npackages:\n"), /contains no package entries/);
@@ -307,6 +367,8 @@ test("SBOM CLI writes the three CycloneDX files and fails closed on missing inpu
     writeFileSync(lockPath, pnpmLockFixture);
     const nugetPath = join(root, "inputs/nuget.json");
     writeFileSync(nugetPath, JSON.stringify(nugetListFixture));
+    const evidencePath = join(root, "inputs/container-evidence.json");
+    writeFileSync(evidencePath, JSON.stringify(makeContainerEvidence("0.1.0")));
     const outputDirectory = join(root, "sbom-cli");
     const cli = spawnSync(
       process.execPath,
@@ -320,8 +382,8 @@ test("SBOM CLI writes the three CycloneDX files and fails closed on missing inpu
         lockPath,
         "--nuget-list",
         nugetPath,
-        "--container-image",
-        "radplan-server:0.1.0",
+        "--container-evidence",
+        evidencePath,
         "--generated-at",
         FIXED_TIME,
       ],
@@ -331,6 +393,48 @@ test("SBOM CLI writes the three CycloneDX files and fails closed on missing inpu
     for (const name of ["sbom-nuget.cdx.json", "sbom-npm.cdx.json", "sbom-container.cdx.json"]) {
       assert.equal(validateCycloneDx(JSON.parse(readFileSync(join(outputDirectory, name), "utf8"))), true);
     }
+
+    const containerOnlyDirectory = join(root, "sbom-cli-container");
+    const containerOnly = spawnSync(
+      process.execPath,
+      [
+        join(releaseDirectory, "generate-sbom.mjs"),
+        "--output",
+        containerOnlyDirectory,
+        "--kinds",
+        "container",
+        "--version",
+        "0.1.0",
+        "--nuget-list",
+        nugetPath,
+        "--container-evidence",
+        evidencePath,
+        "--generated-at",
+        FIXED_TIME,
+      ],
+      { encoding: "utf8" },
+    );
+    assert.equal(containerOnly.status, 0, containerOnly.stderr);
+    assert.equal(existsSync(join(containerOnlyDirectory, "sbom-nuget.cdx.json")), false);
+    assert.equal(existsSync(join(containerOnlyDirectory, "sbom-container.cdx.json")), true);
+
+    const missingEvidence = spawnSync(
+      process.execPath,
+      [
+        join(releaseDirectory, "generate-sbom.mjs"),
+        "--output",
+        outputDirectory,
+        "--kinds",
+        "container",
+        "--version",
+        "0.1.0",
+        "--nuget-list",
+        nugetPath,
+      ],
+      { encoding: "utf8" },
+    );
+    assert.equal(missingEvidence.status, 1);
+    assert.match(missingEvidence.stderr, /Missing --container-evidence/);
 
     const missing = spawnSync(
       process.execPath,
@@ -529,6 +633,15 @@ test("signed release assembly is traceable across manifest, provenance, SBOMs, c
     assert.equal(manifest.datasets.length, 2);
     assert.ok(manifest.datasets.every((dataset) => dataset.releaseEligible === false));
     assert.deepEqual(manifest.evidence.sboms.map((entry) => entry.name), ["nuget", "npm", "container"]);
+    assert.deepEqual(manifest.container, {
+      image: { reference: "radplan-server:0.1.0", digest: FIXED_CONTAINER_DIGEST },
+      baseImage: { reference: "mcr.microsoft.com/dotnet/aspnet:10.0", digest: FIXED_BASE_IMAGE_DIGEST },
+      smokeTest: { status: "passed", endpoint: "/health/live" },
+      evidence: {
+        path: "container-evidence.json",
+        sha256: sha256File(join(outputDirectory, "container-evidence.json")),
+      },
+    });
     for (const entry of [
       manifest.evidence.buildMetadata,
       manifest.evidence.gateSummary,
@@ -551,6 +664,7 @@ test("signed release assembly is traceable across manifest, provenance, SBOMs, c
     assert.equal(provenance.builder.workflow, "Release candidate");
     assert.deepEqual(provenance.inputs.gateSummary, manifest.evidence.gateSummary);
     assert.deepEqual(provenance.artifacts, manifest.artifacts);
+    assert.deepEqual(provenance.container, manifest.container);
     assert.deepEqual(provenance.sboms, manifest.evidence.sboms);
     assert.deepEqual(provenance.jobStatuses, fixture.metadata.jobs);
 
@@ -559,6 +673,7 @@ test("signed release assembly is traceable across manifest, provenance, SBOMs, c
       "build-metadata.json",
       "checksums.sha256",
       "checksums.sha256.sig.json",
+      "container-evidence.json",
       "dataset-references.json",
       "gate-summary.json",
       "provenance.json",
@@ -990,6 +1105,15 @@ test("manifest, provenance and dataset-reference validators reject malformed evi
     rejectManifest((value) => {
       value.artifacts.push(structuredClone(value.artifacts[0]));
     }, /artifacts\[2\]\.name is duplicated/);
+    rejectManifest((value) => {
+      delete value.container;
+    }, /container must bind the built image digest/);
+    rejectManifest((value) => {
+      value.container.image.digest = "latest";
+    }, /container\.image\.digest must be sha256/);
+    rejectManifest((value) => {
+      value.container.smokeTest.status = "skipped";
+    }, /container\.smokeTest must record status 'passed'/);
 
     const rejectProvenance = (mutate, pattern) => {
       const copy = structuredClone(provenance);
@@ -1005,6 +1129,9 @@ test("manifest, provenance and dataset-reference validators reject malformed evi
     rejectProvenance((value) => {
       value.inputs.gateSummary.sha256 = "not-a-sha";
     }, /inputs\.gateSummary\.sha256 must be a lowercase SHA-256/);
+    rejectProvenance((value) => {
+      delete value.container;
+    }, /container must bind the built image digest/);
 
     const rejectReferences = (mutate, pattern) => {
       const copy = structuredClone(references);
@@ -1092,6 +1219,160 @@ test("desktop installer manifests remain compatible and can be carried in the re
     assert.equal(verified.releaseReady, true);
   } finally {
     rmSync(root, { recursive: true, force: true });
+    rmSync(keys.keysDirectory, { recursive: true, force: true });
+  }
+});
+
+test("container image evidence binds the bundle to the built digest and fails closed on mismatches", async () => {
+  const keys = makeTestKeys();
+  try {
+    // Missing evidence path is rejected before any bundle is written.
+    const missingEvidence = await prepareReleaseFixture();
+    try {
+      const { containerEvidencePath: _ignored, ...withoutEvidence } = missingEvidence.baseOptions;
+      await assert.rejects(
+        () =>
+          assembleRelease({
+            ...withoutEvidence,
+            outputDirectory: join(missingEvidence.root, "release-no-evidence"),
+            signingKey: keys.privateKeyPem,
+            publicKeyId: keys.publicKeyId,
+          }),
+        /containerEvidencePath is required/,
+      );
+      assert.equal(existsSync(join(missingEvidence.root, "release-no-evidence")), false);
+    } finally {
+      rmSync(missingEvidence.root, { recursive: true, force: true });
+    }
+
+    // The container job must be recorded as executed: a skipped/failed container job cannot
+    // silently ship a container SBOM without a built image.
+    const skippedContainer = await prepareReleaseFixture({
+      jobs: [
+        { name: "gates", status: "executed" },
+        { name: "container", status: "not_available", reason: "container job did not run" },
+      ],
+    });
+    try {
+      await assert.rejects(
+        () =>
+          assembleRelease({
+            ...skippedContainer.baseOptions,
+            outputDirectory: join(skippedContainer.root, "release-no-container"),
+            signingKey: keys.privateKeyPem,
+            publicKeyId: keys.publicKeyId,
+          }),
+        /Container job is not recorded as executed/,
+      );
+    } finally {
+      rmSync(skippedContainer.root, { recursive: true, force: true });
+    }
+
+    // Evidence for another version, commit or run cannot be replayed into this candidate.
+    const mismatchedVersion = await prepareReleaseFixture();
+    try {
+      writeFileSync(mismatchedVersion.containerEvidencePath, JSON.stringify(makeContainerEvidence("9.9.9")));
+      await assert.rejects(
+        () =>
+          assembleRelease({
+            ...mismatchedVersion.baseOptions,
+            outputDirectory: join(mismatchedVersion.root, "release-wrong-version"),
+            signingKey: keys.privateKeyPem,
+            publicKeyId: keys.publicKeyId,
+          }),
+        /Container image evidence version mismatch/,
+      );
+    } finally {
+      rmSync(mismatchedVersion.root, { recursive: true, force: true });
+    }
+
+    const mismatchedCommit = await prepareReleaseFixture();
+    try {
+      writeFileSync(
+        mismatchedCommit.containerEvidencePath,
+        JSON.stringify(makeContainerEvidence("0.1.0", { commit: "deadbeef1234" })),
+      );
+      await assert.rejects(
+        () =>
+          assembleRelease({
+            ...mismatchedCommit.baseOptions,
+            outputDirectory: join(mismatchedCommit.root, "release-wrong-commit"),
+            signingKey: keys.privateKeyPem,
+            publicKeyId: keys.publicKeyId,
+          }),
+        /Container image evidence commit deadbeef1234 does not match build metadata source commit/,
+      );
+    } finally {
+      rmSync(mismatchedCommit.root, { recursive: true, force: true });
+    }
+
+    // A container SBOM generated for a different image digest is rejected instead of being
+    // re-labelled during assembly.
+    const mismatchedSbom = await prepareReleaseFixture();
+    try {
+      const otherEvidence = makeContainerEvidence("0.1.0", {
+        image: { reference: "radplan-server:0.1.0", digest: `sha256:${"b".repeat(64)}` },
+      });
+      writeSbomBundle(
+        mismatchedSbom.sbomDir,
+        buildSbomBundle({
+          version: "0.1.0",
+          generatedAt: FIXED_TIME,
+          pnpmLockContent: pnpmLockFixture,
+          nugetPackageList: nugetListFixture,
+          containerEvidence: otherEvidence,
+          kinds: ["container"],
+        }),
+      );
+      await assert.rejects(
+        () =>
+          assembleRelease({
+            ...mismatchedSbom.baseOptions,
+            outputDirectory: join(mismatchedSbom.root, "release-wrong-sbom"),
+            signingKey: keys.privateKeyPem,
+            publicKeyId: keys.publicKeyId,
+          }),
+        /Container SBOM root purl .* does not match the recorded image digest/,
+      );
+      assert.equal(existsSync(join(mismatchedSbom.root, "release-wrong-sbom")), false);
+    } finally {
+      rmSync(mismatchedSbom.root, { recursive: true, force: true });
+    }
+
+    // Verification detects tampered container evidence and a mismatched manifest binding.
+    const tamperedFixture = await prepareReleaseFixture();
+    try {
+      const outputDirectory = join(tamperedFixture.root, "release");
+      await assembleRelease({ ...tamperedFixture.baseOptions, outputDirectory });
+      const evidenceCopy = join(tamperedFixture.root, "verify-container-evidence");
+      cpSync(outputDirectory, evidenceCopy, { recursive: true });
+      const evidencePath = join(evidenceCopy, "container-evidence.json");
+      const evidence = JSON.parse(readFileSync(evidencePath, "utf8"));
+      evidence.image.digest = `sha256:${"c".repeat(64)}`;
+      writeFileSync(evidencePath, `${JSON.stringify(evidence, null, 2)}\n`);
+      const tamperedEvidence = await verifyRelease({ releaseDirectory: evidenceCopy });
+      assert.equal(tamperedEvidence.verified, false);
+      assert.ok(tamperedEvidence.reasons.some((reason) => /Container image evidence SHA-256 mismatch/.test(reason)));
+
+      const manifestCopy = join(tamperedFixture.root, "verify-container-manifest");
+      cpSync(outputDirectory, manifestCopy, { recursive: true });
+      const manifestPath = join(manifestCopy, "release-manifest.json");
+      const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
+      manifest.container.image.digest = `sha256:${"d".repeat(64)}`;
+      writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
+      const tamperedManifest = await verifyRelease({ releaseDirectory: manifestCopy });
+      assert.equal(tamperedManifest.verified, false);
+      assert.ok(
+        tamperedManifest.reasons.some((reason) => /Container SBOM root purl .* does not match the manifest image digest/.test(reason)),
+      );
+      assert.ok(
+        tamperedManifest.reasons.some((reason) => /Container evidence image does not match the manifest container binding/.test(reason)),
+      );
+      assert.ok(tamperedManifest.reasons.some((reason) => /Provenance container binding does not match the manifest/.test(reason)));
+    } finally {
+      rmSync(tamperedFixture.root, { recursive: true, force: true });
+    }
+  } finally {
     rmSync(keys.keysDirectory, { recursive: true, force: true });
   }
 });

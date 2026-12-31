@@ -54,6 +54,16 @@ test("release-candidate workflow runs on tags and manual dispatch with explicit 
   assert.match(releaseWorkflow, /RADPLAN_RELEASE_SIGNING_KEY/);
   assert.match(releaseWorkflow, /RADPLAN_RELEASE_PUBLIC_KEY_ID/);
   assert.match(releaseWorkflow, /--sbom-dir downloaded\/sbom/);
+  assert.match(releaseWorkflow, /--kinds nuget,npm/);
+  assert.match(releaseWorkflow, /--kinds container/);
+  assert.match(releaseWorkflow, /node deployment\/release\/container-evidence\.mjs/);
+  assert.match(releaseWorkflow, /--image-digest "\$IMAGE_DIGEST"/);
+  assert.match(releaseWorkflow, /--base-image-digest "\$BASE_IMAGE_DIGEST"/);
+  assert.match(releaseWorkflow, /docker image inspect --format '\{\{\.Id\}\}'/);
+  assert.match(releaseWorkflow, /--container-evidence downloaded\/container-evidence\.json/);
+  assert.match(releaseWorkflow, /artifacts\/nuget-packages\.json/);
+  assert.match(releaseWorkflow, /node deployment\/release\/verify-release\.mjs release --json/);
+  assert.doesNotMatch(releaseWorkflow, /--container-image\b/);
   assert.match(releaseWorkflow, /path: release/);
   assert.match(releaseWorkflow, /runs-on: \[self-hosted, windows, release-agent\]/);
   assert.match(releaseWorkflow, /runs-on: \[self-hosted, macos, release-agent\]/);

@@ -4,6 +4,7 @@ import { pathToFileURL } from "node:url";
 import { canonicalJson, sha256FileStreaming } from "../../apps/desktop/updater/manifest-signing.mjs";
 import { describeArtifact, validateBuildMetadata } from "../../tools/ci/build-metadata.mjs";
 import { validateGateSummary } from "../../tools/ci/gates.mjs";
+import { validateContainerEvidence } from "./container-evidence.mjs";
 import { validateCycloneDx } from "./generate-sbom.mjs";
 import {
   validateDatasetReferences,
@@ -193,7 +194,13 @@ export async function verifyRelease({ releaseDirectory, trustedKeysDirectory, re
       try {
         const sbom = JSON.parse(readFileSync(join(releaseRoot, entry.path), "utf8"));
         validateCycloneDx(sbom);
-        sbomRecords.set(entry.name, { path: entry.path, sha256: entry.sha256, componentCount: sbom.components.length });
+        sbomRecords.set(entry.name, {
+          path: entry.path,
+          sha256: entry.sha256,
+          componentCount: sbom.components.length,
+          rootComponent: sbom.metadata?.component ?? {},
+          properties: Array.isArray(sbom.metadata?.properties) ? sbom.metadata.properties : [],
+        });
       } catch (error) {
         add(`${entry.name} SBOM is invalid (${entry.path}): ${error.message}`);
       }
@@ -275,6 +282,55 @@ export async function verifyRelease({ releaseDirectory, trustedKeysDirectory, re
     }
   }
 
+  // Container image binding --------------------------------------------------
+  const container = manifest.container;
+  if (!container) {
+    add("Manifest is missing the container image binding (built image digest evidence)");
+  } else {
+    const containerSbom = sbomRecords.get("container");
+    if (containerSbom) {
+      const expectedPurl = `pkg:oci/radplan-server@${encodeURIComponent(container.image?.digest ?? "")}`;
+      if (containerSbom.rootComponent?.purl !== expectedPurl) {
+        add(
+          `Container SBOM root purl '${containerSbom.rootComponent?.purl}' does not match the manifest image digest ${container.image?.digest}`,
+        );
+      }
+      const recordedDigest = containerSbom.properties.find((property) => property.name === "radplan:imageDigest")?.value;
+      if (recordedDigest !== container.image?.digest) {
+        add(`Container SBOM radplan:imageDigest '${recordedDigest}' does not match the manifest image digest ${container.image?.digest}`);
+      }
+    }
+    if (verifyEvidenceFile(container.evidence, "Container image evidence")) {
+      try {
+        const evidence = JSON.parse(readFileSync(join(releaseRoot, container.evidence.path), "utf8"));
+        validateContainerEvidence(evidence);
+        if (evidence.version !== manifest.version) {
+          add(`Container evidence version ${evidence.version} does not match manifest version ${manifest.version}`);
+        }
+        if (evidence.commit !== manifest.source?.commit) {
+          add(`Container evidence commit ${evidence.commit} does not match manifest source commit ${manifest.source?.commit}`);
+        }
+        if (
+          evidence.image?.reference !== container.image?.reference ||
+          evidence.image?.digest !== container.image?.digest
+        ) {
+          add("Container evidence image does not match the manifest container binding");
+        }
+        if (
+          evidence.baseImage?.reference !== container.baseImage?.reference ||
+          evidence.baseImage?.digest !== container.baseImage?.digest
+        ) {
+          add("Container evidence base image does not match the manifest container binding");
+        }
+        if (buildMetadata && evidence.workflow?.runId !== String(buildMetadata.workflow?.runId ?? "")) {
+          add("Container evidence workflow run id does not match build metadata");
+        }
+      } catch (error) {
+        add(`Container image evidence is invalid: ${error.message}`);
+      }
+    }
+  }
+
   // Gate summary cross-check -------------------------------------------------
   if (typeof evidence.gateSummary?.path === "string" && existsSync(join(releaseRoot, evidence.gateSummary.path))) {
     try {
@@ -320,6 +376,7 @@ export async function verifyRelease({ releaseDirectory, trustedKeysDirectory, re
       if (!sameJson(provenance.toolchain, manifest.toolchain)) add("Provenance toolchain does not match the manifest");
       if (!sameJson(provenance.lockfiles, manifest.lockfiles)) add("Provenance lockfiles do not match the manifest");
       if (!sameJson(provenance.artifacts, manifest.artifacts)) add("Provenance artifacts do not match the manifest");
+      if (!sameJson(provenance.container, manifest.container)) add("Provenance container binding does not match the manifest");
       if (!sameJson(provenance.sboms, evidence.sboms)) add("Provenance SBOM records do not match the manifest evidence");
       if (!sameJson(provenance.jobStatuses, buildMetadata?.jobs ?? provenance.jobStatuses)) {
         add("Provenance job statuses do not match build metadata");
@@ -399,6 +456,9 @@ function parseCliArguments(argv) {
   }
   if (!options.releaseDirectory) {
     throw new Error("Usage: verify-release.mjs <release-dir> [--trusted-keys <dir>] [--require-release-ready] [--json]");
+  }
+  if (!options.trustedKeysDirectory && process.env.RADPLAN_RELEASE_TRUSTED_KEYS) {
+    options.trustedKeysDirectory = process.env.RADPLAN_RELEASE_TRUSTED_KEYS;
   }
   return options;
 }

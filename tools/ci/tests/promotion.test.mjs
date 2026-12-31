@@ -181,6 +181,18 @@ async function prepareRelease({ signed = true, version = "0.1.0" } = {}) {
     datasetReferencesPath,
     `${JSON.stringify(buildDatasetReferences({ root: repositoryRoot, generatedAt: FIXED_TIME }), null, 2)}\n`,
   );
+  const containerEvidence = {
+    schemaVersion: 1,
+    version,
+    commit: "abcdef1234567",
+    builtAt: FIXED_TIME,
+    image: { reference: `radplan-server:${version}`, digest: `sha256:${"a".repeat(64)}` },
+    baseImage: { reference: "mcr.microsoft.com/dotnet/aspnet:10.0", digest: `sha256:${"9".repeat(64)}` },
+    smokeTest: { status: "passed", endpoint: "/health/live" },
+    workflow: { runId: "42", runAttempt: 1 },
+  };
+  const containerEvidencePath = join(root, "inputs/container-evidence.json");
+  writeFileSync(containerEvidencePath, `${JSON.stringify(containerEvidence, null, 2)}\n`);
   const sbomDir = join(root, "inputs/sbom");
   writeSbomBundle(
     sbomDir,
@@ -189,7 +201,7 @@ async function prepareRelease({ signed = true, version = "0.1.0" } = {}) {
       generatedAt: FIXED_TIME,
       pnpmLockContent: pnpmLockFixture,
       nugetPackageList: nugetListFixture,
-      containerImage: `radplan-server:${version}`,
+      containerEvidence,
     }),
   );
 
@@ -201,6 +213,7 @@ async function prepareRelease({ signed = true, version = "0.1.0" } = {}) {
     gateSummaryPath,
     datasetReferencesPath,
     sbomDirectory: sbomDir,
+    containerEvidencePath,
     artifacts: [
       { kind: "server", name: "server-publish", sourcePath: join(root, "inputs/server.bin") },
       { kind: "web", name: "web-dist", sourcePath: join(root, "inputs/web-dist") },
@@ -1295,6 +1308,7 @@ test("CI workflows cannot invoke promotion, hold approval/activation credentials
   const expectedSecrets = new Set([
     "RADPLAN_RELEASE_SIGNING_KEY",
     "RADPLAN_RELEASE_PUBLIC_KEY_ID",
+    "RADPLAN_RELEASE_PUBLIC_KEY",
     "RADPLAN_MANIFEST_PRIVATE_KEY",
     "RADPLAN_MANIFEST_PUBLIC_KEY_ID",
     "RADPLAN_UPDATE_TRUSTED_KEYS",

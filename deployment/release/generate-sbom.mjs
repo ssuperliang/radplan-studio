@@ -2,12 +2,15 @@ import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { validateContainerEvidence } from "./container-evidence.mjs";
 
 /**
  * Offline CycloneDX 1.5 SBOM generation (T1.4.3) for the RadPlan Studio release bundle:
  *   - `sbom-nuget.cdx.json`     NuGet packages (from `dotnet list package --format json`)
  *   - `sbom-npm.cdx.json`       npm packages (from pnpm-lock.yaml)
- *   - `sbom-container.cdx.json` server container image (component + base image + NuGet packages)
+ *   - `sbom-container.cdx.json` server container image bound to the immutable image digest and
+ *                               base image digest recorded in container-evidence.json (a tag
+ *                               alone is never accepted as container evidence)
  *
  * No external services or registry calls are needed. Output is deterministic for the same
  * inputs/timestamp: components are sorted, the serial number is derived from the content and
@@ -21,7 +24,7 @@ export const SBOM_FILES = {
   npm: "sbom-npm.cdx.json",
   container: "sbom-container.cdx.json",
 };
-const BASE_IMAGE = "mcr.microsoft.com/dotnet/aspnet:10.0";
+export const SBOM_KINDS = ["nuget", "npm", "container"];
 
 function hashAlgorithmName(algorithm) {
   const names = { sha1: "SHA-1", sha256: "SHA-256", sha384: "SHA-384", sha512: "SHA-512" };
@@ -216,45 +219,73 @@ export function buildCycloneDx({ kind, rootComponent, components, generatedAt = 
   };
 }
 
-/** Generates the three SBOM documents for the release bundle. */
-export function buildSbomBundle({ version, generatedAt, pnpmLockContent, nugetPackageList, containerImage }) {
+/**
+ * Generates the requested SBOM documents for the release bundle. NuGet and npm inventories are
+ * derived from the built inputs; the container SBOM is bound to the recorded image digest (root
+ * purl + properties) and is never derived from a mutable image tag alone.
+ */
+export function buildSbomBundle({
+  version,
+  generatedAt,
+  pnpmLockContent,
+  nugetPackageList,
+  containerEvidence,
+  kinds = SBOM_KINDS,
+}) {
   if (typeof version !== "string" || version.trim().length === 0) throw new Error("SBOM generation requires a version");
-  const nugetPackages = parseNugetPackageList(nugetPackageList);
-  const npmPackages = parsePnpmLock(pnpmLockContent);
-  const nugetComponents = nugetPackages.map(toNugetComponent);
-  const npmComponents = npmPackages.map(toNpmComponent);
-  const rootApplication = { type: "application", name: "RadPlan Studio", version };
-  const containerReference = containerImage ?? "radplan-server";
+  if (!Array.isArray(kinds) || kinds.length === 0) throw new Error("SBOM generation requires at least one kind");
+  for (const kind of kinds) {
+    if (!SBOM_KINDS.includes(kind)) throw new Error(`Unknown SBOM kind: ${kind}`);
+  }
+  const applicationRoot = { type: "application", name: "RadPlan Studio", version };
+  const documents = {};
 
-  const nuget = buildCycloneDx({
-    kind: "nuget",
-    rootComponent: { ...rootApplication },
-    components: nugetComponents,
-    generatedAt,
-  });
-  const npm = buildCycloneDx({
-    kind: "npm",
-    rootComponent: { ...rootApplication },
-    components: npmComponents,
-    generatedAt,
-  });
-  const container = buildCycloneDx({
-    kind: "container",
-    rootComponent: {
-      type: "container",
-      name: "radplan-server",
-      version,
-      purl: `pkg:oci/radplan-server@${encodeURIComponent(version)}`,
-    },
-    components: nugetComponents,
-    generatedAt,
-    properties: [
-      { name: "radplan:baseImage", value: BASE_IMAGE },
-      { name: "radplan:imageReference", value: containerReference },
-    ],
-  });
+  if (kinds.includes("nuget")) {
+    const nugetComponents = parseNugetPackageList(nugetPackageList).map(toNugetComponent);
+    documents.nuget = buildCycloneDx({
+      kind: "nuget",
+      rootComponent: { ...applicationRoot },
+      components: nugetComponents,
+      generatedAt,
+    });
+  }
+  if (kinds.includes("npm")) {
+    const npmComponents = parsePnpmLock(pnpmLockContent).map(toNpmComponent);
+    documents.npm = buildCycloneDx({
+      kind: "npm",
+      rootComponent: { ...applicationRoot },
+      components: npmComponents,
+      generatedAt,
+    });
+  }
+  if (kinds.includes("container")) {
+    validateContainerEvidence(containerEvidence);
+    if (containerEvidence.version !== version) {
+      throw new Error(
+        `Container image evidence version ${containerEvidence.version} does not match SBOM version ${version}`,
+      );
+    }
+    const nugetComponents = parseNugetPackageList(nugetPackageList).map(toNugetComponent);
+    documents.container = buildCycloneDx({
+      kind: "container",
+      rootComponent: {
+        type: "container",
+        name: "radplan-server",
+        version,
+        purl: `pkg:oci/radplan-server@${encodeURIComponent(containerEvidence.image.digest)}`,
+      },
+      components: nugetComponents,
+      generatedAt,
+      properties: [
+        { name: "radplan:imageReference", value: containerEvidence.image.reference },
+        { name: "radplan:imageDigest", value: containerEvidence.image.digest },
+        { name: "radplan:baseImage", value: containerEvidence.baseImage.reference },
+        { name: "radplan:baseImageDigest", value: containerEvidence.baseImage.digest },
+      ],
+    });
+  }
 
-  return { nuget, npm, container };
+  return documents;
 }
 
 /** Validates the CycloneDX structures we generate/consume. Throws with a precise problem list. */
@@ -328,11 +359,15 @@ function writeTextAtomically(filePath, content) {
 export function writeSbomBundle(outputDirectory, bundle) {
   const directory = resolve(outputDirectory);
   mkdirSync(directory, { recursive: true });
-  for (const kind of ["nuget", "npm", "container"]) {
+  const written = {};
+  for (const kind of SBOM_KINDS) {
+    if (!bundle[kind]) continue;
     validateCycloneDx(bundle[kind]);
     writeTextAtomically(join(directory, SBOM_FILES[kind]), `${JSON.stringify(bundle[kind], null, 2)}\n`);
+    written[kind] = join(directory, SBOM_FILES[kind]);
   }
-  return Object.fromEntries(Object.entries(SBOM_FILES).map(([kind, fileName]) => [kind, join(directory, fileName)]));
+  if (Object.keys(written).length === 0) throw new Error("SBOM bundle contains no documents");
+  return written;
 }
 
 function parseCliArguments(argv) {
@@ -353,19 +388,42 @@ const invokedDirectly = process.argv[1] !== undefined && import.meta.url === pat
 if (invokedDirectly) {
   try {
     const options = parseCliArguments(process.argv.slice(2));
-    for (const required of ["output", "version", "pnpm-lock", "nuget-list"]) {
-      if (!options[required]) throw new Error(`Missing --${required}`);
+    if (!options.output) throw new Error("Missing --output");
+    if (!options.version) throw new Error("Missing --version");
+    const kinds = (options.kinds ?? SBOM_KINDS.join(","))
+      .split(",")
+      .map((kind) => kind.trim())
+      .filter((kind) => kind.length > 0);
+    for (const kind of kinds) {
+      if (!SBOM_KINDS.includes(kind)) throw new Error(`Unknown --kinds entry: ${kind}`);
+    }
+    if (kinds.includes("npm") && !options["pnpm-lock"]) throw new Error("Missing --pnpm-lock");
+    if ((kinds.includes("nuget") || kinds.includes("container")) && !options["nuget-list"]) {
+      throw new Error("Missing --nuget-list");
+    }
+    if (kinds.includes("container") && !options["container-evidence"]) {
+      throw new Error("Missing --container-evidence");
+    }
+    let containerEvidence;
+    if (kinds.includes("container")) {
+      try {
+        containerEvidence = JSON.parse(readFileSync(options["container-evidence"], "utf8"));
+      } catch (error) {
+        throw new Error(`Container evidence is not valid JSON (${options["container-evidence"]}): ${error.message}`);
+      }
     }
     const bundle = buildSbomBundle({
       version: options.version,
       generatedAt: options["generated-at"] ?? new Date().toISOString(),
-      pnpmLockContent: readFileSync(options["pnpm-lock"], "utf8"),
-      nugetPackageList: readFileSync(options["nuget-list"], "utf8"),
-      containerImage: options["container-image"],
+      pnpmLockContent: kinds.includes("npm") ? readFileSync(options["pnpm-lock"], "utf8") : undefined,
+      nugetPackageList:
+        kinds.includes("nuget") || kinds.includes("container") ? readFileSync(options["nuget-list"], "utf8") : undefined,
+      containerEvidence,
+      kinds,
     });
     writeSbomBundle(options.output, bundle);
     console.log(
-      `Wrote SBOMs: nuget ${bundle.nuget.components.length} component(s), npm ${bundle.npm.components.length} component(s), container ${bundle.container.components.length} component(s) → ${options.output}`,
+      `Wrote SBOMs: ${kinds.map((kind) => `${kind} ${bundle[kind].components.length} component(s)`).join(", ")} → ${options.output}`,
     );
   } catch (error) {
     console.error(`generate-sbom: ${error.message}`);

@@ -39,9 +39,13 @@ Never place passwords, signing keys or patient data in the Dockerfile or image l
 push and production image signing require release credentials and are recorded as release gates in
 `docs/architecture/release-pipeline.md`.
 
-The release candidate generates `sbom-container.cdx.json` (CycloneDX 1.5: `radplan-server`
-container component, base image `mcr.microsoft.com/dotnet/aspnet:10.0` and the NuGet package
-inventory) and records artifact/checksum evidence in the release bundle. For production OCI image
+The release-candidate `container` job builds `radplan-server:<version>`, runs the liveness smoke
+and records `container-evidence.json` with the immutable image digest and base image digest
+resolved by `docker image inspect` (via `deployment/release/container-evidence.mjs`). The
+`assemble` job generates `sbom-container.cdx.json` (CycloneDX 1.5) from that evidence: the
+`radplan-server` root component's purl is pinned to the recorded image digest, properties carry
+the image/base digests, and the NuGet inventory is attached. The release manifest and provenance
+carry the same `container` binding, and `verify-release.mjs` re-checks it. For production OCI image
 signing, `deployment/release/container-signing-hook.mjs` produces a detached Ed25519 signature
 record over an immutable image digest supplied by the release agent; it holds no keys/credentials
 itself and fails closed when they are absent. Pushing the image, resolving its registry digest and

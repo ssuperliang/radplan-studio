@@ -22,6 +22,7 @@ export const ARTIFACT_KINDS = ["server", "web", "desktop", "container", "other"]
 export const SBOM_NAMES = ["nuget", "npm", "container"];
 
 const SHA256_PATTERN = /^[0-9a-f]{64}$/;
+const IMAGE_DIGEST_PATTERN = /^sha256:[0-9a-f]{64}$/;
 const COMMIT_PATTERN = /^[0-9a-f]{7,40}$/;
 const SLUG_PATTERN = /^[a-z0-9][a-z0-9-]*$/;
 const PUBLIC_KEY_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
@@ -114,6 +115,28 @@ function validateSbomReferences(sboms, problems, field = "sboms") {
   for (const required of SBOM_NAMES) {
     if (!names.has(required)) problems.push(`${field} is missing the '${required}' SBOM reference`);
   }
+}
+
+function validateContainerBinding(container, problems, field = "container") {
+  if (!container || typeof container !== "object" || Array.isArray(container)) {
+    problems.push(`${field} must bind the built image digest and smoke-test evidence`);
+    return;
+  }
+  for (const key of ["image", "baseImage"]) {
+    const value = container[key];
+    if (!value || typeof value !== "object" || Array.isArray(value)) {
+      problems.push(`${field}.${key} must record reference and digest`);
+      continue;
+    }
+    if (!isNonEmptyString(value.reference)) problems.push(`${field}.${key}.reference is required`);
+    if (typeof value.digest !== "string" || !IMAGE_DIGEST_PATTERN.test(value.digest)) {
+      problems.push(`${field}.${key}.digest must be sha256:<64 lowercase hex>`);
+    }
+  }
+  if (!container.smokeTest || container.smokeTest.status !== "passed" || container.smokeTest.endpoint !== "/health/live") {
+    problems.push(`${field}.smokeTest must record status 'passed' for /health/live`);
+  }
+  validateEvidenceFile(container.evidence, `${field}.evidence`, problems);
 }
 
 function validateArtifacts(artifacts, problems) {
@@ -227,6 +250,7 @@ export function validateReleaseManifest(manifest) {
   validateToolchain(manifest.toolchain, problems);
   validateLockfiles(manifest.lockfiles, problems);
   validateArtifacts(manifest.artifacts, problems);
+  validateContainerBinding(manifest.container, problems);
 
   if (!Array.isArray(manifest.datasets)) {
     problems.push("datasets must be an array");
@@ -287,6 +311,7 @@ export function validateProvenance(provenance) {
   validateToolchain(provenance.toolchain, problems);
   validateLockfiles(provenance.lockfiles, problems);
   validateArtifacts(provenance.artifacts, problems);
+  validateContainerBinding(provenance.container, problems);
 
   const inputs = provenance.inputs;
   if (!inputs || typeof inputs !== "object" || Array.isArray(inputs)) {
