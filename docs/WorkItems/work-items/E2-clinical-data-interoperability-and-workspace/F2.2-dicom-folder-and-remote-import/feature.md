@@ -1,9 +1,10 @@
 # Feature F2.2: DICOM folder and remote import
 
-**Status:** Ready  
+**Status:** In progress  
 **Epic:** E2  
 **Requirements:** TPS-FR-012,039,138-146  
-**Architecture baseline:** v0.3, proposed
+**Architecture baseline:** v0.3, proposed  
+**Entry review:** [entry-review.md](entry-review.md) — accepted 2026-12-31 (connector contract in Interoperability.Contracts; fo-dicom 5.2.6)
 
 ## Objective and scope
 
