@@ -1,0 +1,47 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Options;
+
+namespace RadPlan.Persistence;
+
+/// <summary>Registers the PostgreSQL persistence foundation. Persistence is optional at boot; when a connection string is configured the context factory and schema service are active.</summary>
+public static class PersistenceServiceCollectionExtensions
+{
+    public static IServiceCollection AddPersistence(this IServiceCollection services, IConfiguration configuration)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(configuration);
+
+        services.AddOptions<PersistenceOptions>()
+            .Bind(configuration.GetSection(PersistenceOptions.SectionName))
+            .ValidateOnStart();
+        services.TryAddEnumerable(
+            ServiceDescriptor.Singleton<IValidateOptions<PersistenceOptions>, PersistenceOptionsValidator>());
+        services.TryAddSingleton(TimeProvider.System);
+
+        // The factory resolves options lazily from DI so test hosts and configuration providers that
+        // are applied after service registration still configure the same context.
+        services.AddDbContextFactory<RadPlanDbContext>((serviceProvider, builder) =>
+        {
+            var options = serviceProvider.GetRequiredService<IOptions<PersistenceOptions>>().Value;
+            if (!options.IsConfigured)
+            {
+                throw new InvalidOperationException(
+                    "Persistence is not configured. Set Persistence:ConnectionString before using the database context.");
+            }
+
+            builder.UseNpgsql(
+                options.ConnectionString,
+                npgsql =>
+                {
+                    npgsql.MigrationsAssembly(typeof(RadPlanDbContext).Assembly.FullName);
+                    npgsql.CommandTimeout(options.CommandTimeoutSeconds);
+                });
+        });
+
+        services.TryAddSingleton<DatabaseSchemaService>();
+        return services;
+    }
+}

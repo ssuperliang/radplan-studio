@@ -43,9 +43,12 @@ public sealed class ServerHostTests : IClassFixture<WebApplicationFactory<Progra
         Assert.Equal("Healthy", json.RootElement.GetProperty("status").GetString());
 
         var checks = json.RootElement.GetProperty("checks").EnumerateArray().ToArray();
-        var self = Assert.Single(checks);
-        Assert.Equal("self", self.GetProperty("name").GetString());
-        Assert.Equal("Healthy", self.GetProperty("status").GetString());
+        Assert.Contains(checks, check =>
+            check.GetProperty("name").GetString() == "self"
+            && check.GetProperty("status").GetString() == "Healthy");
+        Assert.Contains(checks, check =>
+            check.GetProperty("name").GetString() == "postgresql"
+            && check.GetProperty("status").GetString() == "Healthy");
     }
 
     [Fact]

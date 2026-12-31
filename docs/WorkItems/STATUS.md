@@ -3,15 +3,15 @@
 **Baseline:** backlog v1.0 / architecture v0.3  
 **Status vocabulary:** Ready, In progress, Review, Done, Blocked, Deferred.  
 **Initial state:** All work items Ready; no implementation completion is claimed.  
-**Last updated:** 2026-12-31 — F1.2 Done: T1.2.1–T1.2.5 accepted; F1.1 Done; feature entry review convention in force.
+**Last updated:** 2026-12-31 — F1.3 In progress: entry review accepted, T1.3.1 Review; F1.1–F1.2 Done.
 
 ## Rollup
 
 | Type | Total | Ready | In progress | Review | Done | Blocked | Deferred |
 |---|---:|---:|---:|---:|---:|---:|---:|
 | Epic | 5 | 4 | 1 | 0 | 0 | 0 | 0 |
-| Feature | 25 | 23 | 0 | 0 | 2 | 0 | 0 |
-| Task | 130 | 120 | 0 | 0 | 10 | 0 | 0 |
+| Feature | 25 | 22 | 1 | 0 | 2 | 0 | 0 |
+| Task | 130 | 119 | 0 | 1 | 10 | 0 | 0 |
 
 ## All epics and features
 
@@ -20,7 +20,7 @@
 | E1 | Epic | Platform, Deployment and Engineering Foundation | In progress | [E1](work-items/E1-platform-deployment-and-engineering-foundation/epic.md) |
 | F1.1 | Feature | Monorepo and modular backend | Done | [F1.1](work-items/E1-platform-deployment-and-engineering-foundation/F1.1-monorepo-and-modular-backend/feature.md) |
 | F1.2 | Feature | Cross-platform client and one-click install | Done | [F1.2](work-items/E1-platform-deployment-and-engineering-foundation/F1.2-cross-platform-client-and-one-click-install/feature.md) |
-| F1.3 | Feature | Persistence, identity and security | Ready | [F1.3](work-items/E1-platform-deployment-and-engineering-foundation/F1.3-persistence-identity-and-security/feature.md) |
+| F1.3 | Feature | Persistence, identity and security | In progress | [F1.3](work-items/E1-platform-deployment-and-engineering-foundation/F1.3-persistence-identity-and-security/feature.md) |
 | F1.4 | Feature | CI/CD, quality and release evidence | Ready | [F1.4](work-items/E1-platform-deployment-and-engineering-foundation/F1.4-ci-cd-quality-and-release-evidence/feature.md) |
 | F1.5 | Feature | Observability, audit and operations | Ready | [F1.5](work-items/E1-platform-deployment-and-engineering-foundation/F1.5-observability-audit-and-operations/feature.md) |
 | E2 | Epic | Clinical Data, Interoperability and Workspace | Ready | [E2](work-items/E2-clinical-data-interoperability-and-workspace/epic.md) |

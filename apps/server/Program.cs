@@ -1,8 +1,10 @@
 using RadPlan.Capabilities;
+using RadPlan.Persistence;
 using RadPlan.Server.Capabilities;
 using RadPlan.Server.Configuration;
 using RadPlan.Server.Health;
 using RadPlan.Server.OpenApi;
+using RadPlan.Server.Persistence;
 using RadPlan.Server.ProblemDetails;
 using RadPlan.Server.Versioning;
 
@@ -34,8 +36,15 @@ builder.Services.AddProblemDetails(options =>
 builder.Services.AddOpenApi(RadPlanOpenApiDocument.DocumentName, options =>
     options.AddDocumentTransformer(RadPlanOpenApiDocument.TransformAsync));
 
+// PostgreSQL persistence foundation (F1.3). Registration is optional at boot so contract-only
+// hosts and development shells work without a database; deployments set Persistence:ConnectionString.
+// The readiness check reports Healthy with configured=false when no database is configured, and
+// fails closed when a configured database is unreachable or holds an incompatible schema.
+builder.Services.AddPersistence(builder.Configuration);
+
 builder.Services.AddHealthChecks()
-    .AddCheck<SelfHealthCheck>("self", tags: [HealthCheckTags.Ready]);
+    .AddCheck<SelfHealthCheck>("self", tags: [HealthCheckTags.Ready])
+    .AddCheck<PostgresSchemaHealthCheck>("postgresql", tags: [HealthCheckTags.Ready]);
 
 // Site capability registry: gates modalities, engines, workflows and interfaces by licence,
 // commissioning and regional authorization (TPS-FR-126/164). Invalid configuration fails startup.
@@ -51,6 +60,7 @@ app.MapOpenApi();
 app.MapHealthEndpoints();
 app.MapVersionEndpoint();
 app.MapCapabilityEndpoints();
+app.MapSchemaEndpoint();
 
 app.Run();
 

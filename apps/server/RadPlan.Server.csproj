@@ -13,6 +13,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\BuildingBlocks\RadPlan.Capabilities\RadPlan.Capabilities.csproj" />
+    <ProjectReference Include="..\..\src\BuildingBlocks\RadPlan.Persistence\RadPlan.Persistence.csproj" />
     <ProjectReference Include="..\..\src\Contracts\RadPlan.Contracts\RadPlan.Contracts.csproj" />
   </ItemGroup>
 

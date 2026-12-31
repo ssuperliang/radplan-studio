@@ -150,6 +150,26 @@
           }
         }
       }
+    },
+    "/api/v1/system/schema": {
+      "get": {
+        "tags": [
+          "System"
+        ],
+        "operationId": "GetSchemaStatus",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SchemaStatus"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -354,6 +374,79 @@
         },
         "description": "RFC 9457 problem response with a stable machine-readable code and a traceId for log/audit correlation."
       },
+      "SchemaStatus": {
+        "required": [
+          "provider",
+          "configured",
+          "reachable",
+          "compatible",
+          "currentVersion",
+          "latestVersion",
+          "currentMigration",
+          "latestMigration",
+          "appliedMigrations",
+          "pendingMigrations",
+          "unknownMigrations",
+          "detail"
+        ],
+        "type": "object",
+        "properties": {
+          "provider": {
+            "type": "string"
+          },
+          "configured": {
+            "type": "boolean"
+          },
+          "reachable": {
+            "type": "boolean"
+          },
+          "compatible": {
+            "type": "boolean"
+          },
+          "currentVersion": {
+            "type": "string"
+          },
+          "latestVersion": {
+            "type": "string"
+          },
+          "currentMigration": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "latestMigration": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "appliedMigrations": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "pendingMigrations": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "unknownMigrations": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "detail": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "ServiceVersion": {
         "required": [
           "product",
@@ -413,6 +506,9 @@
     },
     {
       "name": "Capabilities"
+    },
+    {
+      "name": "System"
     }
   ]
 }
