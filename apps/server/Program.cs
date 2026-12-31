@@ -164,11 +164,19 @@ app.MapSessionEndpoint();
 app.MapAuditEndpoints();
 app.MapDiagnosticsEndpoints();
 
-// Prometheus scrape endpoint (T1.5.4): aggregate counters/gauges only, no PHI; anonymous like the
-// health probes so operators scrape without credentials, guarded at the network boundary.
-if (app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<TelemetryOptions>>().Value.Prometheus.Enabled)
+// Prometheus scrape endpoint (T1.5.4): aggregate counters/gauges only, no PHI. Anonymous by
+// default (like the health probes) so operators scrape without credentials, guarded at the network
+// boundary. Telemetry:Prometheus:RequireAuthentication=true (review fix, configurable) drops the
+// anonymous opt-out so the host's authenticated-by-default fallback policy requires a valid
+// session/token for /metrics instead.
+var telemetryOptions = app.Services.GetRequiredService<IOptions<TelemetryOptions>>().Value;
+if (telemetryOptions.Prometheus.Enabled)
 {
-    app.MapPrometheusScrapingEndpoint("/metrics").AllowAnonymous();
+    var metricsEndpoint = app.MapPrometheusScrapingEndpoint("/metrics");
+    if (!telemetryOptions.Prometheus.RequireAuthentication)
+    {
+        metricsEndpoint.AllowAnonymous();
+    }
 }
 app.MapArtifactEndpoints();
 

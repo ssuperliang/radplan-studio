@@ -90,7 +90,7 @@ public static class CanonicalJson
                 break;
 
             default:
-                throw new InvalidOperationException($"Canonical JSON cannot represent value kind {element.ValueKind}.");
+                throw new AuditEventValidationException($"Canonical JSON cannot represent value kind {element.ValueKind}.");
         }
     }
 
@@ -104,7 +104,13 @@ public static class CanonicalJson
             return;
         }
 
-        throw new InvalidOperationException(
+        // Review fix (T1.5.3): a floating-point payload is a draft-contract violation, not an
+        // infrastructure failure. Throwing AuditEventValidationException (instead of a plain
+        // InvalidOperationException) lets AppendAsync surface it to callers as a validation
+        // problem (400 semantics) rather than wrapping it into AuditTrailUnavailableException
+        // (503 semantics). It still derives from InvalidOperationException, so existing callers
+        // that catch the base type keep working.
+        throw new AuditEventValidationException(
             $"Canonical JSON supports only integral numbers; value '{raw}' cannot be canonicalized deterministically.");
     }
 }

@@ -52,7 +52,12 @@ public sealed class CanonicalJsonTests
     {
         var element = JsonDocument.Parse($$"""{"value":{{raw}}}""").RootElement;
 
-        Assert.Throws<InvalidOperationException>(() => CanonicalJson.Serialize(element));
+        // Review fix (T1.5.3): non-integral numbers are a draft-contract violation, so the
+        // canonicalizer now throws the dedicated validation exception (a subclass of
+        // InvalidOperationException) instead of the plain base type; AppendAsync surfaces it as
+        // a validation problem (400 semantics) rather than wrapping it as an infrastructure
+        // failure (503 semantics). Assert the exact type so the contract stays pinned.
+        Assert.Throws<AuditEventValidationException>(() => CanonicalJson.Serialize(element));
     }
 }
 

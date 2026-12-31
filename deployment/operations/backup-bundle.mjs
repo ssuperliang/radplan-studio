@@ -13,6 +13,7 @@ import {
   BACKUP_TOOL_VERSION,
   SECRET_MATERIAL_PATTERN,
   containsSecretMaterial,
+  extractAuditChainHeadDigest,
   listArtifactFiles,
   manifestDigest,
   sha256FileStreaming,
@@ -24,7 +25,7 @@ export function buildBackupManifest(options) {
     bundleDir,
     databaseDumpPath,
     auditDumpPath,
-    auditChainHeadDigest,
+    auditChainHeadDigest: declaredChainHeadDigest,
     artifactRootPath,
     configurationPath,
     sourceSystem,
@@ -32,9 +33,34 @@ export function buildBackupManifest(options) {
     description = "",
   } = options;
 
-  if (!isSha256(auditChainHeadDigest ?? "")) {
-    fail(`--audit-chain-head must be a lowercase hex SHA-256 digest, got '${auditChainHeadDigest}'.`);
+  // Review fix (T1.5.5): the chain head must come from the audit dump itself, not only from the
+  // caller. The declared --audit-chain-head is cross-checked against the head digest parsed from
+  // the dump's audit.audit_chain_state row; when the flag is omitted the head is derived from the
+  // dump. A dump without a chain state row (e.g. schema-only export) cannot be cross-checked and
+  // fails closed — re-export the audit schema WITH data (see the backup/restore runbook §2).
+  const dumpChainHeadDigest = extractAuditChainHeadDigest(auditDumpPath);
+  if (!dumpChainHeadDigest) {
+    fail(
+      "The audit dump does not contain an audit.audit_chain_state row, so the chain head cannot be " +
+        "cross-checked. Re-export the audit schema with data (COPY or INSERT statements) and retry.",
+    );
   }
+  let auditChainHeadDigest;
+  if (declaredChainHeadDigest === undefined || declaredChainHeadDigest === null) {
+    auditChainHeadDigest = dumpChainHeadDigest;
+  } else if (!isSha256(declaredChainHeadDigest)) {
+    fail(`--audit-chain-head must be a lowercase hex SHA-256 digest, got '${declaredChainHeadDigest}'.`);
+  } else if (declaredChainHeadDigest !== dumpChainHeadDigest) {
+    fail(
+      `--audit-chain-head '${declaredChainHeadDigest}' does not match the chain head digest recorded in the ` +
+        `audit dump '${dumpChainHeadDigest}'. The declared restore point and the audit dump are inconsistent; ` +
+        "re-create the audit dump at the same restore point (runbook §2) before building the manifest.",
+    );
+  } else {
+    // Declared and cross-checked against the dump: record the verified digest.
+    auditChainHeadDigest = declaredChainHeadDigest;
+  }
+
   if (!sourceSystem || typeof sourceSystem !== "string") {
     fail("--source-system is required (non-identifying system label, e.g. 'radplan-site-primary').");
   }

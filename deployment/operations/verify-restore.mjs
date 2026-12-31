@@ -4,8 +4,10 @@
 // coverage (missing AND extra files detected) and the mandatory audit-schema member. Fail closed:
 // any mismatch exits non-zero and the reactivation gate cannot be confirmed. Safe reactivation is
 // explicit — an operator passes --confirm-safe-reactivation with their identity after read-only
-// checks and audit verification, and the recorded gate state becomes part of the verified
-// manifest digest. Never touches a database.
+// checks and audit verification, and the recorded gate state becomes part of the verified manifest
+// digest. Review fix: the confirmed manifest is written to a NEW file (default
+// <manifest>.confirmed.json, or --output) and the original pending manifest is never overwritten,
+// so the pre-reactivation digest stays on record as evidence. Never touches a database.
 
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
@@ -226,8 +228,19 @@ export function runCli(argv) {
     if (Number.isNaN(Date.parse(confirmedAt))) {
       fail(`--confirmed-at must be an ISO-8601 timestamp, got '${confirmedAt}'.`);
     }
+    // Review fix: never overwrite the pending manifest in place. The pending manifest is the
+    // only record of the pre-reactivation digest (and therefore of what was verified before the
+    // gate was opened), so confirmation writes a new file — default <manifest>.confirmed.json —
+    // and refuses an explicit --output that targets the pending manifest path.
+    const outputPath = values.output ?? `${values.manifest}.confirmed.json`;
+    if (outputPath === values.manifest) {
+      fail(
+        "Refusing to overwrite the pending manifest in place; the pre-reactivation digest must stay on " +
+          "record. Pass --output <path> to write the confirmed manifest to a new file (default: " +
+          `${values.manifest}.confirmed.json).`,
+      );
+    }
     const confirmed = confirmSafeReactivation(manifest, values.operator, confirmedAt);
-    const outputPath = values.output ?? values.manifest;
     writeJsonAtomically(outputPath, confirmed);
     report.reactivationGate = confirmed.reactivationGate;
     report.manifestDigest = confirmed.manifestDigest;
