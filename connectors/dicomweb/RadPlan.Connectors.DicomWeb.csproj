@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>RadPlan.Connectors.DicomWeb</AssemblyName>
+    <RootNamespace>RadPlan.Connectors.DicomWeb</RootNamespace>
+    <Description>DICOMweb source adapter (QIDO-RS / WADO-RS / STOW-RS with secure auth) (F2.2 T2.2.3).</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="fo-dicom" Version="5.2.6" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\dicom-common\RadPlan.Connectors.DicomCommon.csproj" />
+    <ProjectReference Include="..\..\src\Modules\Interoperability\RadPlan.Modules.Interoperability.Contracts\RadPlan.Modules.Interoperability.Contracts.csproj" />
+  </ItemGroup>
+
+</Project>

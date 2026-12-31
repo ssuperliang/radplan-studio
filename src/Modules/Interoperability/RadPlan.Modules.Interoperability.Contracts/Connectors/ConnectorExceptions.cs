@@ -95,3 +95,18 @@ public sealed class ConnectorIntegrityException : ConnectorException
     {
     }
 }
+
+/// <summary>
+/// A non-transient, non-authentication failure from the remote source (for example a 4xx client
+/// error that will not succeed on retry). Callers branch on the type, never on message content.
+/// </summary>
+public sealed class ConnectorFailureException : ConnectorException
+{
+    public ConnectorFailureException(string message) : base(message)
+    {
+    }
+
+    public ConnectorFailureException(string message, Exception innerException) : base(message, innerException)
+    {
+    }
+}
