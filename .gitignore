@@ -31,6 +31,9 @@ out/
 # Native build output
 cmake-build-*/
 native/**/build/
+apps/desktop/src-tauri/target/
+apps/desktop/src-tauri/gen/
+deployment/desktop-installers/out/
 
 # Environment and secrets
 .env

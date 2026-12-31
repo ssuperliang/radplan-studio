@@ -77,6 +77,7 @@ pnpm --filter @radplan/contracts-client generate
 - Contract artifacts: `src/Contracts/openapi/radplan-api-v1.json` (server-generated OpenAPI v1 snapshot) and `src/Contracts/RadPlan.Contracts.Client` (`@radplan/contracts-client`: generated `src/schema.d.ts`, `createRadPlanClient`, `toProblemError`, vitest suite).
 - Frontend app packages: `apps/web` (`@radplan/web`, T1.2.1) — React 19 + TypeScript + Vite shell with task routes, persistent safety context, keyboard/accessibility, en/zh-CN localization, fail-closed capability panel and 11 component/unit tests. See [docs/architecture/client-shell.md](../architecture/client-shell.md).
 - Desktop host: `apps/desktop` (`@radplan/desktop`, T1.2.2) — Tauri 2 connected-client prototype loading the same web `dist/`, least-privilege CSP/IPC, five host-contract tests and a cargo manifest check. Target-OS qualification and fallback decision are in [ADR-023](../adr/ADR-023-desktop-host-prototype.md).
+- Installer packaging: `deployment/desktop-installers` (T1.2.3) — Windows NSIS/macOS DMG packaging scripts with fail-closed signing/notarization checks and release artifact manifests; see its [README](../../deployment/desktop-installers/README.md).
 - Native code, connectors, deployment: directories only.
 
 ## Adding a new area or project

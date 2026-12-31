@@ -31,6 +31,21 @@
     "icon": [],
     "category": "Medical",
     "shortDescription": "RadPlan Studio clinical planning client",
-    "longDescription": "Connected desktop client for the RadPlan Studio treatment planning workspace. Not for clinical use before site validation and release approval."
+    "longDescription": "Connected desktop client for the RadPlan Studio treatment planning workspace. Not for clinical use before site validation and release approval.",
+    "windows": {
+      "webviewInstallMode": {
+        "type": "offlineInstaller",
+        "silent": true
+      },
+      "nsis": {
+        "installMode": "currentUser",
+        "displayLanguageSelector": false,
+        "compression": "lzma"
+      }
+    },
+    "macOS": {
+      "minimumSystemVersion": "14.0",
+      "entitlements": "entitlements.plist"
+    }
   }
 }

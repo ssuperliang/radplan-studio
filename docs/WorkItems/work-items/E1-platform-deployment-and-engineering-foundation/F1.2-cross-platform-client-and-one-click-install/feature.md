@@ -1,7 +1,7 @@
 # Feature F1.2: Cross-platform client and one-click install
 
 **Status:** In progress  
-**Progress:** T1.2.1–T1.2.2 Review (implemented 2026-12-31); T1.2.3–T1.2.5 Ready; feature-level review follows T1.2.5  
+**Progress:** T1.2.1–T1.2.3 Review (implemented 2026-12-31); T1.2.4–T1.2.5 Ready; feature-level review follows T1.2.5  
 **Epic:** E1  
 **Requirements:** AR-001/009; TPS-FR-168-178,165  
 **Architecture baseline:** v0.3, proposed

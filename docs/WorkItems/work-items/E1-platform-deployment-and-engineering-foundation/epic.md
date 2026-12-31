@@ -1,7 +1,7 @@
 # Epic E1: Platform, Deployment and Engineering Foundation
 
 **Status:** In progress  
-**Progress:** F1.1 Done; F1.2 In progress — T1.2.1–T1.2.2 Review, T1.2.3–T1.2.5 Ready (2026-12-31)  
+**Progress:** F1.1 Done; F1.2 In progress — T1.2.1–T1.2.3 Review, T1.2.4–T1.2.5 Ready (2026-12-31)  
 **Architecture baseline:** v0.3  
 **Functional baseline:** TPS-FR-001–189 (applicability by module)
 
