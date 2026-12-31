@@ -37,7 +37,8 @@ internal static class ClinicalTestHarness
     public static async Task<(Guid PatientId, Guid ObjectId, Guid RevisionId, string RevisionToken)> SeedPlanDraftAsync(
         WebApplicationFactory<Program> factory,
         string contentHash = ContentHashV1,
-        string label = "Seeded plan")
+        string label = "Seeded plan",
+        bool legacy = false)
     {
         await using var scope = factory.Services.CreateAsyncScope();
         // Idempotent: the first seed applies all migrations (including the audit schema the
@@ -48,12 +49,22 @@ internal static class ClinicalTestHarness
             .RegisterPatientAsync(actor, "HOSP-A", $"P-{Guid.NewGuid():N}")).PatientId!.Value;
         var objectId = (await scope.ServiceProvider.GetRequiredService<ClinicalGraphService>()
             .RegisterObjectAsync(actor, patient, ClinicalObjectKind.Plan, label)).ObjectId;
+
+        // Current-schema seeds carry the schema version marker and are editable. Legacy seeds
+        // (T2.1.6 tests) omit it: they are historical, read-only by the fail-safe rule.
+        var provenance = new List<RevisionProvenanceDraft>();
+        if (!legacy)
+        {
+            provenance.Add(new RevisionProvenanceDraft(
+                ClinicalProvenanceEntryType.SchemaVersion,
+                ExternalReference: HistoricalPlanRules.CurrentPlanContentSchemaVersion,
+                Detail: HistoricalPlanRules.SchemaVersionProvenanceDetail));
+        }
+
+        provenance.Add(new RevisionProvenanceDraft(ClinicalProvenanceEntryType.Artifact, ArtifactSha256: contentHash, Detail: "seeded draft content"));
+
         var revision = await scope.ServiceProvider.GetRequiredService<ClinicalRevisionService>()
-            .CreateDraftAsync(
-                actor,
-                objectId,
-                contentHash,
-                [new RevisionProvenanceDraft(ClinicalProvenanceEntryType.Artifact, ArtifactSha256: contentHash, Detail: "seeded draft content")]);
+            .CreateDraftAsync(actor, objectId, contentHash, provenance);
         return (patient, objectId, revision.RevisionId, revision.RevisionToken);
     }
 

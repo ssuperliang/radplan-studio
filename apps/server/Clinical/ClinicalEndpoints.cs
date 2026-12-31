@@ -23,6 +23,8 @@ public static class ClinicalEndpoints
     public const string RevisionRoute = "/api/v1/clinical/revisions/{revisionId}";
     public const string RevisionContentRoute = "/api/v1/clinical/revisions/{revisionId}/content";
     public const string RevisionApprovalRoute = "/api/v1/clinical/revisions/{revisionId}/approval";
+    public const string RevisionCompatibilityRoute = "/api/v1/clinical/revisions/{revisionId}/compatibility";
+    public const string RevisionMigrationRoute = "/api/v1/clinical/revisions/{revisionId}/compatibility/migration";
     public const string ObjectEditLeaseRoute = "/api/v1/clinical/objects/{objectId}/edit-lease";
     public const string EditLeaseRenewalRoute = "/api/v1/clinical/edit-leases/{leaseId}/renewal";
     public const string EditLeaseRoute = "/api/v1/clinical/edit-leases/{leaseId}";
@@ -57,6 +59,7 @@ public static class ClinicalEndpoints
                     ICurrentUser currentUser,
                     ClinicalRevisionService revisions,
                     ClinicalEditLeaseService leases,
+                    PlanCompatibilityService compatibility,
                     IAuditTrail auditTrail,
                     CancellationToken cancellationToken) =>
                 {
@@ -82,6 +85,20 @@ public static class ClinicalEndpoints
                     if (objectId is null)
                     {
                         return Problem(StatusCodes.Status404NotFound, "Not Found", detail: $"Revision {revisionId} does not exist.", code: RadPlanErrorCodes.NotFound);
+                    }
+
+                    // Historical (legacy) revisions are read-only: never edited in place; the only
+                    // sanctioned edit path is migration into a new draft revision (F2.1 T2.1.6).
+                    try
+                    {
+                        await compatibility.EnsureEditableAsync(revisionId, cancellationToken).ConfigureAwait(false);
+                    }
+                    catch (InvalidOperationException exception)
+                    {
+                        return Problem(
+                            StatusCodes.Status409Conflict, "Conflict",
+                            detail: exception.Message,
+                            code: RadPlanErrorCodes.LegacyRevisionReadOnly);
                     }
 
                     var leaseCheck = await leases.EnsureWritableByAsync(actor, objectId.Value, cancellationToken).ConfigureAwait(false);
@@ -206,6 +223,11 @@ public static class ClinicalEndpoints
                     {
                         return Problem(StatusCodes.Status404NotFound, "Not Found", detail: exception.Message, code: RadPlanErrorCodes.NotFound);
                     }
+                    catch (InvalidOperationException exception) when (exception.Message.Contains("cannot be approved", StringComparison.Ordinal))
+                    {
+                        // Unsupported plan features still recorded in the migration manifest.
+                        return Problem(StatusCodes.Status409Conflict, "Conflict", detail: exception.Message, code: RadPlanErrorCodes.UnsupportedFeaturesPending);
+                    }
                     catch (InvalidOperationException exception)
                     {
                         return Problem(StatusCodes.Status409Conflict, "Conflict", detail: exception.Message, code: RadPlanErrorCodes.Conflict);
@@ -215,6 +237,107 @@ public static class ClinicalEndpoints
             .WithName("ApproveClinicalRevision")
             .WithTags("Clinical")
             .Produces<ClinicalApprovalResponse>(StatusCodes.Status200OK)
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
+
+        // ---- Historical plan compatibility (F2.1 T2.1.6): classification/read-only adapter. ----
+        endpoints.MapGet(
+                RevisionCompatibilityRoute,
+                async (
+                    Guid revisionId,
+                    PlanCompatibilityService compatibility,
+                    CancellationToken cancellationToken) =>
+                {
+                    var report = await compatibility.DescribeRevisionAsync(revisionId, cancellationToken).ConfigureAwait(false);
+                    return Results.Ok(ToCompatibilityView(report));
+                })
+            .RequirePermission(PermissionKeys.PlanRead)
+            .WithName("GetClinicalRevisionCompatibility")
+            .WithTags("Clinical")
+            .Produces<ClinicalCompatibilityView>(StatusCodes.Status200OK)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
+
+        // ---- Historical plan migration adapter: legacy → new draft revision under the current
+        //      schema; the manifest records the source, schema marker and unsupported features. ----
+        endpoints.MapPost(
+                RevisionMigrationRoute,
+                async (
+                    Guid revisionId,
+                    ClinicalMigrationRequest request,
+                    ICurrentUser currentUser,
+                    PlanCompatibilityService compatibility,
+                    IAuditTrail auditTrail,
+                    CancellationToken cancellationToken) =>
+                {
+                    var actor = new ClinicalActor(RequireActor(currentUser).Identity, justification: request.Justification);
+
+                    if (string.IsNullOrWhiteSpace(request.ContentHash))
+                    {
+                        return ValidationProblem("contentHash", "contentHash is required (SHA-256 hex digest of the migrated canonical content).");
+                    }
+
+                    PlanMigrationResult result;
+                    try
+                    {
+                        result = await compatibility
+                            .MigrateLegacyPlanAsync(
+                                actor,
+                                revisionId,
+                                request.ContentHash,
+                                (request.UnsupportedFeatures ?? [])
+                                    .Select(feature => new UnsupportedFeatureReport(feature.FeatureCode, feature.Detail))
+                                    .ToList(),
+                                request.Justification,
+                                request.IdempotencyKey,
+                                cancellationToken)
+                            .ConfigureAwait(false);
+                    }
+                    catch (InvalidOperationException exception) when (exception.Message.Contains("does not exist", StringComparison.Ordinal))
+                    {
+                        return Problem(StatusCodes.Status404NotFound, "Not Found", detail: exception.Message, code: RadPlanErrorCodes.NotFound);
+                    }
+                    catch (ArgumentException exception)
+                    {
+                        return ValidationProblem("unsupportedFeatures", exception.Message);
+                    }
+
+                    if (result.Outcome == PlanMigrationOutcome.NotLegacy)
+                    {
+                        return Problem(
+                            StatusCodes.Status409Conflict, "Conflict",
+                            detail: result.Diagnostics[0].Message,
+                            code: RadPlanErrorCodes.Conflict);
+                    }
+
+                    await AppendAuditAsync(
+                        auditTrail, AuditActions.ClinicalPlanMigrationRecorded, "ok", actor,
+                        targetObjectId: result.RevisionId.ToString(), targetRevision: result.RevisionToken,
+                        new Dictionary<string, object?>
+                        {
+                            ["source_revision_id"] = revisionId.ToString(),
+                            ["unsupported_feature_count"] = (request.UnsupportedFeatures ?? []).Count,
+                            ["idempotent_replay"] = result.Outcome == PlanMigrationOutcome.IdempotentReplay,
+                        },
+                        cancellationToken).ConfigureAwait(false);
+
+                    return Results.Ok(new ClinicalMigrationResponse(
+                        revisionId,
+                        result.RevisionId,
+                        result.RevisionNo!.Value,
+                        result.RevisionToken!,
+                        result.Diagnostics.Select(diagnostic => diagnostic.ToString()).ToList()));
+                })
+            .RequirePermission(PermissionKeys.PlanEdit)
+            .WithName("MigrateHistoricalClinicalRevision")
+            .WithTags("Clinical")
+            .Produces<ClinicalMigrationResponse>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden)
@@ -418,6 +541,17 @@ public static class ClinicalEndpoints
                 entry.ReferencedRevisionId,
                 entry.ArtifactSha256,
                 entry.Detail))
+            .ToList());
+
+    private static ClinicalCompatibilityView ToCompatibilityView(RevisionCompatibilityReport report) => new(
+        report.RevisionId,
+        report.ObjectId,
+        ClinicalEndpointModels.ToWireValue(report.Status),
+        report.ContentSchemaVersion,
+        report.IsLegacy,
+        report.ReadOnly,
+        report.UnsupportedFeatures
+            .Select(feature => new UnsupportedFeatureView(feature.FeatureCode, feature.Detail))
             .ToList());
 
     private static async Task<Guid?> ResolveObjectIdAsync(ClinicalRevisionService revisions, Guid revisionId, CancellationToken cancellationToken)

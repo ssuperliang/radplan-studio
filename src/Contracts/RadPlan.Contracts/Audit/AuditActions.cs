@@ -56,6 +56,9 @@ public static class AuditActions
     /// <summary>A write was refused because another actor holds an active edit lease (F2.1 T2.1.5).</summary>
     public const string ClinicalEditLeaseDenied = "clinical.edit_lease_denied";
 
+    /// <summary>A historical plan revision was migrated into a new draft revision; the manifest records conversions and unsupported features (F2.1 T2.1.6).</summary>
+    public const string ClinicalPlanMigrationRecorded = "clinical.plan_migration_recorded";
+
     /// <summary>Every action slug in the taxonomy, for validation and documentation.</summary>
     public static IReadOnlyList<string> All { get; } =
     [
@@ -75,6 +78,7 @@ public static class AuditActions
         ClinicalEditLeaseAcquired,
         ClinicalEditLeaseReleased,
         ClinicalEditLeaseDenied,
+        ClinicalPlanMigrationRecorded,
     ];
 
     /// <summary>Returns true when the slug is a known taxonomy member.</summary>

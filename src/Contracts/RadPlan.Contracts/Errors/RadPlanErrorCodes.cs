@@ -29,6 +29,12 @@ public static class RadPlanErrorCodes
 
     /// <summary>The clinical edit lease is held by another actor; only the holder may renew or release it (F2.1 T2.1.5).</summary>
     public const string EditLeaseNotHeld = "edit_lease_not_held";
+
+    /// <summary>Historical (legacy) clinical revision: read-only; edit via migration into a new draft revision (F2.1 T2.1.6).</summary>
+    public const string LegacyRevisionReadOnly = "legacy_revision_read_only";
+
+    /// <summary>Approval refused because the revision manifest still reports unsupported plan features (F2.1 T2.1.6).</summary>
+    public const string UnsupportedFeaturesPending = "unsupported_features_pending";
     public const string UnsupportedMediaType = "unsupported_media_type";
     public const string RateLimited = "rate_limited";
     public const string InternalError = "internal_error";

@@ -96,4 +96,22 @@ public enum ClinicalProvenanceEntryType
 
     /// <summary>Algorithm/engine version that produced the revision.</summary>
     Algorithm,
+
+    /// <summary>
+    /// Plan content schema version marker (F2.1 T2.1.6): <see cref="RevisionProvenanceRecord.ExternalReference"/>
+    /// carries the schema version the revision content is expressed in (for example
+    /// <c>2.0.0</c>). A revision without this entry is treated as historical (legacy) and is
+    /// read-only; see <see cref="HistoricalPlanRules"/>. Recorded once at creation; provenance is
+    /// append-only.
+    /// </summary>
+    SchemaVersion,
+
+    /// <summary>
+    /// Explicitly reported unsupported plan feature (F2.1 T2.1.6):
+    /// <see cref="RevisionProvenanceRecord.ExternalReference"/> carries the feature code and
+    /// <see cref="RevisionProvenanceRecord.Detail"/> the actionable explanation. Recorded by the
+    /// historical-plan migration adapter; a revision carrying any entry of this type must not be
+    /// approved until it has been re-migrated without it. Never silently dropped or approximated.
+    /// </summary>
+    UnsupportedFeature,
 }

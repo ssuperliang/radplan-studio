@@ -86,6 +86,7 @@ successor.
 | `clinical.edit_lease_acquired` | Edit-lease acquisition/renewal success (`POST .../edit-lease`, `POST .../edit-leases/{id}/renewal`) |
 | `clinical.edit_lease_released` | Edit-lease release success (`DELETE /api/v1/clinical/edit-leases/{id}`) |
 | `clinical.edit_lease_denied` | Write/acquisition refused because another actor holds an unexpired lease, 423 (no mutation happened) |
+| `clinical.plan_migration_recorded` | Historical plan revision migrated into a new draft revision (`POST .../compatibility/migration`, F2.1 T2.1.6; payload carries source revision, unsupported-feature count and idempotent-replay flag) |
 
 New event sources add slugs to `AuditActions` and a row to this table; `AppendAsync` rejects
 unknown slugs (fail closed). Configuration/capability changes are deployment-controlled: the

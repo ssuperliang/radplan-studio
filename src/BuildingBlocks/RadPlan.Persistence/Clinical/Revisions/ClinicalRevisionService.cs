@@ -230,6 +230,9 @@ public sealed class ClinicalRevisionService
     /// Approves a revision (draft/in_review → approved). Approval is terminal and immutable: the
     /// approved row can never be updated or deleted afterwards (service guard + database trigger).
     /// The approving actor and justification are recorded on the revision.
+    /// A revision whose provenance manifest reports unsupported plan features (F2.1 T2.1.6) is
+    /// refused — the report can never silently vanish, because provenance is append-only; the
+    /// caller must re-migrate the legacy source into a new draft without the unsupported features.
     /// </summary>
     public async Task<RevisionTransitionResult> ApproveAsync(
         ClinicalActor actor,
@@ -238,6 +241,22 @@ public sealed class ClinicalRevisionService
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(actor);
+        await using (var context = await _contextFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false))
+        {
+            var unsupported = await context.RevisionProvenance
+                .AsNoTracking()
+                .Where(row => row.RevisionId == revisionId && row.EntryType == ClinicalProvenanceEntryType.UnsupportedFeature)
+                .OrderBy(row => row.ProvenanceNo)
+                .Select(row => row.ExternalReference!)
+                .ToListAsync(cancellationToken)
+                .ConfigureAwait(false);
+            if (unsupported.Count > 0)
+            {
+                throw new InvalidOperationException(
+                    HistoricalPlanRules.DescribeUnsupportedFeaturesBlockApproval(revisionId, unsupported));
+            }
+        }
+
         return await TransitionAsync(actor, revisionId, ClinicalRevisionStatus.Approved, justification, cancellationToken).ConfigureAwait(false);
     }
 

@@ -23,6 +23,8 @@ internal static class ClinicalEndpointModels
         ClinicalProvenanceEntryType.ClinicalRevision => "clinical_revision",
         ClinicalProvenanceEntryType.Artifact => "artifact",
         ClinicalProvenanceEntryType.Algorithm => "algorithm",
+        ClinicalProvenanceEntryType.SchemaVersion => "schema_version",
+        ClinicalProvenanceEntryType.UnsupportedFeature => "unsupported_feature",
         _ => entryType.ToString().ToLowerInvariant(),
     };
 
@@ -91,3 +93,31 @@ public sealed record ClinicalEditLeaseResponse(
     Guid ObjectId,
     DateTimeOffset ExpiresAt,
     string Outcome);
+
+/// <summary>One explicitly reported unsupported plan feature as exposed by the API.</summary>
+public sealed record UnsupportedFeatureView(string FeatureCode, string? Detail);
+
+/// <summary>Compatibility classification of a revision (F2.1 T2.1.6 read-only adapter output).</summary>
+public sealed record ClinicalCompatibilityView(
+    Guid RevisionId,
+    Guid ObjectId,
+    string Status,
+    string? ContentSchemaVersion,
+    bool IsLegacy,
+    bool ReadOnly,
+    IReadOnlyList<UnsupportedFeatureView> UnsupportedFeatures);
+
+/// <summary>Request body of the historical-plan migration endpoint.</summary>
+public sealed record ClinicalMigrationRequest(
+    string ContentHash,
+    IReadOnlyList<UnsupportedFeatureView>? UnsupportedFeatures,
+    string? Justification,
+    string? IdempotencyKey);
+
+/// <summary>Response of a successful historical-plan migration.</summary>
+public sealed record ClinicalMigrationResponse(
+    Guid SourceRevisionId,
+    Guid RevisionId,
+    int RevisionNo,
+    string RevisionToken,
+    IReadOnlyList<string> Diagnostics);
