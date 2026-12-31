@@ -1,13 +1,16 @@
 # Release evidence and signing hooks
 
-Tooling for T1.4.3: turns CI build outputs, gate evidence, dataset references and dependency
-inventory into one integrity-verifiable release bundle, with detached Ed25519 signatures supplied
-only through injected secrets. Approach and trust boundaries: [ADR-010](../../docs/adr/ADR-010-validated-release-pipeline.md)
-and [release pipeline](../../docs/architecture/release-pipeline.md).
+Tooling for T1.4.3/T1.4.5: turns CI build outputs, gate evidence, dataset references and dependency
+inventory into one integrity-verifiable release bundle with detached Ed25519 signatures supplied
+only through injected secrets, and records the controlled human promotion/rollback of a verified
+bundle. Approach and trust boundaries: [ADR-010](../../docs/adr/ADR-010-validated-release-pipeline.md),
+[release pipeline](../../docs/architecture/release-pipeline.md) and
+[controlled deployment](../../docs/engineering/controlled-deployment.md).
 
 No private keys, certificates, registry credentials or HSM/KMS material live in the repository.
 When signing configuration is absent the assembler produces an explicitly **unsigned** candidate
-with `releaseReady=false`; it can be integrity-verified but never activated (T1.4.5).
+with `releaseReady=false`; it can be integrity-verified but never verified/activated in the
+promotion state machine (T1.4.5).
 
 ## Scripts
 
@@ -18,6 +21,7 @@ with `releaseReady=false`; it can be integrity-verified but never activated (T1.
 | `verify-release.mjs` | Verifies manifest schema, detached signatures, checksums coverage, artifact digests, provenance/SBOM/gate-summary/dataset-reference consistency. `--require-release-ready` fails on unsigned candidates. |
 | `sign-file.mjs` | Detached Ed25519 signature hook for arbitrary release files: `sign <file> …` / `verify <file> <sig.json> --trusted-keys <dir>`. |
 | `container-signing-hook.mjs` | Container image signing hook over an immutable `sha256:<hex>` digest: `sign --image <ref> --digest …` / `verify <sig.json> --trusted-keys <dir>`. Fails closed without injected credentials; registry push and OCI signing remain release-agent gates. |
+| `promote.mjs` | Controlled promotion state machine and ledger writer (T1.4.5): `init / verify / approve / site-qualify / activate / rollback / reject / status`. Enforces per-stage roles, separation of duties, signed/release-ready bundles, manifest-digest binding and re-verification before activation; hash-chained `promotion-record.json` with atomic temp-file+rename writes. Run only by humans/operators, never by CI. |
 | `release-signing.mjs` / `release-contracts.mjs` | Shared signature record formats (`radplan-detached-signature-v1`, `radplan-container-signature-v1`), key resolution and manifest/provenance/dataset-reference validators used by assembly and verification. |
 
 ## Bundle layout
@@ -73,6 +77,20 @@ node deployment/release/verify-release.mjs release --trusted-keys /secure/truste
 node deployment/release/sign-file.mjs sign <file> --signing-key /secure/key.pem --public-key-id radplan-release-2026
 node deployment/release/container-signing-hook.mjs sign --image registry/radplan-server:0.1.0 \
   --digest sha256:<64 hex> --signing-key /secure/key.pem --public-key-id radplan-release-2026 --output container.sig.json
+
+# 5. Controlled promotion (operator-run; see docs/engineering/controlled-deployment.md)
+node deployment/release/promote.mjs init --state-dir /secure/promotions/v0.1.0 \
+  --release-dir release --actor builder-1 --reference release-bundle-v0.1.0
+node deployment/release/promote.mjs verify --state-dir /secure/promotions/v0.1.0 \
+  --release-dir release --actor verifier-1 --trusted-keys /secure/trusted-keys
+node deployment/release/promote.mjs approve --state-dir /secure/promotions/v0.1.0 \
+  --actor approver-1 --evidence cab-approval-2026-001
+node deployment/release/promote.mjs site-qualify --state-dir /secure/promotions/v0.1.0 \
+  --actor site-qualifier-1 --site site-a --evidence site-qualification-report
+node deployment/release/promote.mjs activate --state-dir /secure/promotions/v0.1.0 \
+  --release-dir release --actor operator-1 --trusted-keys /secure/trusted-keys
+node deployment/release/promote.mjs rollback --state-dir /secure/promotions/v0.1.0 \
+  --actor operator-2 --reason "post-activation regression" --previous-known-good 0.0.9
 ```
 
 Signing configuration environment variables used by the workflow: `RADPLAN_RELEASE_SIGNING_KEY`
@@ -94,6 +112,10 @@ one of them fails assembly closed; configuring neither yields the explicit unsig
   files not covered by checksums and manifest ↔ build-metadata ↔ provenance ↔ SBOM ↔ gate-summary
   ↔ dataset-reference mismatches. Unsigned bundles verify for integrity but keep
   `releaseReady=false` and fail `--require-release-ready`.
+- Promotion refuses skipped stages, repeated stages, self-approved/duplicate identities, unsigned
+  or tampered bundles, mismatched manifest digests, missing site/qualification evidence and
+  tampered ledgers; failed transitions leave `promotion-record.json` unchanged and no temp files.
+  Rollback records reason and optional previous known-good; `rejected`/`rolled_back` are terminal.
 
 ## Release gates not claimed here
 
@@ -102,4 +124,6 @@ one of them fails assembly closed; configuring neither yields the explicit unsig
   release agents (see [desktop installers](../desktop-installers/README.md)).
 - Container registry push and production OCI image signing; the signing hook only produces a
   detached record from an immutable digest supplied by the release agent.
-- Approved golden clinical datasets/tolerances and clinical release approval (F2/F4, F5.5, T1.4.5).
+- Approved golden clinical datasets/tolerances and real site acceptance/qualification evidence
+  (F2/F4, F5.5); production operator credentials, approval UI/service, durable/WORM records and
+  target-OS activation remain release gates (see [controlled deployment](../../docs/engineering/controlled-deployment.md)).
