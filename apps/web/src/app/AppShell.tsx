@@ -19,6 +19,7 @@ export function AppShell() {
           {t("app.name")}
         </Link>
         <span className="demo-banner">{t("app.demo")}</span>
+        <Link to="/connect" className="connection-link">Connection</Link>
         <LocaleSelect />
         <HelpDialog />
       </header>

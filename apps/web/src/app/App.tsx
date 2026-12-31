@@ -2,11 +2,20 @@ import { Route, Routes } from "react-router-dom";
 import { AppShell } from "./AppShell";
 import { WorkspacePage } from "../pages/WorkspacePage";
 import { TaskPage } from "../pages/TaskPage";
+import { ConnectPage } from "../pages/ConnectPage";
+import { RequireWorkspace } from "../connection/RequireWorkspace";
 
 export function App() {
   return (
     <Routes>
-      <Route element={<AppShell />}>
+      <Route path="connect" element={<ConnectPage />} />
+      <Route
+        element={
+          <RequireWorkspace>
+            <AppShell />
+          </RequireWorkspace>
+        }
+      >
         <Route index element={<WorkspacePage />} />
         <Route path="patients" element={<TaskPage titleKey="patients.title" bodyKey="patients.body" />} />
         <Route path="contour" element={<TaskPage titleKey="contour.title" bodyKey="contour.body" />} />

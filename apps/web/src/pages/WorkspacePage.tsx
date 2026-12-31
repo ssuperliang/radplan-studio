@@ -1,16 +1,21 @@
 import { Link } from "react-router-dom";
 import { useLocalization } from "../app/localization";
 import { CapabilityPanel } from "../components/CapabilityPanel";
+import { useConnection } from "../connection/ConnectionContext";
 
 export function WorkspacePage() {
   const { t } = useLocalization();
-  const serverUrl = import.meta.env.VITE_RADPLAN_SERVER_URL ?? "";
+  const { profile } = useConnection();
+  const serverUrl = profile?.serverUrl ?? import.meta.env.VITE_RADPLAN_SERVER_URL ?? "";
   return (
     <div className="page-stack">
       <section className="page-heading">
         <p className="eyebrow">TPS-FR-168/169</p>
         <h1>{t("workspace.title")}</h1>
         <p>{t("workspace.subtitle")}</p>
+        <p className="connection-summary">
+          {profile ? `Connected profile: ${profile.name} · ${profile.serverUrl}` : "Demonstration mode · not connected to a clinical server"}
+        </p>
         <Link className="primary-action" to="/contour">
           {t("workspace.next")} →
         </Link>

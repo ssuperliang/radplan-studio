@@ -173,3 +173,32 @@ footer { padding: 1rem clamp(1rem, 3vw, 2.5rem); border-top: 1px solid var(--lin
 @media (prefers-reduced-motion: no-preference) {
   a, button { transition: background-color 120ms ease, border-color 120ms ease; }
 }
+
+.connection-link { color: #d9e2ec; font-size: 0.85rem; padding: 0.5rem; }
+.connection-summary { font-size: 0.85rem; color: var(--muted); }
+.connect-page { min-height: 100vh; display: grid; place-items: start center; padding: clamp(1rem, 4vw, 3rem); background: linear-gradient(145deg, #102a43, #1b405c 55%, #e7eef3); }
+.connect-card { width: min(760px, 100%); background: var(--surface); border-radius: 14px; padding: clamp(1.25rem, 3vw, 2.4rem); box-shadow: 0 24px 60px rgb(4 18 31 / 0.3); }
+.connect-card h1 { margin-top: 0; }
+.connect-lede { color: var(--muted); line-height: 1.6; }
+.mode-choice { display: grid; gap: 0.7rem; border: 0; padding: 0; margin: 1.2rem 0; }
+.mode-choice legend { font-weight: 700; margin-bottom: 0.5rem; }
+.mode-choice label { display: flex; gap: 0.7rem; align-items: flex-start; border: 1px solid var(--line); border-radius: 8px; padding: 0.85rem; cursor: pointer; }
+.mode-choice label.selected { border-color: var(--blue); background: #f2fbfc; }
+.mode-choice input { margin-top: 0.3rem; }
+.mode-choice small { display: block; margin-top: 0.2rem; color: var(--muted); line-height: 1.4; }
+.field { display: grid; gap: 0.35rem; margin: 0.9rem 0; font-weight: 650; }
+.field input { border: 1px solid #9fb3c8; border-radius: 6px; padding: 0.65rem; font-weight: 400; min-height: 44px; }
+.field small { font-weight: 400; color: var(--muted); }
+.advanced-connect { margin: 1rem 0; }
+.advanced-connect p { font-size: 0.86rem; line-height: 1.5; color: var(--muted); }
+.wizard-actions { display: flex; flex-wrap: wrap; gap: 0.7rem; margin-top: 1.2rem; }
+.primary-button { background: var(--blue); color: #fff; border-color: var(--blue); font-weight: 700; }
+.inline-error { color: #9b2c2c; background: #fff5f5; padding: 0.7rem; border-left: 4px solid #9b2c2c; }
+.diagnosis { margin-top: 1.5rem; border-top: 1px solid var(--line); padding-top: 1rem; }
+.diagnosis ol { padding-left: 1.2rem; }
+.diagnosis li { margin-bottom: 0.75rem; line-height: 1.45; }
+.check-pass strong { color: #146c43; }
+.check-fail strong { color: #9b2c2c; }
+.check-fail { background: #fff5f5; padding: 0.65rem; border-left: 4px solid #9b2c2c; }
+.remediation { font-size: 0.88rem; }
+.connect-footnote { margin-top: 1.5rem; border-top: 1px solid var(--line); padding-top: 1rem; color: var(--muted); font-size: 0.8rem; }

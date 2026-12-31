@@ -26,3 +26,7 @@ Copy `.env.example` to `.env.local` to use a non-default development server. Do 
 - The build has no desktop-specific imports. The desktop host loads the same `dist/` output and supplies connection configuration through the boundary introduced by T1.2.2/T1.2.4.
 
 The component structure, visual design and routes are provisional; see [design change tolerance](../../docs/engineering/design-change-tolerance.md).
+
+## First-run connection
+
+With no saved profile, workspace routes redirect to `/connect` (T1.2.4). The wizard validates a managed server origin, optionally records a proxy origin, checks `/health/live`, `/health/ready` and `/api/v1/capabilities`, and shows TLS/proxy/readiness remediation. It never stores credentials or bypasses certificate validation. The explicitly labelled demonstration bypass is session-only. See [connection setup](../../docs/architecture/connection-setup.md).

@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
 import { App } from "./app/App";
 import { LocalizationProvider } from "./app/localization";
+import { ConnectionProvider } from "./connection/ConnectionContext";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import "./styles.css";
 
@@ -13,9 +14,11 @@ createRoot(root).render(
   <StrictMode>
     <ErrorBoundary>
       <LocalizationProvider>
-        <BrowserRouter>
-          <App />
-        </BrowserRouter>
+        <ConnectionProvider>
+          <BrowserRouter>
+            <App />
+          </BrowserRouter>
+        </ConnectionProvider>
       </LocalizationProvider>
     </ErrorBoundary>
   </StrictMode>,

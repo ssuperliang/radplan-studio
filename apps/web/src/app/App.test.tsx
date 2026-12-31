@@ -1,16 +1,20 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { App } from "./App";
 import { LocalizationProvider } from "./localization";
+import { ConnectionProvider } from "../connection/ConnectionContext";
+import { PROFILE_STORAGE_KEY } from "../connection/connection-profile";
 
 function renderAt(path: string) {
   return render(
     <LocalizationProvider>
-      <MemoryRouter initialEntries={[path]}>
-        <App />
-      </MemoryRouter>
+      <ConnectionProvider>
+        <MemoryRouter initialEntries={[path]}>
+          <App />
+        </MemoryRouter>
+      </ConnectionProvider>
     </LocalizationProvider>,
   );
 }
@@ -28,6 +32,20 @@ beforeAll(() => {
       this.removeAttribute("open");
     },
   });
+});
+
+beforeEach(() => {
+  window.localStorage.setItem(
+    PROFILE_STORAGE_KEY,
+    JSON.stringify({
+      schemaVersion: 1,
+      id: "test-profile",
+      name: "Test server",
+      mode: "managed",
+      serverUrl: "https://radplan.example",
+    }),
+  );
+  window.sessionStorage.clear();
 });
 
 describe("shared application shell", () => {
