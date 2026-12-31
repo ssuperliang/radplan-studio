@@ -34,10 +34,12 @@ public static class TelemetrySetup
             .ValidateOnStart();
         services.AddSingleton<IValidateOptions<TelemetryOptions>, TelemetryOptionsValidator>();
 
-        // The pipeline configuration is captured at registration time from the same configuration
-        // source the validated options use; option validation still runs at startup fail-closed.
-        var options = configuration.GetSection(TelemetryOptions.SectionName).Get<TelemetryOptions>() ?? new TelemetryOptions();
-
+        // Review fix: the pipeline is configured from IOptions<TelemetryOptions> resolved from the
+        // service provider when the OpenTelemetry providers are built (host start, after
+        // ValidateOnStart has validated the same options instance). The previous registration-time
+        // snapshot of IConfiguration could drift from the validated options (double-read); there
+        // is now exactly one options source. Only the resource identity (Server:Name/Version) is
+        // still read from IConfiguration directly — it is not part of TelemetryOptions.
         var serviceName = configuration["Server:Name"];
         var serviceVersion = configuration["Server:Version"];
 
@@ -46,8 +48,9 @@ public static class TelemetrySetup
                 .AddService(
                     serviceName: string.IsNullOrWhiteSpace(serviceName) ? "RadPlan.Server" : serviceName,
                     serviceVersion: string.IsNullOrWhiteSpace(serviceVersion) ? null : serviceVersion))
-            .WithTracing(tracing =>
+            .WithTracing((serviceProvider, tracing) =>
             {
+                var options = serviceProvider.GetRequiredService<IOptions<TelemetryOptions>>().Value;
                 if (!options.TracesEnabled)
                 {
                     return;
@@ -70,8 +73,9 @@ public static class TelemetrySetup
                     tracing.AddOtlpExporter(exporter => ConfigureOtlp(options.Otlp, exporter));
                 }
             })
-            .WithMetrics(metrics =>
+            .WithMetrics((serviceProvider, metrics) =>
             {
+                var options = serviceProvider.GetRequiredService<IOptions<TelemetryOptions>>().Value;
                 if (!options.MetricsEnabled)
                 {
                     return;
@@ -99,8 +103,7 @@ public static class TelemetrySetup
 
                 // Prometheus scrape endpoint (T1.5.4): serves /metrics with the collected metrics
                 // (counters, histograms, observable gauges). Opt-out via Telemetry:Prometheus:
-                // Enabled; Program.cs maps the endpoint (anonymous, like the health probes — the
-                // payload carries aggregate counters only, never PHI).
+                // Enabled; Program.cs maps the endpoint.
                 if (options.Prometheus.Enabled)
                 {
                     metrics.AddPrometheusExporter();

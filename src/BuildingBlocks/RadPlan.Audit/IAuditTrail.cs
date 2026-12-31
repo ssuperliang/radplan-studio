@@ -55,9 +55,20 @@ public interface IAuditTrail
     Task<AuditEvent> AppendAsync(AuditEventDraft draft, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Recomputes the full digest chain and reports the first broken sequence (read-only; runs
-    /// outside any transaction). Returns a report with <c>Verified=false</c> and an actionable
-    /// reason when the chain was altered.
+    /// Appends one event on the caller's already-open transaction over
+    /// <paramref name="context"/> (same connection; this overload never commits). Use it when
+    /// business rows and their audit event must commit atomically — a failing append aborts the
+    /// caller's transaction (fail closed). Throws <see cref="AuditTrailUnavailableException"/>
+    /// when the audit schema is missing or incompatible and
+    /// <see cref="AuditEventValidationException"/> for invalid drafts.
+    /// </summary>
+    Task<AuditEvent> AppendAsync(AuditEventDraft draft, RadPlan.Persistence.RadPlanDbContext context, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Recomputes the full digest chain and reports the first broken sequence. Runs inside its own
+    /// transaction while holding the chain advisory lock, so concurrent appends cannot make the
+    /// state/scan two-step read misreport deletions. Returns a report with <c>Verified=false</c>
+    /// and an actionable reason when the chain was altered.
     /// </summary>
     Task<AuditVerificationReport> VerifyAsync(CancellationToken cancellationToken = default);
 

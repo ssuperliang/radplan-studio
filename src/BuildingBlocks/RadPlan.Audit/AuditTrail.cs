@@ -20,9 +20,11 @@ namespace RadPlan.Audit;
 /// digest bound in; (4) insert (identity allocates the sequence) and update the one-row chain state
 /// (head digest + event count); (5) commit. Any failure leaves the chain intact.
 ///
-/// Verification is read-only: it recomputes every digest from the stored columns and checks chain
-/// linkage plus the chain state; the first broken sequence is reported with an actionable reason.
-/// Deleting any row (including the head) is detected through the chain state.
+/// Verification (review fix) runs inside its own transaction while holding the same advisory lock
+/// as the append path: it recomputes every digest from the stored columns and checks chain linkage
+/// plus the chain state, so concurrent appends cannot make the two-step read misreport deletions,
+/// and the first broken sequence is reported with an actionable reason. Deleting any row
+/// (including the head) is detected through the chain state.
 /// </summary>
 public sealed class AuditTrail : IAuditTrail
 {
@@ -53,6 +55,81 @@ public sealed class AuditTrail : IAuditTrail
     {
         ArgumentNullException.ThrowIfNull(draft);
 
+        // Draft-validation stage (review fix): payload canonicalization runs before any database
+        // work so contract violations (e.g. non-integral numbers) surface as
+        // AuditEventValidationException instead of being wrapped as an infrastructure failure.
+        ValidateDraft(draft);
+        var payloadDigest = ComputePayloadDigest(draft.Payload);
+
+        try
+        {
+            await using var context = await _contextFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
+            await using var transaction = await context.Database
+                .BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+
+            var record = await AppendCoreAsync(draft, payloadDigest, context, cancellationToken).ConfigureAwait(false);
+
+            await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+            return ToEvent(record);
+        }
+        catch (AuditEventValidationException)
+        {
+            throw;
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            throw new AuditTrailUnavailableException(
+                "Audit append failed; the audit trail must remain complete, so the operation was aborted. " +
+                "Check that the audit schema is applied and reachable (Persistence:ConnectionString / migrations).",
+                exception);
+        }
+    }
+
+    /// <summary>
+    /// Appends one event on the caller's <see cref="RadPlanDbContext"/> within its already-open
+    /// transaction. This is the building block that keeps audit writes atomic with business
+    /// writes (review fix for UserProvisioner): the audit rows go to the same connection and
+    /// transaction, so a failing append aborts the whole operation instead of persisting the
+    /// business rows without their audit event (fail closed). This overload never commits or
+    /// rolls back — transaction ownership stays with the caller; the chain advisory lock is
+    /// taken through the caller's transaction and releases with its commit/rollback.
+    /// </summary>
+    public async Task<AuditEvent> AppendAsync(AuditEventDraft draft, RadPlanDbContext context, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(draft);
+        ArgumentNullException.ThrowIfNull(context);
+
+        ValidateDraft(draft);
+        var payloadDigest = ComputePayloadDigest(draft.Payload);
+
+        try
+        {
+            return ToEvent(await AppendCoreAsync(draft, payloadDigest, context, cancellationToken).ConfigureAwait(false));
+        }
+        catch (AuditEventValidationException)
+        {
+            throw;
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            throw new AuditTrailUnavailableException(
+                "Audit append failed; the audit trail must remain complete, so the operation was aborted. " +
+                "Check that the audit schema is applied and reachable (Persistence:ConnectionString / migrations).",
+                exception);
+        }
+    }
+
+    /// <summary>Draft contract checks: taxonomy slug, column lengths, justification limit.</summary>
+    private void ValidateDraft(AuditEventDraft draft)
+    {
         if (!AuditActions.IsKnown(draft.Action))
         {
             throw new AuditEventValidationException(
@@ -85,79 +162,71 @@ public sealed class AuditTrail : IAuditTrail
             throw new AuditEventValidationException(
                 $"Audit justification exceeds 512 characters (limit {Math.Min(_options.MaxJustificationLength, 512)}).");
         }
+    }
 
-        try
+    /// <summary>
+    /// Core append protocol on the given context (single logical transaction): (1) take the chain
+    /// advisory lock so concurrent writers serialize and the chain stays linear; (2) read the
+    /// current head digest; (3) compute the event digest over the canonical JSON with the head
+    /// digest bound in; (4) insert (identity allocates the sequence) and update the one-row chain
+    /// state (head digest + event count). Never commits: the caller owns the transaction.
+    /// </summary>
+    private async Task<AuditEventRecord> AppendCoreAsync(
+        AuditEventDraft draft,
+        string payloadDigest,
+        RadPlanDbContext context,
+        CancellationToken cancellationToken)
+    {
+        // Serialize appends so each event chains onto exactly one head digest. Under the
+        // transactional overload this lock is held by the caller's transaction and releases at
+        // its commit/rollback.
+        await context.Database.ExecuteSqlRawAsync(
+            string.Format(CultureInfo.InvariantCulture, ChainLockSql, ChainAdvisoryLockKey),
+            cancellationToken).ConfigureAwait(false);
+
+        var previousDigest = await context.Database
+            .SqlQueryRaw<string?>(HeadDigestSql)
+            .FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
+
+        // PostgreSQL timestamptz stores microseconds; normalize before hashing so the
+        // recomputation at verification time sees exactly the stored value.
+        var now = AuditChain.NormalizeTimestamp(_timeProvider.GetUtcNow());
+        var record = new AuditEventRecord
         {
-            await using var context = await _contextFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
-            await using var transaction = await context.Database
-                .BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+            EventId = Guid.CreateVersion7(),
+            Timestamp = now,
+            ActorIdentity = draft.ActorIdentity,
+            ActorRole = draft.ActorRole,
+            Action = draft.Action,
+            TargetObjectId = draft.TargetObjectId,
+            TargetRevision = draft.TargetRevision,
+            Outcome = draft.Outcome,
+            Justification = draft.Justification,
+            CorrelationId = draft.CorrelationId is { Length: > 0 } ? draft.CorrelationId : null,
+            TraceId = System.Diagnostics.Activity.Current?.Id,
+            PayloadDigest = payloadDigest,
+            PreviousEventDigest = previousDigest,
+        };
+        record.EventDigest = AuditChain.ComputeEventDigest(record);
 
-            // Serialize appends so each event chains onto exactly one head digest.
-            await context.Database.ExecuteSqlRawAsync(
-                string.Format(CultureInfo.InvariantCulture, ChainLockSql, ChainAdvisoryLockKey),
-                cancellationToken).ConfigureAwait(false);
+        context.AuditEvents.Add(record);
+        await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
 
-            var previousDigest = await context.Database
-                .SqlQueryRaw<string?>(HeadDigestSql)
-                .FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
+        // Chain state (head digest + count) makes deletion of any row — including the head —
+        // detectable. Updated in the same transaction as the append.
+        await context.Database.ExecuteSqlRawAsync(
+            """
+            INSERT INTO audit.audit_chain_state (id, head_digest, event_count, updated_at)
+            VALUES ({0}, {1}, 1, {2})
+            ON CONFLICT (id) DO UPDATE
+            SET head_digest = EXCLUDED.head_digest,
+                event_count = audit.audit_chain_state.event_count + 1,
+                updated_at = EXCLUDED.updated_at
+            """,
+            new object[] { ChainStateId, record.EventDigest, now },
+            cancellationToken).ConfigureAwait(false);
 
-            // PostgreSQL timestamptz stores microseconds; normalize before hashing so the
-            // recomputation at verification time sees exactly the stored value.
-            var now = AuditChain.NormalizeTimestamp(_timeProvider.GetUtcNow());
-            var record = new AuditEventRecord
-            {
-                EventId = Guid.CreateVersion7(),
-                Timestamp = now,
-                ActorIdentity = draft.ActorIdentity,
-                ActorRole = draft.ActorRole,
-                Action = draft.Action,
-                TargetObjectId = draft.TargetObjectId,
-                TargetRevision = draft.TargetRevision,
-                Outcome = draft.Outcome,
-                Justification = justification,
-                CorrelationId = draft.CorrelationId is { Length: > 0 } ? draft.CorrelationId : null,
-                TraceId = System.Diagnostics.Activity.Current?.Id,
-                PayloadDigest = ComputePayloadDigest(draft.Payload),
-                PreviousEventDigest = previousDigest,
-            };
-            record.EventDigest = AuditChain.ComputeEventDigest(record);
-
-            context.AuditEvents.Add(record);
-            await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-
-            // Chain state (head digest + count) makes deletion of any row — including the head —
-            // detectable. Updated in the same transaction as the append.
-            await context.Database.ExecuteSqlRawAsync(
-                """
-                INSERT INTO audit.audit_chain_state (id, head_digest, event_count, updated_at)
-                VALUES ({0}, {1}, 1, {2})
-                ON CONFLICT (id) DO UPDATE
-                SET head_digest = EXCLUDED.head_digest,
-                    event_count = audit.audit_chain_state.event_count + 1,
-                    updated_at = EXCLUDED.updated_at
-                """,
-                new object[] { ChainStateId, record.EventDigest, now },
-                cancellationToken).ConfigureAwait(false);
-
-            await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-
-            return ToEvent(record);
-        }
-        catch (AuditEventValidationException)
-        {
-            throw;
-        }
-        catch (OperationCanceledException)
-        {
-            throw;
-        }
-        catch (Exception exception)
-        {
-            throw new AuditTrailUnavailableException(
-                "Audit append failed; the audit trail must remain complete, so the operation was aborted. " +
-                "Check that the audit schema is applied and reachable (Persistence:ConnectionString / migrations).",
-                exception);
-        }
+        return record;
     }
 
     public async Task<AuditVerificationReport> VerifyAsync(CancellationToken cancellationToken = default)
@@ -165,6 +234,22 @@ public sealed class AuditTrail : IAuditTrail
         try
         {
             await using var context = await _contextFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
+
+            // Review fix: serialize verification against concurrent appends. Verification is a
+            // two-step read (chain state first, then a streamed full-event scan); an append that
+            // commits between the two steps used to leave the state row counting events the scan
+            // never saw, misreporting "event rows were deleted". Taking the same advisory lock
+            // the append path uses — inside this transaction — blocks appends for the duration of
+            // the scan and gives the state read and the scan one consistent view. The O(n) scan
+            // under the lock is the accepted trade-off: verification is a permissioned,
+            // operator-triggered, low-frequency action, and in-flight appends simply queue up
+            // behind it and proceed once verification releases the lock.
+            await using var verificationTransaction = await context.Database
+                .BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+            await context.Database.ExecuteSqlRawAsync(
+                string.Format(CultureInfo.InvariantCulture, ChainLockSql, ChainAdvisoryLockKey),
+                cancellationToken).ConfigureAwait(false);
+
             var verifiedAt = _timeProvider.GetUtcNow();
 
             const string headSql = "SELECT head_digest AS \"Value\" FROM audit.audit_chain_state WHERE id = 'audit-chain'";
@@ -336,10 +421,12 @@ public sealed class AuditTrail : IAuditTrail
             var text = Encoding.UTF8.GetString(Convert.FromBase64String(padded));
             return long.Parse(text, CultureInfo.InvariantCulture);
         }
-        catch (FormatException)
+        catch (Exception exception) when (exception is FormatException or OverflowException)
         {
             // Unknown/expired or hand-crafted cursor: fail safe by starting from the beginning
-            // rather than treating it as an empty page.
+            // rather than treating it as an empty page. OverflowException is caught too (review
+            // fix): a syntactically valid cursor whose sequence exceeds long range must fail safe
+            // exactly like a malformed one instead of escaping as a wrapped 503 failure.
             return null;
         }
     }

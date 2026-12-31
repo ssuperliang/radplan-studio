@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -27,6 +28,11 @@ public interface IUserProvisioner
 /// update (and its lock) on every request. Concurrent first requests for the same identity are
 /// safe: if another request provisioned the account between our read and insert, the unique
 /// <c>(issuer, subject)</c> violation is caught and the account is reloaded and updated.
+/// Review fix: user/role rows and their audit event (UserProvisioned / UserUpdated, including the
+/// role changes carried in the payload) are committed in one PostgreSQL transaction via
+/// <see cref="IAuditTrail.AppendAsync(AuditEventDraft, RadPlan.Persistence.RadPlanDbContext)"/> —
+/// a failing audit append rolls the provisioning back, so the trail can never fall behind the
+/// user store.
 /// </summary>
 public sealed class UserProvisioner : IUserProvisioner
 {
@@ -92,6 +98,18 @@ public sealed class UserProvisioner : IUserProvisioner
         for (var attempt = 0; ; attempt++)
         {
             await using var context = await factory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
+
+            // Fail-closed atomicity (review fix): user/role rows and the audit event share one
+            // transaction. The UserProvisioner and AuditTrail both resolve their contexts from the
+            // same IDbContextFactory<RadPlanDbContext> (same database), so the audit append is
+            // executed on THIS context's open transaction via the transactional AppendAsync
+            // overload; the chain advisory lock releases with this transaction's commit/rollback.
+            // When no audit trail is registered (contract-only hosts / unit tests), a single
+            // SaveChangesAsync is already atomic and no explicit transaction is needed.
+            await using DbContextTransaction? transaction = auditTrail is not null
+                ? await context.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false)
+                : null;
+
             var now = _timeProvider.GetUtcNow();
             var user = await context.Users
                 .Include(item => item.Roles)
@@ -120,18 +138,26 @@ public sealed class UserProvisioner : IUserProvisioner
                 catch (DbUpdateException exception) when (attempt == 0 && IsUniqueViolation(exception))
                 {
                     // Another concurrent first request provisioned the same identity first; the
-                    // database is the arbiter. Reload and update that account on the next pass.
+                    // database is the arbiter. Reload and update that account on the next pass —
+                    // disposing the transaction rolls this attempt's writes back.
                     continue;
                 }
 
                 await AppendAuditEventAsync(
                         auditTrail,
+                        context,
                         AuditActions.UserProvisioned,
                         user.UserId.ToString("D"),
                         issuer,
                         subject,
                         roles,
                         cancellationToken).ConfigureAwait(false);
+
+                if (transaction is not null)
+                {
+                    await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+                }
+
                 return new UserProvisionResult(ToAccount(user), null);
             }
 
@@ -166,18 +192,21 @@ public sealed class UserProvisioner : IUserProvisioner
             {
                 user.UpdatedAt = now;
                 await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-            }
 
-            if (changed)
-            {
                 await AppendAuditEventAsync(
                     auditTrail,
+                    context,
                     AuditActions.UserUpdated,
                     user.UserId.ToString("D"),
                     issuer,
                     subject,
                     roles,
                     cancellationToken).ConfigureAwait(false);
+
+                if (transaction is not null)
+                {
+                    await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+                }
             }
 
             return new UserProvisionResult(ToAccount(user), null);
@@ -185,11 +214,14 @@ public sealed class UserProvisioner : IUserProvisioner
     }
 
     // Privileged provisioning actions are audited (T1.5.3). Fail closed: an audit failure aborts
-    // the provisioning request so the trail cannot silently fall behind the user store. Audit is
-    // optional at the service-provider level so hosts without persistence (contract-only) and
-    // existing unit tests keep working; the server always registers the trail when audit is on.
+    // the provisioning request so the trail cannot silently fall behind the user store — the
+    // append runs inside the caller's transaction, so the user/role writes roll back with it
+    // (review fix). Audit is optional at the service-provider level so hosts without persistence
+    // (contract-only) and existing unit tests keep working; the server always registers the trail
+    // when audit is on.
     private static async Task AppendAuditEventAsync(
         IAuditTrail? auditTrail,
+        RadPlanDbContext context,
         string action,
         string userId,
         string issuer,
@@ -215,6 +247,7 @@ public sealed class UserProvisioner : IUserProvisioner
                     ["roles"] = roles,
                 },
             },
+            context,
             cancellationToken).ConfigureAwait(false);
     }
 

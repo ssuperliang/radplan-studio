@@ -61,6 +61,56 @@ export function sha256Text(text) {
   return createHash("sha256").update(text, "utf8").digest("hex");
 }
 
+/**
+ * Extracts the audit chain head digest from a PostgreSQL audit-schema dump (review fix, T1.5.5):
+ * the manifest's `chainHeadDigest` must be cross-checked against the actual dump contents instead
+ * of trusting the caller's `--audit-chain-head` claim. The dump must be plain SQL (`pg_dump`
+ * without `-Fc`) that includes the `audit.audit_chain_state` row WITH data. Recognized forms
+ * (scanned line-by-line over a streaming read, so large dumps are never fully buffered):
+ *   COPY data row:  `audit-chain\t<64-hex>\t<count>\t<timestamp>`
+ *   INSERT row:     `INSERT INTO ... audit_chain_state ... VALUES ('audit-chain', '<64-hex>', ...)`
+ * Returns null when the dump carries no chain state row (e.g. a schema-only dump) — callers must
+ * fail closed in that case, because the head cannot be cross-checked.
+ */
+export function extractAuditChainHeadDigest(filePath) {
+  const fd = openSync(filePath, "r");
+  try {
+    const buffer = Buffer.alloc(1024 * 1024);
+    let remainder = "";
+    let read = 0;
+    while ((read = readSync(fd, buffer, 0, buffer.length, null)) > 0) {
+      remainder += buffer.subarray(0, read).toString("utf8");
+      let newline;
+      while ((newline = remainder.indexOf("\n")) !== -1) {
+        const line = remainder.slice(0, newline);
+        remainder = remainder.slice(newline + 1);
+        const digest = parseChainStateLine(line);
+        if (digest) {
+          return digest;
+        }
+      }
+    }
+    // Trailing line without a final newline.
+    return parseChainStateLine(remainder);
+  } finally {
+    closeSync(fd);
+  }
+}
+
+function parseChainStateLine(line) {
+  const copyMatch = /^audit-chain\t([0-9a-f]{64})\t/.exec(line);
+  if (copyMatch) {
+    return copyMatch[1];
+  }
+  if (/INSERT\s+INTO/i.test(line) && /audit_chain_state/i.test(line)) {
+    const insertMatch = /VALUES\s*\(\s*'audit-chain'\s*,\s*'([0-9a-f]{64})'/i.exec(line);
+    if (insertMatch) {
+      return insertMatch[1];
+    }
+  }
+  return null;
+}
+
 /** Canonical JSON: ordinal-sorted object keys, no whitespace (same convention as the release/promotion tooling). */
 export function canonicalJson(value) {
   if (value === null || typeof value !== "object") {

@@ -40,13 +40,13 @@ Choose a maintenance window. The goal is **one** restore point across PostgreSQL
 2. **Record the restore point timestamp** (`--timestamp`) and the source system label (`--source-system`). Never put patient identifiers, site hostnames with credentials or secrets in the label/description.
 3. **Dump PostgreSQL** into the bundle directory. Run `pg_dump` against a read-only snapshot/transaction (e.g. `pg_dump --serializable-deferrable` or a quiesced database) so application and audit tables are from the same point:
    - application dump: `pg_dump --schema=platform --schema=public ...` plus any module schemas excluding `audit` → `database-dump.sql`;
-   - audit dump: `pg_dump --schema=audit ...` → `audit-schema-dump.sql`;
+   - audit dump: `pg_dump --schema=audit ...` → `audit-schema-dump.sql` — **must include data**, i.e. the `audit.audit_chain_state` row (plain SQL, not `-Fc` custom format): the manifest builder cross-checks the chain head against the digest parsed from this dump and fails closed when the row is missing;
    - exact schema lists follow the deployed `SchemaCatalog` version; the bundle requires the `audit` schema to exist (T1.5.3, schema ≥ `1.4.0`).
 4. **Read the audit chain head** at the restore point:
    ```sql
    SELECT head_digest FROM audit.audit_chain_state WHERE id = 'audit-chain';
    ```
-   Record the 64-hex digest as `--audit-chain-head`. If there is no chain state (no audit events yet), the deployment is not eligible for a clinical backup — investigate before proceeding.
+   Record the 64-hex digest as `--audit-chain-head` (optional since the review fix: when omitted, the builder derives it from the audit dump; when declared, it is cross-checked against the dump and a mismatch fails the build). If there is no chain state (no audit events yet), the deployment is not eligible for a clinical backup — investigate before proceeding.
 5. **Snapshot the artifact store** to a bundle directory (e.g. filesystem copy or object-store sync) preserving the content-addressed relative paths; the snapshot must contain every published artifact and no quarantine leftovers. Do not modify snapshot bytes after the manifest is built.
 6. **Snapshot configuration** with secret references only, e.g. `EncryptionMasterKeyReference: "file:secrets/encryption.key"`, `ConnectionStringReference: "file:secrets/db.url"`. **Never** include resolved keys, connection strings, tokens or passwords; the builder fails closed if secret-like keys are found.
 7. **Build the manifest** (atomic write; prints the digest, artifact count and pending gate):
@@ -100,7 +100,7 @@ The artefact-store directory is optional in the CLI only if you pass an existing
      --confirmed-at 2026-12-31T01:00:00.000Z \
      --report /backup/radplan-2026-12-31/reactivation-report.json
    ```
-   The CLI re-runs full verification first; it refuses to confirm a failed bundle, refuses an empty operator, and refuses to re-confirm an already-confirmed manifest (one recorded decision). On success it rewrites the manifest (or `--output`) with `reactivationGate.state = "confirmed"`, records `confirmedBy`/`confirmedAt`, and recomputes `manifestDigest` over the confirmed manifest. Do not hand-edit gate fields — an edited manifest fails digest verification unless rebuilt, so record the confirmation through the CLI.
+   The CLI re-runs full verification first; it refuses to confirm a failed bundle, refuses an empty operator, refuses an `--output` that targets the pending manifest path, and refuses to re-confirm an already-confirmed manifest (one recorded decision). On success it writes the confirmed manifest to a **new** file — `<manifest>.confirmed.json` by default, or `--output <path>` — leaving the original pending manifest untouched, so the pre-reactivation digest stays on record as evidence; the confirmed file carries `reactivationGate.state = "confirmed"`, `confirmedBy`/`confirmedAt` and a recomputed `manifestDigest`. Do not hand-edit gate fields — an edited manifest fails digest verification unless rebuilt, so record the confirmation through the CLI.
 6. **Lift maintenance mode** only with the confirmed manifest linked in the restore record; resume clinical operations and monitor readiness/metrics.
 
 ## 4. Read-only downtime semantics (TPS-FR-188)

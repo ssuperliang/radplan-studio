@@ -47,4 +47,13 @@ public sealed class TelemetryPrometheusOptions
 {
     /// <summary>Serve the /metrics Prometheus scrape endpoint.</summary>
     public bool Enabled { get; set; } = true;
+
+    /// <summary>
+    /// Require an authenticated principal for the /metrics scrape endpoint. Default
+    /// <c>false</c> (anonymous, like the health probes: the payload carries aggregate counters
+    /// only — never PHI — and is guarded at the network boundary). Set to <c>true</c> in
+    /// deployments that cannot restrict /metrics at the network layer: the endpoint then drops its
+    /// anonymous opt-out and the host's authenticated-by-default fallback policy applies.
+    /// </summary>
+    public bool RequireAuthentication { get; set; }
 }

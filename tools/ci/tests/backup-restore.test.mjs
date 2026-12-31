@@ -38,12 +38,27 @@ function writeMember(root, name, content) {
 }
 
 /** Builds a full synthetic bundle: application dump, audit dump, artifact snapshot, config. */
-function createBundleFixture(root) {
+function createBundleFixture(root, { auditDumpWithChainState = true } = {}) {
   const bundleDir = join(root, "bundle");
   const artifactDir = join(bundleDir, "artifact-store");
   mkdirSync(join(artifactDir, "ab"), { recursive: true });
   const databaseDump = writeMember(bundleDir, "database-dump.sql", "-- pg_dump output\nCREATE TABLE platform.dummy(id int);\n");
-  const auditDump = writeMember(bundleDir, "audit-schema-dump.sql", "-- pg_dump audit schema\nCREATE TABLE audit.audit_events(sequence bigint);\n");
+  // The audit dump carries the audit.audit_chain_state row (COPY format) so the manifest builder
+  // can cross-check the declared chain head against the actual dump contents (review fix).
+  const auditDumpWithState = [
+    "-- pg_dump audit schema",
+    "CREATE TABLE audit.audit_events(sequence bigint);",
+    "",
+    "COPY audit.audit_chain_state (id, head_digest, event_count, updated_at) FROM stdin;",
+    `audit-chain\t${"a".repeat(64)}\t2\t2026-12-31 00:00:00+00`,
+    "\\.",
+    "",
+  ].join("\n");
+  const auditDump = writeMember(
+    bundleDir,
+    "audit-schema-dump.sql",
+    auditDumpWithChainState ? auditDumpWithState : "-- pg_dump audit schema\nCREATE TABLE audit.audit_events(sequence bigint);\n",
+  );
   const artifactA = writeMember(join(artifactDir, "ab"), "abcd1234", "artifact-bytes-a\n");
   const artifactB = writeMember(artifactDir, "ef010203", "artifact-bytes-b\n");
   const configuration = writeMember(bundleDir, "configuration.json", JSON.stringify({
@@ -51,17 +66,19 @@ function createBundleFixture(root) {
     Persistence: { ConnectionStringReference: "file:secrets/db.url" },
   }, null, 2));
 
-  const manifest = buildBackupManifest({
-    bundleDir,
-    databaseDumpPath: databaseDump,
-    auditDumpPath: auditDump,
-    auditChainHeadDigest: "a".repeat(64),
-    artifactRootPath: artifactDir,
-    configurationPath: configuration,
-    sourceSystem: "radplan-site-primary",
-    timestamp: "2026-12-31T00:00:00.000Z",
-    description: "weekly drill bundle",
-  });
+  const manifest = auditDumpWithChainState
+    ? buildBackupManifest({
+      bundleDir,
+      databaseDumpPath: databaseDump,
+      auditDumpPath: auditDump,
+      auditChainHeadDigest: "a".repeat(64),
+      artifactRootPath: artifactDir,
+      configurationPath: configuration,
+      sourceSystem: "radplan-site-primary",
+      timestamp: "2026-12-31T00:00:00.000Z",
+      description: "weekly drill bundle",
+    })
+    : undefined;
 
   return { bundleDir, artifactDir, databaseDump, auditDump, artifactA, artifactB, configuration, manifest };
 }
@@ -183,6 +200,74 @@ describe("backup bundle builder (T1.5.5)", () => {
           description: "ops password rotation bundle",
         }),
       (error) => error instanceof OperationsError && /secret-like material/.test(error.message),
+    );
+    rmSync(root, { recursive: true, force: true });
+  });
+});
+
+describe("audit chain head cross-check (T1.5.5 review fix)", () => {
+  const buildOptions = (fixture, overrides = {}) => ({
+    bundleDir: fixture.bundleDir,
+    databaseDumpPath: fixture.databaseDump,
+    auditDumpPath: fixture.auditDump,
+    artifactRootPath: fixture.artifactDir,
+    configurationPath: fixture.configuration,
+    sourceSystem: "radplan-site-primary",
+    timestamp: "2026-12-31T00:00:00.000Z",
+    ...overrides,
+  });
+
+  it("derives the chain head digest from the audit dump when --audit-chain-head is omitted", () => {
+    const root = makeTempRoot();
+    const fixture = createBundleFixture(root);
+
+    const manifest = buildBackupManifest(buildOptions(fixture));
+    assert.equal(manifest.members.auditSchema.chainHeadDigest, "a".repeat(64));
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  it("cross-checks a declared chain head against the audit dump (INSERT format too)", () => {
+    const root = makeTempRoot();
+    const fixture = createBundleFixture(root);
+    const dumpWithInsert = writeMember(fixture.bundleDir, "audit-dump-insert.sql", [
+      "-- pg_dump audit schema (INSERT style)",
+      "INSERT INTO audit.audit_chain_state (id, head_digest, event_count, updated_at) " +
+        `VALUES ('audit-chain', '${"c".repeat(64)}', 7, '2026-12-31 00:00:00+00');`,
+    ].join("\n"));
+
+    // Declared head matches the dump head → manifest records it.
+    const manifest = buildBackupManifest(buildOptions(fixture, {
+      auditDumpPath: dumpWithInsert,
+      auditChainHeadDigest: "c".repeat(64),
+    }));
+    assert.equal(manifest.members.auditSchema.chainHeadDigest, "c".repeat(64));
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  it("fails closed when the declared chain head does not match the audit dump", () => {
+    const root = makeTempRoot();
+    const fixture = createBundleFixture(root);
+
+    assert.throws(
+      () => buildBackupManifest(buildOptions(fixture, { auditChainHeadDigest: "b".repeat(64) })),
+      (error) => error instanceof OperationsError && /does not match the chain head digest recorded in the/.test(error.message),
+    );
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  it("fails closed when the audit dump carries no audit_chain_state row", () => {
+    const root = makeTempRoot();
+    const fixture = createBundleFixture(root, { auditDumpWithChainState: false });
+
+    // Omitted flag: nothing to derive from.
+    assert.throws(
+      () => buildBackupManifest(buildOptions(fixture)),
+      (error) => error instanceof OperationsError && /does not contain an audit\.audit_chain_state row/.test(error.message),
+    );
+    // Declared flag: cannot be cross-checked → refuses the self-report.
+    assert.throws(
+      () => buildBackupManifest(buildOptions(fixture, { auditChainHeadDigest: "a".repeat(64) })),
+      (error) => error instanceof OperationsError && /does not contain an audit\.audit_chain_state row/.test(error.message),
     );
     rmSync(root, { recursive: true, force: true });
   });
@@ -319,12 +404,12 @@ describe("restore verification (T1.5.5)", () => {
     const fixture = createBundleFixture(root);
     const manifestPath = join(fixture.bundleDir, "backup-manifest.json");
 
+    // No --audit-chain-head: the builder derives (and records) the digest from the audit dump.
     const build = spawnSync("node", [
       join(repositoryRoot, "deployment", "operations", "backup-bundle.mjs"),
       "--bundle-dir", fixture.bundleDir,
       "--database-dump", fixture.databaseDump,
       "--audit-dump", fixture.auditDump,
-      "--audit-chain-head", "a".repeat(64),
       "--artifact-root", fixture.artifactDir,
       "--config", fixture.configuration,
       "--source-system", "radplan-site-primary",
@@ -334,6 +419,8 @@ describe("restore verification (T1.5.5)", () => {
     assert.equal(build.status, 0, build.stderr);
     assert.match(build.stdout, /manifestDigest=[0-9a-f]{64}/);
     assert.match(build.stdout, /reactivationGate=pending/);
+    const pendingManifest = loadManifest(manifestPath);
+    assert.equal(pendingManifest.members.auditSchema.chainHeadDigest, "a".repeat(64));
 
     const verify = spawnSync("node", [
       join(repositoryRoot, "deployment", "operations", "verify-restore.mjs"),
@@ -344,6 +431,38 @@ describe("restore verification (T1.5.5)", () => {
     assert.equal(verify.status, 0, verify.stderr);
     assert.match(verify.stdout, /reactivation gate is 'pending'/);
 
+    // A declared head that contradicts the audit dump fails the builder.
+    const mismatch = spawnSync("node", [
+      join(repositoryRoot, "deployment", "operations", "backup-bundle.mjs"),
+      "--bundle-dir", fixture.bundleDir,
+      "--database-dump", fixture.databaseDump,
+      "--audit-dump", fixture.auditDump,
+      "--audit-chain-head", "b".repeat(64),
+      "--artifact-root", fixture.artifactDir,
+      "--config", fixture.configuration,
+      "--source-system", "radplan-site-primary",
+      "--timestamp", "2026-12-31T00:00:00.000Z",
+      "--output", join(root, "mismatch-manifest.json"),
+    ], { encoding: "utf8" });
+    assert.equal(mismatch.status, 1);
+    assert.match(mismatch.stderr, /does not match the chain head digest recorded in the/);
+
+    // Confirmation refuses to overwrite the pending manifest in place.
+    const inPlace = spawnSync("node", [
+      join(repositoryRoot, "deployment", "operations", "verify-restore.mjs"),
+      "--manifest", manifestPath,
+      "--bundle-dir", fixture.bundleDir,
+      "--confirm-safe-reactivation",
+      "--operator", "ops-dan",
+      "--confirmed-at", "2026-12-31T01:00:00.000Z",
+      "--output", manifestPath,
+      "--report", join(root, "in-place-report.json"),
+    ], { encoding: "utf8" });
+    assert.equal(inPlace.status, 1);
+    assert.match(inPlace.stderr, /Refusing to overwrite the pending manifest/);
+    assert.equal(loadManifest(manifestPath).reactivationGate.state, "pending");
+
+    // Default confirmation writes <manifest>.confirmed.json and preserves the pending manifest.
     const confirm = spawnSync("node", [
       join(repositoryRoot, "deployment", "operations", "verify-restore.mjs"),
       "--manifest", manifestPath,
@@ -356,9 +475,15 @@ describe("restore verification (T1.5.5)", () => {
     assert.equal(confirm.status, 0, confirm.stderr);
     assert.match(confirm.stdout, /CONFIRMED by 'ops-dan'/);
 
-    const confirmedManifest = loadManifest(manifestPath);
+    // The pending manifest is untouched (pre-reactivation digest preserved as evidence).
+    const preservedManifest = loadManifest(manifestPath);
+    assert.equal(preservedManifest.reactivationGate.state, "pending");
+    assert.equal(preservedManifest.manifestDigest, pendingManifest.manifestDigest);
+
+    const confirmedManifest = loadManifest(`${manifestPath}.confirmed.json`);
     assert.equal(confirmedManifest.reactivationGate.state, "confirmed");
     assert.equal(confirmedManifest.reactivationGate.confirmedBy, "ops-dan");
+    assert.notEqual(confirmedManifest.manifestDigest, preservedManifest.manifestDigest);
 
     const report = JSON.parse(readFileSync(join(root, "confirm-report.json"), "utf8"));
     assert.equal(report.verified, true);
