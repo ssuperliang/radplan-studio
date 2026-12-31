@@ -158,6 +158,113 @@ namespace RadPlan.Persistence.Migrations
                     b.ToTable("audit_events", "audit");
                 });
 
+            modelBuilder.Entity("RadPlan.Persistence.Clinical.ClinicalObjectRecord", b =>
+                {
+                    b.Property<Guid>("ObjectId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("object_id");
+
+                    b.Property<Guid?>("CourseId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("course_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("DicomUid")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("dicom_uid");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("kind");
+
+                    b.Property<string>("LogicalName")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("logical_name");
+
+                    b.Property<Guid>("PatientId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("patient_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("ObjectId");
+
+                    b.HasIndex("PatientId");
+
+                    b.HasIndex("Kind", "DicomUid")
+                        .IsUnique()
+                        .HasFilter("dicom_uid IS NOT NULL");
+
+                    b.ToTable("clinical_objects", "patient");
+                });
+
+            modelBuilder.Entity("RadPlan.Persistence.Clinical.ClinicalObjectReferenceRecord", b =>
+                {
+                    b.Property<Guid>("ReferenceId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("reference_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("CreatedByIdentity")
+                        .IsRequired()
+                        .HasMaxLength(768)
+                        .HasColumnType("character varying(768)")
+                        .HasColumnName("created_by_identity");
+
+                    b.Property<string>("RelationType")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("relation_type");
+
+                    b.Property<string>("Role")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("role");
+
+                    b.Property<Guid>("SourceObjectId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("source_object_id");
+
+                    b.Property<Guid>("TargetObjectId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("target_object_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<string>("ValidationState")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("validation_state");
+
+                    b.HasKey("ReferenceId");
+
+                    b.HasIndex("TargetObjectId");
+
+                    b.HasIndex("SourceObjectId", "TargetObjectId", "RelationType")
+                        .IsUnique();
+
+                    b.ToTable("object_references", "patient");
+                });
+
             modelBuilder.Entity("RadPlan.Persistence.Clinical.CourseRecord", b =>
                 {
                     b.Property<Guid>("CourseId")
@@ -562,6 +669,24 @@ namespace RadPlan.Persistence.Migrations
                     b.HasIndex("UserId", "Permission");
 
                     b.ToTable("user_scopes", "platform");
+                });
+
+            modelBuilder.Entity("RadPlan.Persistence.Clinical.ClinicalObjectRecord", b =>
+                {
+                    b.HasOne("RadPlan.Persistence.Clinical.PatientRecord", null)
+                        .WithMany()
+                        .HasForeignKey("PatientId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("RadPlan.Persistence.Clinical.ClinicalObjectReferenceRecord", b =>
+                {
+                    b.HasOne("RadPlan.Persistence.Clinical.ClinicalObjectRecord", null)
+                        .WithMany()
+                        .HasForeignKey("SourceObjectId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("RadPlan.Persistence.Clinical.CourseRecord", b =>

@@ -48,6 +48,7 @@ public static class PersistenceServiceCollectionExtensions
         // instance per request would only add allocation, so they are singletons like
         // DatabaseSchemaService.
         services.TryAddSingleton<PatientIdentityService>();
+        services.TryAddSingleton<ClinicalGraphService>();
         return services;
     }
 }

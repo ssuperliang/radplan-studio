@@ -43,6 +43,10 @@ public sealed class RadPlanDbContext : DbContext
 
     public DbSet<SeriesRecord> Series => Set<SeriesRecord>();
 
+    public DbSet<ClinicalObjectRecord> ClinicalObjects => Set<ClinicalObjectRecord>();
+
+    public DbSet<ClinicalObjectReferenceRecord> ClinicalObjectReferences => Set<ClinicalObjectReferenceRecord>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         ArgumentNullException.ThrowIfNull(modelBuilder);
@@ -143,6 +147,7 @@ public sealed class RadPlanDbContext : DbContext
         });
 
         ConfigureClinicalIdentity(modelBuilder);
+        ConfigureClinicalObjectGraph(modelBuilder);
     }
 
     /// <summary>Patient/course identity and reconciliation tables (F2.1 T2.1.1, patient schema).</summary>
@@ -250,6 +255,52 @@ public sealed class RadPlanDbContext : DbContext
             entity.HasOne<StudyRecord>()
                 .WithMany()
                 .HasForeignKey(record => record.StudyId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+    }
+
+    /// <summary>Canonical clinical object/reference graph (F2.1 T2.1.2, patient schema, ADR-013).</summary>
+    private static void ConfigureClinicalObjectGraph(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<ClinicalObjectRecord>(entity =>
+        {
+            entity.ToTable("clinical_objects", ModuleSchemas.Patient);
+            entity.HasKey(record => record.ObjectId);
+            entity.Property(record => record.ObjectId).HasColumnName("object_id");
+            entity.Property(record => record.PatientId).HasColumnName("patient_id");
+            entity.Property(record => record.CourseId).HasColumnName("course_id");
+            entity.Property(record => record.Kind).HasColumnName("kind").HasConversion<string>().HasMaxLength(32).IsRequired();
+            entity.Property(record => record.LogicalName).HasColumnName("logical_name").HasMaxLength(128);
+            entity.Property(record => record.DicomUid).HasColumnName("dicom_uid").HasMaxLength(64);
+            entity.Property(record => record.CreatedAt).HasColumnName("created_at").IsRequired();
+            entity.Property(record => record.UpdatedAt).HasColumnName("updated_at").IsRequired();
+            // External DICOM UIDs are typed attributes unique per kind when present — never keys.
+            entity.HasIndex(record => new { record.Kind, record.DicomUid }).IsUnique().HasFilter("dicom_uid IS NOT NULL");
+            entity.HasIndex(record => record.PatientId);
+            entity.HasOne<PatientRecord>()
+                .WithMany()
+                .HasForeignKey(record => record.PatientId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<ClinicalObjectReferenceRecord>(entity =>
+        {
+            entity.ToTable("object_references", ModuleSchemas.Patient);
+            entity.HasKey(record => record.ReferenceId);
+            entity.Property(record => record.ReferenceId).HasColumnName("reference_id");
+            entity.Property(record => record.SourceObjectId).HasColumnName("source_object_id");
+            entity.Property(record => record.TargetObjectId).HasColumnName("target_object_id");
+            entity.Property(record => record.RelationType).HasColumnName("relation_type").HasConversion<string>().HasMaxLength(64).IsRequired();
+            entity.Property(record => record.Role).HasColumnName("role").HasConversion<string>().HasMaxLength(32).IsRequired();
+            entity.Property(record => record.ValidationState).HasColumnName("validation_state").HasConversion<string>().HasMaxLength(32).IsRequired();
+            entity.Property(record => record.CreatedByIdentity).HasColumnName("created_by_identity").HasMaxLength(768).IsRequired();
+            entity.Property(record => record.CreatedAt).HasColumnName("created_at").IsRequired();
+            entity.Property(record => record.UpdatedAt).HasColumnName("updated_at").IsRequired();
+            entity.HasIndex(record => new { record.SourceObjectId, record.TargetObjectId, record.RelationType }).IsUnique();
+            entity.HasIndex(record => record.TargetObjectId);
+            entity.HasOne<ClinicalObjectRecord>()
+                .WithMany()
+                .HasForeignKey(record => record.SourceObjectId)
                 .OnDelete(DeleteBehavior.Cascade);
         });
     }
