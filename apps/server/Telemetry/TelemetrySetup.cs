@@ -34,12 +34,10 @@ public static class TelemetrySetup
             .ValidateOnStart();
         services.AddSingleton<IValidateOptions<TelemetryOptions>, TelemetryOptionsValidator>();
 
-        // Review fix: the pipeline is configured from IOptions<TelemetryOptions> resolved from the
-        // service provider when the OpenTelemetry providers are built (host start, after
-        // ValidateOnStart has validated the same options instance). The previous registration-time
-        // snapshot of IConfiguration could drift from the validated options (double-read); there
-        // is now exactly one options source. Only the resource identity (Server:Name/Version) is
-        // still read from IConfiguration directly — it is not part of TelemetryOptions.
+        // The pipeline configuration is captured at registration time from the same configuration
+        // source the validated options use; option validation still runs at startup fail-closed.
+        var options = configuration.GetSection(TelemetryOptions.SectionName).Get<TelemetryOptions>() ?? new TelemetryOptions();
+
         var serviceName = configuration["Server:Name"];
         var serviceVersion = configuration["Server:Version"];
 
@@ -48,90 +46,65 @@ public static class TelemetrySetup
                 .AddService(
                     serviceName: string.IsNullOrWhiteSpace(serviceName) ? "RadPlan.Server" : serviceName,
                     serviceVersion: string.IsNullOrWhiteSpace(serviceVersion) ? null : serviceVersion))
-            // The hosting package's WithTracing/WithMetrics only accept Action<TBuilder>. The
-            // hosting builder implements IDeferredTracerProviderBuilder/IDeferredMeterProviderBuilder
-            // (explicit interface implementation on TracerProviderBuilderBase/MeterProviderBuilderBase),
-            // whose Configure runs at provider build time (host start, after ValidateOnStart) with the
-            // final service provider — keeping a single IOptions-based options source. Fail fast if a
-            // non-deferred builder is ever passed rather than silently dropping telemetry.
             .WithTracing(tracing =>
             {
-                if (tracing is not IDeferredTracerProviderBuilder deferredTracing)
+                if (!options.TracesEnabled)
                 {
-                    throw new InvalidOperationException(
-                        "Telemetry registration requires the OpenTelemetry.Extensions.Hosting deferred builder.");
+                    return;
                 }
 
-                deferredTracing.Configure((serviceProvider, builder) =>
+                if (options.AspNetCoreInstrumentation)
                 {
-                    var options = serviceProvider.GetRequiredService<IOptions<TelemetryOptions>>().Value;
-                    if (!options.TracesEnabled)
-                    {
-                        return;
-                    }
+                    tracing.AddAspNetCoreInstrumentation();
+                }
 
-                    if (options.AspNetCoreInstrumentation)
-                    {
-                        builder.AddAspNetCoreInstrumentation();
-                    }
+                if (options.HttpClientInstrumentation)
+                {
+                    tracing.AddHttpClientInstrumentation();
+                }
 
-                    if (options.HttpClientInstrumentation)
-                    {
-                        builder.AddHttpClientInstrumentation();
-                    }
+                tracing.AddSource(RadPlanTelemetry.ActivitySourceName);
 
-                    builder.AddSource(RadPlanTelemetry.ActivitySourceName);
-
-                    if (options.Otlp.Enabled)
-                    {
-                        builder.AddOtlpExporter(exporter => ConfigureOtlp(options.Otlp, exporter));
-                    }
-                });
+                if (options.Otlp.Enabled)
+                {
+                    tracing.AddOtlpExporter(exporter => ConfigureOtlp(options.Otlp, exporter));
+                }
             })
             .WithMetrics(metrics =>
             {
-                if (metrics is not IDeferredMeterProviderBuilder deferredMetrics)
+                if (!options.MetricsEnabled)
                 {
-                    throw new InvalidOperationException(
-                        "Telemetry registration requires the OpenTelemetry.Extensions.Hosting deferred builder.");
+                    return;
                 }
 
-                deferredMetrics.Configure((serviceProvider, builder) =>
+                if (options.AspNetCoreInstrumentation)
                 {
-                    var options = serviceProvider.GetRequiredService<IOptions<TelemetryOptions>>().Value;
-                    if (!options.MetricsEnabled)
-                    {
-                        return;
-                    }
+                    metrics.AddAspNetCoreInstrumentation();
+                }
 
-                    if (options.AspNetCoreInstrumentation)
-                    {
-                        builder.AddAspNetCoreInstrumentation();
-                    }
+                if (options.HttpClientInstrumentation)
+                {
+                    metrics.AddHttpClientInstrumentation();
+                }
 
-                    if (options.HttpClientInstrumentation)
-                    {
-                        builder.AddHttpClientInstrumentation();
-                    }
+                foreach (var meterName in MeterNames)
+                {
+                    metrics.AddMeter(meterName);
+                }
 
-                    foreach (var meterName in MeterNames)
-                    {
-                        builder.AddMeter(meterName);
-                    }
+                if (options.Otlp.Enabled)
+                {
+                    metrics.AddOtlpExporter(exporter => ConfigureOtlp(options.Otlp, exporter));
+                }
 
-                    if (options.Otlp.Enabled)
-                    {
-                        builder.AddOtlpExporter(exporter => ConfigureOtlp(options.Otlp, exporter));
-                    }
-
-                    // Prometheus scrape endpoint (T1.5.4): serves /metrics with the collected metrics
-                    // (counters, histograms, observable gauges). Opt-out via Telemetry:Prometheus:
-                    // Enabled; Program.cs maps the endpoint.
-                    if (options.Prometheus.Enabled)
-                    {
-                        builder.AddPrometheusExporter();
-                    }
-                });
+                // Prometheus scrape endpoint (T1.5.4): serves /metrics with the collected metrics
+                // (counters, histograms, observable gauges). Opt-out via Telemetry:Prometheus:
+                // Enabled; Program.cs maps the endpoint (anonymous, like the health probes — the
+                // payload carries aggregate counters only, never PHI).
+                if (options.Prometheus.Enabled)
+                {
+                    metrics.AddPrometheusExporter();
+                }
             });
 
         return services;
