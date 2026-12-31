@@ -3,22 +3,22 @@
 **Baseline:** backlog v1.0 / architecture v0.3  
 **Status vocabulary:** Ready, In progress, Review, Done, Blocked, Deferred.  
 **Initial state:** All work items Ready; no implementation completion is claimed.  
-**Last updated:** 2026-12-31 — T1.1.1–T1.1.5 in Review (F1.1 all tasks implemented); E1 and F1.1 In progress.
+**Last updated:** 2026-12-31 — F1.1 closed as Done (T1.1.1–T1.1.5 Done); E1 In progress, F1.2–F1.5 Ready.
 
 ## Rollup
 
 | Type | Total | Ready | In progress | Review | Done | Blocked | Deferred |
 |---|---:|---:|---:|---:|---:|---:|---:|
 | Epic | 5 | 4 | 1 | 0 | 0 | 0 | 0 |
-| Feature | 25 | 24 | 1 | 0 | 0 | 0 | 0 |
-| Task | 130 | 125 | 0 | 5 | 0 | 0 | 0 |
+| Feature | 25 | 24 | 0 | 0 | 1 | 0 | 0 |
+| Task | 130 | 125 | 0 | 0 | 5 | 0 | 0 |
 
 ## All epics and features
 
 | ID | Type | Title | Status | File |
 |---|---|---|---|---|
 | E1 | Epic | Platform, Deployment and Engineering Foundation | In progress | [E1](work-items/E1-platform-deployment-and-engineering-foundation/epic.md) |
-| F1.1 | Feature | Monorepo and modular backend | In progress | [F1.1](work-items/E1-platform-deployment-and-engineering-foundation/F1.1-monorepo-and-modular-backend/feature.md) |
+| F1.1 | Feature | Monorepo and modular backend | Done | [F1.1](work-items/E1-platform-deployment-and-engineering-foundation/F1.1-monorepo-and-modular-backend/feature.md) |
 | F1.2 | Feature | Cross-platform client and one-click install | Ready | [F1.2](work-items/E1-platform-deployment-and-engineering-foundation/F1.2-cross-platform-client-and-one-click-install/feature.md) |
 | F1.3 | Feature | Persistence, identity and security | Ready | [F1.3](work-items/E1-platform-deployment-and-engineering-foundation/F1.3-persistence-identity-and-security/feature.md) |
 | F1.4 | Feature | CI/CD, quality and release evidence | Ready | [F1.4](work-items/E1-platform-deployment-and-engineering-foundation/F1.4-ci-cd-quality-and-release-evidence/feature.md) |
