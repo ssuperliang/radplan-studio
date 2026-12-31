@@ -1,7 +1,7 @@
 # Feature F1.6: Internal test environment deployment
 
-**Status:** In progress  
-**Progress:** entry review accepted 2026-12-31; T1.6.1–T1.6.3 In progress — testenv compose/deploy script, GitHub Actions deployment pipeline, rollback hardening and documentation delivered in the entry-review change; awaiting review  
+**Status:** Deferred  
+**Progress:** entry review accepted 2026-12-31; T1.6.1–T1.6.3 engineering deliverables merged on main (testenv compose/deploy script, GitHub Actions deployment pipeline, rollback hardening and documentation). Deferred 2026-12-31: no cloud host available for the test environment — the deploy workflow is dormant by design (green skip while `TESTENV_*` secrets are absent). Re-activates on host provisioning + secrets configuration; no code change required  
 **Epic:** E1  
 **Requirements:** TPS-FR-165,182,186 (engineering/infrastructure; no clinical requirement claims)  
 **Architecture baseline:** v0.3, proposed  
