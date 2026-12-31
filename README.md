@@ -15,9 +15,9 @@ RadPlan Studio reconsiders the planning workflow around clinical safety, reprodu
 |---|---|---|
 | Functional requirements | Proposed baseline v1 — 189 requirements (`TPS-FR-001`–`TPS-FR-189`) | [Functional Requirements Specification](docs/Functional%20Requirements%20Specification.md) |
 | Software architecture | Draft v0.3 for review — 25 sections, `AR-001`–`AR-012`, 22 proposed ADRs, 16 interface contracts (`IF-01`–`IF-16`) | [Software Architecture Design v0.3](docs/Software%20Architecture%20Design%20v0.3.md) |
-| Work breakdown | Proposed backlog v1.0 — 5 epics, 25 features, 130 implementation tasks | [Work Items](docs/WorkItems/README.md) |
-| Tracking | Canonical status register — 160 items (F1.1–F1.4 + 20 tasks `Done`; F1.5 `In progress`; T1.5.1–T1.5.5 `Review`) | [STATUS.csv](docs/WorkItems/STATUS.csv) · [STATUS.md](docs/WorkItems/STATUS.md) |
-| Implementation | E1/F1.1–F1.4 Done; F1.5 In progress — T1.5.1–T1.5.5 (logs, telemetry, audit, dashboards, backup/restore) in review (2026-12-31) | [STATUS.csv](docs/WorkItems/STATUS.csv) |
+| Work breakdown | Proposed backlog v1.0 — 5 epics, 25 features, 130 implementation tasks; F1.6 internal test environment deployment added 2026-12-31 (5 epics, 26 features, 133 tasks) | [Work Items](docs/WorkItems/README.md) |
+| Tracking | Canonical status register — 164 items (F1.1–F1.4 + 20 tasks `Done`; F1.5 `In progress`; T1.5.1–T1.5.5 `Review`; F1.6 + T1.6.1–T1.6.3 `In progress`) | [STATUS.csv](docs/WorkItems/STATUS.csv) · [STATUS.md](docs/WorkItems/STATUS.md) |
+| Implementation | E1/F1.1–F1.4 Done; F1.5 In progress — T1.5.1–T1.5.5 (logs, telemetry, audit, dashboards, backup/restore) in review; F1.6 In progress — internal test environment deployment (2026-12-31) | [STATUS.csv](docs/WorkItems/STATUS.csv) |
 
 ## Scope
 
