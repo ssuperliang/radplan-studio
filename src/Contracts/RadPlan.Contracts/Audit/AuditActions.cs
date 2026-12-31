@@ -38,6 +38,30 @@ public static class AuditActions
     /// <summary>A principal read the operations diagnostics snapshot; access to diagnostics is itself audited.</summary>
     public const string DiagnosticsRead = "diagnostics.read";
 
+    /// <summary>Draft revision content was replaced under a matching If-Match revision token (F2.1 T2.1.5).</summary>
+    public const string ClinicalRevisionContentUpdated = "clinical.revision_content_updated";
+
+    /// <summary>An optimistic-concurrency write was refused by revision-token mismatch (F2.1 T2.1.5).</summary>
+    public const string ClinicalRevisionConflictDenied = "clinical.revision_conflict_denied";
+
+    /// <summary>A clinical revision was approved; downstream invalidation followed in the same request (F2.1 T2.1.5).</summary>
+    public const string ClinicalRevisionApproved = "clinical.revision_approved";
+
+    /// <summary>An edit lease was acquired or renewed for a clinical object (F2.1 T2.1.5).</summary>
+    public const string ClinicalEditLeaseAcquired = "clinical.edit_lease_acquired";
+
+    /// <summary>An edit lease was released by its holder (F2.1 T2.1.5).</summary>
+    public const string ClinicalEditLeaseReleased = "clinical.edit_lease_released";
+
+    /// <summary>A write was refused because another actor holds an active edit lease (F2.1 T2.1.5).</summary>
+    public const string ClinicalEditLeaseDenied = "clinical.edit_lease_denied";
+
+    /// <summary>A historical plan revision was migrated into a new draft revision; the manifest records conversions and unsupported features (F2.1 T2.1.6).</summary>
+    public const string ClinicalPlanMigrationRecorded = "clinical.plan_migration_recorded";
+
+    /// <summary>An operator ran the idempotent stale-state reconciliation sweep (review fix F7).</summary>
+    public const string ClinicalStaleStateReconciled = "clinical.stale_state_reconciled";
+
     /// <summary>Every action slug in the taxonomy, for validation and documentation.</summary>
     public static IReadOnlyList<string> All { get; } =
     [
@@ -51,6 +75,14 @@ public static class AuditActions
         AuditVerify,
         SystemConfigurationApplied,
         DiagnosticsRead,
+        ClinicalRevisionContentUpdated,
+        ClinicalRevisionConflictDenied,
+        ClinicalRevisionApproved,
+        ClinicalEditLeaseAcquired,
+        ClinicalEditLeaseReleased,
+        ClinicalEditLeaseDenied,
+        ClinicalPlanMigrationRecorded,
+        ClinicalStaleStateReconciled,
     ];
 
     /// <summary>Returns true when the slug is a known taxonomy member.</summary>

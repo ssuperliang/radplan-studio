@@ -79,6 +79,15 @@ successor.
 | `audit.read` | `GET /api/v1/audit/events` (self-recording; fail closed — an unrecorded read never returns trail data) |
 | `audit.verify` | `GET /api/v1/audit/verify` (self-recording) |
 | `system.configuration_applied` | Host startup fingerprint (environment, service version, expected schema version — no secret values) |
+| `diagnostics.read` | `GET /api/v1/diagnostics/operations` (self-recording) |
+| `clinical.revision_content_updated` | `PUT /api/v1/clinical/revisions/{id}/content` success (F2.1 T2.1.5; target is the opaque revision id + new token) |
+| `clinical.revision_conflict_denied` | Optimistic-concurrency refusal on the same endpoint: If-Match token mismatch, 409 (no mutation happened) |
+| `clinical.revision_approved` | `POST /api/v1/clinical/revisions/{id}/approval` success, with the downstream invalidation counts in the payload (F2.1 T2.1.5) |
+| `clinical.edit_lease_acquired` | Edit-lease acquisition/renewal success (`POST .../edit-lease`, `POST .../edit-leases/{id}/renewal`) |
+| `clinical.edit_lease_released` | Edit-lease release success (`DELETE /api/v1/clinical/edit-leases/{id}`) |
+| `clinical.edit_lease_denied` | Write/acquisition refused because another actor holds an unexpired lease, 423 (no mutation happened) |
+| `clinical.plan_migration_recorded` | Historical plan revision migrated into a new draft revision (`POST .../compatibility/migration`, F2.1 T2.1.6; payload carries source revision, unsupported-feature count and idempotent-replay flag) |
+| `clinical.stale_state_reconciled` | Admin-triggered stale-state reconcile sweep (`POST /api/v1/diagnostics/operations/stale-reconcile`, F2.1 review F7; payload carries `newly_stale`, `restored_current`, `waves` counters — opaque, no clinical content) |
 
 New event sources add slugs to `AuditActions` and a row to this table; `AppendAsync` rejects
 unknown slugs (fail closed). Configuration/capability changes are deployment-controlled: the

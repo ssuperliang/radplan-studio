@@ -18,5 +18,12 @@ public sealed class PersistenceOptions
     /// <summary>Command timeout in seconds for migrations and queries.</summary>
     public int CommandTimeoutSeconds { get; set; } = 30;
 
+    /// <summary>
+    /// Default time-to-live in seconds for clinical edit leases (F2.1 T2.1.5). Requests may pass
+    /// an explicit TTL; it is clamped into the same 30–3600 range. Expiry is evaluated lazily at
+    /// acquire/renew/write time — no background sweeper.
+    /// </summary>
+    public int ClinicalEditLeaseDefaultTtlSeconds { get; set; } = 300;
+
     public bool IsConfigured => !string.IsNullOrWhiteSpace(ConnectionString);
 }

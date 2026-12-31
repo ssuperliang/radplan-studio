@@ -195,7 +195,12 @@ test("testenv compose stack refuses to start without required variables", { skip
     stderr = String(error.stderr || "");
     assert.notEqual(error.status, 0);
   }
-  assert.match(stderr, /required variable RADPLAN_DB_PASSWORD is missing/);
+  // Compose reports whichever required variable it interpolates first, so accept
+  // any of the deleted variables in the failure message.
+  assert.match(
+    stderr,
+    /required variable RADPLAN_(?:SERVER_IMAGE|DB_PASSWORD|AUTH_SIGNING_KEY|ARTIFACT_ACCESS_KEY) is missing/,
+  );
 });
 
 test("deploy script gates deployments on the readiness endpoint and records tags atomically", () => {

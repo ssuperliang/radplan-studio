@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using RadPlan.Contracts.Persistence;
+using RadPlan.Persistence.Clinical;
 
 namespace RadPlan.Persistence;
 
@@ -26,6 +27,33 @@ public sealed class RadPlanDbContext : DbContext
     public DbSet<UserScopeRecord> UserScopes => Set<UserScopeRecord>();
 
     public DbSet<AuditEventRecord> AuditEvents => Set<AuditEventRecord>();
+
+    // Canonical clinical graph (F2.1). Identity tables live in the patient schema; study/series
+    // anchors in the imaging schema; cross-schema references are internal UUIDs validated by the
+    // services, never database foreign keys (docs/architecture/persistence.md).
+    public DbSet<PatientRecord> Patients => Set<PatientRecord>();
+
+    public DbSet<PatientIdentifierRecord> PatientIdentifiers => Set<PatientIdentifierRecord>();
+
+    public DbSet<PatientIdentityConflictRecord> PatientIdentityConflicts => Set<PatientIdentityConflictRecord>();
+
+    public DbSet<CourseRecord> Courses => Set<CourseRecord>();
+
+    public DbSet<StudyRecord> Studies => Set<StudyRecord>();
+
+    public DbSet<SeriesRecord> Series => Set<SeriesRecord>();
+
+    public DbSet<ClinicalObjectRecord> ClinicalObjects => Set<ClinicalObjectRecord>();
+
+    public DbSet<ClinicalObjectReferenceRecord> ClinicalObjectReferences => Set<ClinicalObjectReferenceRecord>();
+
+    public DbSet<ClinicalRevisionRecord> ClinicalRevisions => Set<ClinicalRevisionRecord>();
+
+    public DbSet<RevisionProvenanceRecord> RevisionProvenance => Set<RevisionProvenanceRecord>();
+
+    public DbSet<ClinicalDependencyRecord> ClinicalDependencies => Set<ClinicalDependencyRecord>();
+
+    public DbSet<ClinicalEditLeaseRecord> ClinicalEditLeases => Set<ClinicalEditLeaseRecord>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -124,6 +152,272 @@ public sealed class RadPlanDbContext : DbContext
             entity.Property(record => record.EventDigest).HasColumnName("event_digest").HasMaxLength(64).IsFixedLength().IsRequired();
             entity.HasIndex(record => record.Action);
             entity.HasIndex(record => record.Timestamp);
+        });
+
+        ConfigureClinicalIdentity(modelBuilder);
+        ConfigureClinicalObjectGraph(modelBuilder);
+        ConfigureClinicalRevisions(modelBuilder);
+        ConfigureClinicalDependencies(modelBuilder);
+        ConfigureClinicalEditLeases(modelBuilder);
+    }
+
+    /// <summary>Patient/course identity and reconciliation tables (F2.1 T2.1.1, patient schema).</summary>
+    private static void ConfigureClinicalIdentity(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<PatientRecord>(entity =>
+        {
+            entity.ToTable("patients", ModuleSchemas.Patient);
+            entity.HasKey(record => record.PatientId);
+            entity.Property(record => record.PatientId).HasColumnName("patient_id");
+            entity.Property(record => record.Status).HasColumnName("status").HasConversion<string>().HasMaxLength(32).IsRequired();
+            entity.Property(record => record.MergedIntoPatientId).HasColumnName("merged_into_patient_id");
+            entity.Property(record => record.DisplayLabel).HasColumnName("display_label").HasMaxLength(256);
+            entity.Property(record => record.CreatedAt).HasColumnName("created_at").IsRequired();
+            entity.Property(record => record.UpdatedAt).HasColumnName("updated_at").IsRequired();
+        });
+
+        modelBuilder.Entity<PatientIdentifierRecord>(entity =>
+        {
+            entity.ToTable("patient_identifiers", ModuleSchemas.Patient);
+            entity.HasKey(record => record.IdentifierId);
+            entity.Property(record => record.IdentifierId).HasColumnName("identifier_id");
+            entity.Property(record => record.PatientId).HasColumnName("patient_id");
+            entity.Property(record => record.Issuer).HasColumnName("issuer").HasMaxLength(512).IsRequired();
+            entity.Property(record => record.Identifier).HasColumnName("identifier").HasMaxLength(256).IsRequired();
+            entity.Property(record => record.CreatedAt).HasColumnName("created_at").IsRequired();
+            entity.Property(record => record.UpdatedAt).HasColumnName("updated_at").IsRequired();
+            // Exactly one active binding (issuer, identifier) -> patient; collisions surface as
+            // explicit conflict rows, never silent re-binding or merges.
+            entity.HasIndex(record => new { record.Issuer, record.Identifier }).IsUnique();
+            entity.HasOne<PatientRecord>()
+                .WithMany()
+                .HasForeignKey(record => record.PatientId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<PatientIdentityConflictRecord>(entity =>
+        {
+            entity.ToTable("patient_identity_conflicts", ModuleSchemas.Patient);
+            entity.HasKey(record => record.ConflictId);
+            entity.Property(record => record.ConflictId).HasColumnName("conflict_id");
+            entity.Property(record => record.Issuer).HasColumnName("issuer").HasMaxLength(512).IsRequired();
+            entity.Property(record => record.Identifier).HasColumnName("identifier").HasMaxLength(256).IsRequired();
+            entity.Property(record => record.ExistingPatientId).HasColumnName("existing_patient_id").IsRequired();
+            entity.Property(record => record.IncomingPatientId).HasColumnName("incoming_patient_id");
+            entity.Property(record => record.IncomingDetail).HasColumnName("incoming_detail").HasMaxLength(512);
+            entity.Property(record => record.Status).HasColumnName("status").HasConversion<string>().HasMaxLength(32).IsRequired();
+            entity.Property(record => record.ResolvedPatientId).HasColumnName("resolved_patient_id");
+            entity.Property(record => record.ResolvedBy).HasColumnName("resolved_by").HasMaxLength(768);
+            entity.Property(record => record.ResolvedAt).HasColumnName("resolved_at");
+            entity.Property(record => record.ResolutionNote).HasColumnName("resolution_note").HasMaxLength(512);
+            entity.Property(record => record.CreatedAt).HasColumnName("created_at").IsRequired();
+            entity.Property(record => record.UpdatedAt).HasColumnName("updated_at").IsRequired();
+            entity.HasIndex(record => new { record.Issuer, record.Identifier, record.Status });
+        });
+
+        modelBuilder.Entity<CourseRecord>(entity =>
+        {
+            entity.ToTable("courses", ModuleSchemas.Patient);
+            entity.HasKey(record => record.CourseId);
+            entity.Property(record => record.CourseId).HasColumnName("course_id");
+            entity.Property(record => record.PatientId).HasColumnName("patient_id");
+            entity.Property(record => record.Label).HasColumnName("label").HasMaxLength(128).IsRequired();
+            entity.Property(record => record.Intent).HasColumnName("intent").HasMaxLength(64);
+            entity.Property(record => record.Status).HasColumnName("status").HasConversion<string>().HasMaxLength(32).IsRequired();
+            entity.Property(record => record.CreatedAt).HasColumnName("created_at").IsRequired();
+            entity.Property(record => record.UpdatedAt).HasColumnName("updated_at").IsRequired();
+            entity.HasIndex(record => new { record.PatientId, record.Label }).IsUnique();
+            entity.HasOne<PatientRecord>()
+                .WithMany()
+                .HasForeignKey(record => record.PatientId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // Study/series anchors (imaging schema). patient_id references the patient schema as a
+        // typed internal UUID without a database foreign key.
+        modelBuilder.Entity<StudyRecord>(entity =>
+        {
+            entity.ToTable("studies", ModuleSchemas.Imaging);
+            entity.HasKey(record => record.StudyId);
+            entity.Property(record => record.StudyId).HasColumnName("study_id");
+            entity.Property(record => record.PatientId).HasColumnName("patient_id");
+            entity.Property(record => record.StudyInstanceUid).HasColumnName("study_instance_uid").HasMaxLength(64).IsRequired();
+            entity.Property(record => record.StudyDate).HasColumnName("study_date");
+            entity.Property(record => record.Description).HasColumnName("description").HasMaxLength(256);
+            entity.Property(record => record.CreatedAt).HasColumnName("created_at").IsRequired();
+            entity.Property(record => record.UpdatedAt).HasColumnName("updated_at").IsRequired();
+            entity.HasIndex(record => record.StudyInstanceUid).IsUnique();
+            entity.HasIndex(record => record.PatientId);
+        });
+
+        modelBuilder.Entity<SeriesRecord>(entity =>
+        {
+            entity.ToTable("series", ModuleSchemas.Imaging);
+            entity.HasKey(record => record.SeriesId);
+            entity.Property(record => record.SeriesId).HasColumnName("series_id");
+            entity.Property(record => record.StudyId).HasColumnName("study_id");
+            entity.Property(record => record.SeriesInstanceUid).HasColumnName("series_instance_uid").HasMaxLength(64).IsRequired();
+            entity.Property(record => record.Modality).HasColumnName("modality").HasMaxLength(16).IsRequired();
+            entity.Property(record => record.FrameOfReferenceUid).HasColumnName("frame_of_reference_uid").HasMaxLength(64);
+            entity.Property(record => record.CreatedAt).HasColumnName("created_at").IsRequired();
+            entity.Property(record => record.UpdatedAt).HasColumnName("updated_at").IsRequired();
+            entity.HasIndex(record => record.SeriesInstanceUid).IsUnique();
+            entity.HasIndex(record => record.StudyId);
+            entity.HasOne<StudyRecord>()
+                .WithMany()
+                .HasForeignKey(record => record.StudyId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+    }
+
+    /// <summary>Canonical clinical object/reference graph (F2.1 T2.1.2, patient schema, ADR-013).</summary>
+    private static void ConfigureClinicalObjectGraph(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<ClinicalObjectRecord>(entity =>
+        {
+            entity.ToTable("clinical_objects", ModuleSchemas.Patient);
+            entity.HasKey(record => record.ObjectId);
+            entity.Property(record => record.ObjectId).HasColumnName("object_id");
+            entity.Property(record => record.PatientId).HasColumnName("patient_id");
+            entity.Property(record => record.CourseId).HasColumnName("course_id");
+            entity.Property(record => record.Kind).HasColumnName("kind").HasConversion<string>().HasMaxLength(32).IsRequired();
+            entity.Property(record => record.LogicalName).HasColumnName("logical_name").HasMaxLength(128);
+            entity.Property(record => record.DicomUid).HasColumnName("dicom_uid").HasMaxLength(64);
+            entity.Property(record => record.CreatedAt).HasColumnName("created_at").IsRequired();
+            entity.Property(record => record.UpdatedAt).HasColumnName("updated_at").IsRequired();
+            // External DICOM UIDs are typed attributes unique per kind when present — never keys.
+            entity.HasIndex(record => new { record.Kind, record.DicomUid }).IsUnique().HasFilter("dicom_uid IS NOT NULL");
+            entity.HasIndex(record => record.PatientId);
+            entity.HasOne<PatientRecord>()
+                .WithMany()
+                .HasForeignKey(record => record.PatientId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<ClinicalObjectReferenceRecord>(entity =>
+        {
+            entity.ToTable("object_references", ModuleSchemas.Patient);
+            entity.HasKey(record => record.ReferenceId);
+            entity.Property(record => record.ReferenceId).HasColumnName("reference_id");
+            entity.Property(record => record.SourceObjectId).HasColumnName("source_object_id");
+            entity.Property(record => record.TargetObjectId).HasColumnName("target_object_id");
+            entity.Property(record => record.RelationType).HasColumnName("relation_type").HasConversion<string>().HasMaxLength(64).IsRequired();
+            entity.Property(record => record.Role).HasColumnName("role").HasConversion<string>().HasMaxLength(32).IsRequired();
+            entity.Property(record => record.ValidationState).HasColumnName("validation_state").HasConversion<string>().HasMaxLength(32).IsRequired();
+            entity.Property(record => record.CreatedByIdentity).HasColumnName("created_by_identity").HasMaxLength(768).IsRequired();
+            entity.Property(record => record.CreatedAt).HasColumnName("created_at").IsRequired();
+            entity.Property(record => record.UpdatedAt).HasColumnName("updated_at").IsRequired();
+            entity.HasIndex(record => new { record.SourceObjectId, record.TargetObjectId, record.RelationType }).IsUnique();
+            entity.HasIndex(record => record.TargetObjectId);
+            entity.HasOne<ClinicalObjectRecord>()
+                .WithMany()
+                .HasForeignKey(record => record.SourceObjectId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+    }
+
+    /// <summary>Immutable clinical revisions and provenance (F2.1 T2.1.3, patient schema, ADR-007).</summary>
+    private static void ConfigureClinicalRevisions(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<ClinicalRevisionRecord>(entity =>
+        {
+            entity.ToTable("object_revisions", ModuleSchemas.Patient);
+            entity.HasKey(record => record.RevisionId);
+            entity.Property(record => record.RevisionId).HasColumnName("revision_id");
+            entity.Property(record => record.ObjectId).HasColumnName("object_id");
+            entity.Property(record => record.RevisionNo).HasColumnName("revision_no");
+            entity.Property(record => record.Status).HasColumnName("status").HasConversion<string>().HasMaxLength(32).IsRequired();
+            entity.Property(record => record.ContentHash).HasColumnName("content_hash").HasMaxLength(64).IsFixedLength().IsRequired();
+            entity.Property(record => record.ProvenanceManifestHash).HasColumnName("provenance_manifest_hash").HasMaxLength(64).IsFixedLength().IsRequired();
+            entity.Property(record => record.RevisionToken).HasColumnName("revision_token").HasMaxLength(64).IsRequired();
+            entity.Property(record => record.IdempotencyKey).HasColumnName("idempotency_key").HasMaxLength(128);
+            entity.Property(record => record.CreatedByIdentity).HasColumnName("created_by_identity").HasMaxLength(768).IsRequired();
+            entity.Property(record => record.ApprovedByIdentity).HasColumnName("approved_by_identity").HasMaxLength(768);
+            entity.Property(record => record.ApprovedAt).HasColumnName("approved_at");
+            entity.Property(record => record.ApprovalJustification).HasColumnName("approval_justification").HasMaxLength(512);
+            entity.Property(record => record.CreatedAt).HasColumnName("created_at").IsRequired();
+            entity.Property(record => record.UpdatedAt).HasColumnName("updated_at").IsRequired();
+            entity.HasIndex(record => new { record.ObjectId, record.RevisionNo }).IsUnique();
+            entity.HasIndex(record => new { record.ObjectId, record.Status });
+            entity.HasIndex(record => record.IdempotencyKey).IsUnique().HasFilter("idempotency_key IS NOT NULL");
+            entity.HasOne<ClinicalObjectRecord>()
+                .WithMany()
+                .HasForeignKey(record => record.ObjectId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<RevisionProvenanceRecord>(entity =>
+        {
+            entity.ToTable("revision_provenance", ModuleSchemas.Patient);
+            entity.HasKey(record => record.ProvenanceId);
+            entity.Property(record => record.ProvenanceId).HasColumnName("provenance_id");
+            entity.Property(record => record.RevisionId).HasColumnName("revision_id");
+            entity.Property(record => record.ProvenanceNo).HasColumnName("provenance_no");
+            entity.Property(record => record.EntryType).HasColumnName("entry_type").HasConversion<string>().HasMaxLength(32).IsRequired();
+            entity.Property(record => record.ExternalReference).HasColumnName("external_reference").HasMaxLength(256);
+            entity.Property(record => record.ReferencedRevisionId).HasColumnName("referenced_revision_id");
+            entity.Property(record => record.ArtifactSha256).HasColumnName("artifact_sha256").HasMaxLength(64).IsFixedLength();
+            entity.Property(record => record.Detail).HasColumnName("detail").HasMaxLength(256);
+            entity.Property(record => record.CreatedAt).HasColumnName("created_at").IsRequired();
+            entity.HasIndex(record => record.RevisionId);
+            entity.HasOne<ClinicalRevisionRecord>()
+                .WithMany()
+                .HasForeignKey(record => record.RevisionId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+    }
+
+    /// <summary>Dependency tracking and stale-result invalidation (F2.1 T2.1.4, patient schema, ADR-007).</summary>
+    private static void ConfigureClinicalDependencies(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<ClinicalDependencyRecord>(entity =>
+        {
+            entity.ToTable("object_dependencies", ModuleSchemas.Patient);
+            entity.HasKey(record => record.DependencyId);
+            entity.Property(record => record.DependencyId).HasColumnName("dependency_id");
+            entity.Property(record => record.DependentRevisionId).HasColumnName("dependent_revision_id");
+            entity.Property(record => record.UpstreamObjectId).HasColumnName("upstream_object_id");
+            entity.Property(record => record.UpstreamRevisionId).HasColumnName("upstream_revision_id");
+            entity.Property(record => record.Kind).HasColumnName("kind").HasConversion<string>().HasMaxLength(32).IsRequired();
+            entity.Property(record => record.ExpectedContentHash).HasColumnName("expected_content_hash").HasMaxLength(64).IsFixedLength().IsRequired();
+            entity.Property(record => record.Status).HasColumnName("status").HasConversion<string>().HasMaxLength(32).IsRequired();
+            entity.Property(record => record.StaleReason).HasColumnName("stale_reason").HasConversion<string>().HasMaxLength(32);
+            entity.Property(record => record.InvalidatedAt).HasColumnName("invalidated_at");
+            entity.Property(record => record.InvalidatedByRevisionId).HasColumnName("invalidated_by_revision_id");
+            entity.Property(record => record.CreatedAt).HasColumnName("created_at").IsRequired();
+            entity.Property(record => record.UpdatedAt).HasColumnName("updated_at").IsRequired();
+            entity.HasIndex(record => new { record.DependentRevisionId, record.Kind, record.UpstreamObjectId }).IsUnique();
+            entity.HasIndex(record => new { record.UpstreamObjectId, record.Status });
+            entity.HasIndex(record => record.UpstreamRevisionId);
+            entity.HasOne<ClinicalRevisionRecord>()
+                .WithMany()
+                .HasForeignKey(record => record.DependentRevisionId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+    }
+
+    /// <summary>Renewable edit leases over clinical objects (F2.1 T2.1.5, patient schema, ADR-007).</summary>
+    private static void ConfigureClinicalEditLeases(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<ClinicalEditLeaseRecord>(entity =>
+        {
+            entity.ToTable("object_edit_leases", ModuleSchemas.Patient);
+            entity.HasKey(record => record.LeaseId);
+            entity.Property(record => record.LeaseId).HasColumnName("lease_id");
+            entity.Property(record => record.ObjectId).HasColumnName("object_id");
+            entity.Property(record => record.HolderIdentity).HasColumnName("holder_identity").HasMaxLength(768).IsRequired();
+            entity.Property(record => record.AcquiredAt).HasColumnName("acquired_at").IsRequired();
+            entity.Property(record => record.ExpiresAt).HasColumnName("expires_at").IsRequired();
+            entity.Property(record => record.RenewCount).HasColumnName("renew_count").IsRequired();
+            entity.Property(record => record.CreatedAt).HasColumnName("created_at").IsRequired();
+            entity.Property(record => record.UpdatedAt).HasColumnName("updated_at").IsRequired();
+            // Exactly one lease row per object: the unique index is the mutual-exclusion fallback
+            // when two acquirers race past the empty check (the service surfaces the winner).
+            entity.HasIndex(record => record.ObjectId).IsUnique();
+            entity.HasOne<ClinicalObjectRecord>()
+                .WithMany()
+                .HasForeignKey(record => record.ObjectId)
+                .OnDelete(DeleteBehavior.Cascade);
         });
     }
 }

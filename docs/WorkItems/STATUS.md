@@ -3,15 +3,15 @@
 **Baseline:** backlog v1.0 / architecture v0.3  
 **Status vocabulary:** Ready, In progress, Review, Done, Blocked, Deferred.  
 **Initial state:** All work items Ready; no implementation completion is claimed.  
-**Last updated:** 2026-12-31 — **Epic E1 Done** per [epic-exit-review.md](work-items/E1-platform-deployment-and-engineering-foundation/epic-exit-review.md): F1.1–F1.5 Done (T1.5.1–T1.5.5 signed off, PR #136 fixes closed), F1.6 Deferred with accepted rationale (no cloud host; pipeline dormant, reactivates on host + `TESTENV_*` secrets). Next: Epic E2.
+**Last updated:** 2026-12-31 — **Epic E2 In progress**: F2.1 entry review accepted and T2.1.1–T2.1.6 implemented on `feat/f2.1-clinical-graph` (362 .NET + 91 node tests green), awaiting owner feature review; F2.2–F2.5 Ready. Epic E1 Done per [epic-exit-review.md](work-items/E1-platform-deployment-and-engineering-foundation/epic-exit-review.md).
 
 ## Rollup
 
 | Type | Total | Ready | In progress | Review | Done | Blocked | Deferred |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| Epic | 5 | 4 | 0 | 0 | 1 | 0 | 0 |
-| Feature | 26 | 20 | 0 | 0 | 5 | 0 | 1 |
-| Task | 133 | 105 | 0 | 0 | 25 | 0 | 3 |
+| Epic | 5 | 3 | 1 | 0 | 1 | 0 | 0 |
+| Feature | 26 | 19 | 0 | 1 | 5 | 0 | 1 |
+| Task | 133 | 99 | 0 | 6 | 25 | 0 | 3 |
 
 ## All epics and features
 
@@ -24,8 +24,8 @@
 | F1.4 | Feature | CI/CD, quality and release evidence | Done | [F1.4](work-items/E1-platform-deployment-and-engineering-foundation/F1.4-ci-cd-quality-and-release-evidence/feature.md) |
 | F1.5 | Feature | Observability, audit and operations | Done | [F1.5](work-items/E1-platform-deployment-and-engineering-foundation/F1.5-observability-audit-and-operations/feature.md) |
 | F1.6 | Feature | Internal test environment deployment | Deferred | [F1.6](work-items/E1-platform-deployment-and-engineering-foundation/F1.6-internal-test-environment-deployment/feature.md) |
-| E2 | Epic | Clinical Data, Interoperability and Workspace | Ready | [E2](work-items/E2-clinical-data-interoperability-and-workspace/epic.md) |
-| F2.1 | Feature | Canonical clinical graph and revision model | Ready | [F2.1](work-items/E2-clinical-data-interoperability-and-workspace/F2.1-canonical-clinical-graph-and-revision-model/feature.md) |
+| E2 | Epic | Clinical Data, Interoperability and Workspace | In progress | [E2](work-items/E2-clinical-data-interoperability-and-workspace/epic.md) |
+| F2.1 | Feature | Canonical clinical graph and revision model | Review | [F2.1](work-items/E2-clinical-data-interoperability-and-workspace/F2.1-canonical-clinical-graph-and-revision-model/feature.md) |
 | F2.2 | Feature | DICOM folder and remote import | Ready | [F2.2](work-items/E2-clinical-data-interoperability-and-workspace/F2.2-dicom-folder-and-remote-import/feature.md) |
 | F2.3 | Feature | Custom API and external integration contracts | Ready | [F2.3](work-items/E2-clinical-data-interoperability-and-workspace/F2.3-custom-api-and-external-integration-contracts/feature.md) |
 | F2.4 | Feature | Object explorer and multi-dataset navigation | Ready | [F2.4](work-items/E2-clinical-data-interoperability-and-workspace/F2.4-object-explorer-and-multi-dataset-navigation/feature.md) |
