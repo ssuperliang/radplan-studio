@@ -113,6 +113,39 @@ public sealed class DatabaseSchemaServiceTests
     }
 
     [Fact]
+    public async Task Apply_creates_user_scope_grants_table_and_rollback_to_initial_removes_it()
+    {
+        await using var database = await PostgresTestDatabase.CreateAsync();
+        if (!database.IsAvailable) return;
+
+        using var provider = BuildProvider(database.ConnectionString);
+        var service = provider.GetRequiredService<DatabaseSchemaService>();
+        await service.ApplyMigrationsAsync();
+
+        Assert.True(await TableExistsAsync(database.ConnectionString, "user_scopes"));
+        Assert.True(await TableExistsAsync(database.ConnectionString, "user_roles"));
+
+        var rolledBack = await service.RollbackToAsync(SchemaCatalog.InitialMigrationId);
+
+        Assert.True(rolledBack.Reachable);
+        Assert.Equal(SchemaCatalog.InitialVersion, rolledBack.CurrentVersion);
+        Assert.Contains("20261231023144_AddUserScopes", rolledBack.PendingMigrations);
+        Assert.False(await TableExistsAsync(database.ConnectionString, "user_scopes"));
+        Assert.False(await TableExistsAsync(database.ConnectionString, "user_roles"));
+    }
+
+    private static async Task<bool> TableExistsAsync(string connectionString, string tableName)
+    {
+        await using var connection = new NpgsqlConnection(connectionString);
+        await connection.OpenAsync();
+        await using var command = new NpgsqlCommand(
+            "SELECT count(*) FROM information_schema.tables WHERE table_schema = 'platform' AND table_name = @name",
+            connection);
+        command.Parameters.AddWithValue("name", tableName);
+        return (long)(await command.ExecuteScalarAsync())! > 0;
+    }
+
+    [Fact]
     public async Task Unknown_applied_migration_marks_database_incompatible()
     {
         await using var database = await PostgresTestDatabase.CreateAsync();

@@ -61,7 +61,8 @@ public sealed class AuthenticationHostTests
         var roles = json.RootElement.GetProperty("roles").EnumerateArray().Select(item => item.GetString() ?? string.Empty).ToArray();
         Assert.Equal(new[] { "planner" }, roles);
         Assert.False(string.IsNullOrWhiteSpace(json.RootElement.GetProperty("expiresAt").GetString()));
-        Assert.Empty(json.RootElement.GetProperty("permissions").EnumerateArray());
+        var permissions = json.RootElement.GetProperty("permissions").EnumerateArray().Select(item => item.GetString() ?? string.Empty).ToArray();
+        Assert.Equal(new[] { "patient.read", "plan.edit", "plan.read", "structure.edit", "structure.read" }, permissions);
 
         // A second login updates identity/roles in place instead of creating a second user.
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(

@@ -2,7 +2,7 @@
 
 **Status:** implemented by T1.2.1 (2026-12-31), provisional design
 **Requirements:** AR-001/009; TPS-FR-168–178
-**Related:** [design change tolerance](../engineering/design-change-tolerance.md) · [capability registry](capability-registry.md) · [API conventions](api-contract-conventions.md)
+**Related:** [design change tolerance](../engineering/design-change-tolerance.md) · [capability registry](capability-registry.md) · [authorization](authorization.md) · [API conventions](api-contract-conventions.md)
 
 ## Purpose and boundary
 
@@ -19,6 +19,10 @@ A persistent context region exposes patient identity, course, prescription, plan
 ## Diagnostics and failure behavior
 
 `DiagnosticNotice` requires a consequence and corrective action, with an optional `traceId` and retry. The capability read model fails closed on transport, HTTP or parse failures: optional workflows cannot be inferred available. Render failures reach an error boundary that excludes clinical payloads from logs and supplies a diagnostic identifier (TPS-FR-172).
+
+## Permissions and session gate
+
+`PermissionProvider`/`RequirePermission` (`apps/web/src/auth/PermissionContext.tsx`) consume the server-issued `SessionInfo.permissions` through the shared `PermissionGate` from `@radplan/contracts-client`; role rules are never re-derived in the browser. With no session or provider every permission is denied, and `PermissionDeniedNotice` states that no clinical change was made. `SessionAccessPanel` loads `/api/v1/session` with a supplied bearer token (no request and a sign-in-required state without one) and gates the schema-status action on `system.schema.read`, the same permission the API enforces. The API remains the authorization boundary; see [authorization](authorization.md).
 
 ## Accessibility and localization
 

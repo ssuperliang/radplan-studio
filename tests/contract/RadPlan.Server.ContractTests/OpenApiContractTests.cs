@@ -185,6 +185,32 @@ public sealed class OpenApiContractTests : IClassFixture<WebApplicationFactory<P
     }
 
     [Fact]
+    public async Task Forbidden_schema_response_is_forbidden_problem_naming_required_permission()
+    {
+        await using var database = await PostgresTestDatabase.CreateAsync();
+        if (!database.IsAvailable) return;
+
+        using var factory = TestAuthentication.CreateFactory(connectionString: database.ConnectionString);
+        using (var scope = factory.Services.CreateScope())
+        {
+            var schemaService = scope.ServiceProvider.GetRequiredService<RadPlan.Persistence.DatabaseSchemaService>();
+            await schemaService.ApplyMigrationsAsync();
+        }
+
+        using var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue(
+            "Bearer", TestAuthentication.CreateToken(subject: "contract-planner", roles: ["planner"]));
+        using var response = await client.GetAsync("/api/v1/system/schema");
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+        var problem = JsonSerializer.Deserialize<ProblemDocument>(await response.Content.ReadAsStringAsync(), WebJson);
+        Assert.NotNull(problem);
+        Assert.Equal(RadPlanErrorCodes.Forbidden, problem.Code);
+        Assert.False(string.IsNullOrWhiteSpace(problem.TraceId));
+    }
+
+    [Fact]
     public async Task Session_response_conforms_to_declared_schema()
     {
         await using var database = await PostgresTestDatabase.CreateAsync();

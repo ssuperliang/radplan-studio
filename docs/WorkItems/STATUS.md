@@ -3,7 +3,7 @@
 **Baseline:** backlog v1.0 / architecture v0.3  
 **Status vocabulary:** Ready, In progress, Review, Done, Blocked, Deferred.  
 **Initial state:** All work items Ready; no implementation completion is claimed.  
-**Last updated:** 2026-12-31 — F1.3 In progress: entry review accepted, T1.3.1–T1.3.3 Review; F1.1–F1.2 Done.
+**Last updated:** 2026-12-31 — F1.3 In progress: entry review accepted, T1.3.1–T1.3.4 Review; F1.1–F1.2 Done.
 
 ## Rollup
 
@@ -11,7 +11,7 @@
 |---|---:|---:|---:|---:|---:|---:|---:|
 | Epic | 5 | 4 | 1 | 0 | 0 | 0 | 0 |
 | Feature | 25 | 22 | 1 | 0 | 2 | 0 | 0 |
-| Task | 130 | 117 | 0 | 3 | 10 | 0 | 0 |
+| Task | 130 | 116 | 0 | 4 | 10 | 0 | 0 |
 
 ## All epics and features
 

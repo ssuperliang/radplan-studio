@@ -23,6 +23,8 @@ public sealed class RadPlanDbContext : DbContext
 
     public DbSet<UserRoleRecord> UserRoles => Set<UserRoleRecord>();
 
+    public DbSet<UserScopeRecord> UserScopes => Set<UserScopeRecord>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         ArgumentNullException.ThrowIfNull(modelBuilder);
@@ -68,6 +70,10 @@ public sealed class RadPlanDbContext : DbContext
                 .WithOne(role => role.User)
                 .HasForeignKey(role => role.UserId)
                 .OnDelete(DeleteBehavior.Cascade);
+            entity.HasMany(user => user.Scopes)
+                .WithOne(scope => scope.User)
+                .HasForeignKey(scope => scope.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<UserRoleRecord>(entity =>
@@ -76,6 +82,18 @@ public sealed class RadPlanDbContext : DbContext
             entity.HasKey(role => new { role.UserId, role.Role });
             entity.Property(role => role.UserId).HasColumnName("user_id");
             entity.Property(role => role.Role).HasColumnName("role").HasMaxLength(64).IsRequired();
+        });
+
+        modelBuilder.Entity<UserScopeRecord>(entity =>
+        {
+            entity.ToTable("user_scopes", ModuleSchemas.Platform);
+            entity.HasKey(scope => new { scope.UserId, scope.ScopeType, scope.ScopeId, scope.Permission });
+            entity.Property(scope => scope.UserId).HasColumnName("user_id");
+            entity.Property(scope => scope.ScopeType).HasColumnName("scope_type").HasMaxLength(32).IsRequired();
+            entity.Property(scope => scope.ScopeId).HasColumnName("scope_id").HasMaxLength(256).IsRequired();
+            entity.Property(scope => scope.Permission).HasColumnName("permission").HasMaxLength(128).IsRequired();
+            entity.Property(scope => scope.GrantedAt).HasColumnName("granted_at").IsRequired();
+            entity.HasIndex(scope => new { scope.UserId, scope.Permission });
         });
     }
 }

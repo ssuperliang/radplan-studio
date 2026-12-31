@@ -1,6 +1,6 @@
 # Authentication and session security
 
-**Status:** Implemented by [T1.3.3](../WorkItems/work-items/E1-platform-deployment-and-engineering-foundation/F1.3-persistence-identity-and-security/T1.3.3-integrate-enterprise-authentication.md) (2026-12-31, in review); contextual authorization (RBAC, scopes) follows in T1.3.4 and secrets/encryption/artifact access in T1.3.5.  
+**Status:** Implemented by [T1.3.3](../WorkItems/work-items/E1-platform-deployment-and-engineering-foundation/F1.3-persistence-identity-and-security/T1.3.3-integrate-enterprise-authentication.md) (2026-12-31, in review); role permissions, scoped grants and endpoint/UI gates in [T1.3.4](../WorkItems/work-items/E1-platform-deployment-and-engineering-foundation/F1.3-persistence-identity-and-security/T1.3.4-enforce-contextual-authorization.md) ([authorization](authorization.md)); secrets, encryption, artifact access and threat model in T1.3.5.  
 **Sources:** Architecture v0.3 §5, §6, §11, §18–19; TPS-FR-163/164, 183–185; [F1.3 entry review](../WorkItems/work-items/E1-platform-deployment-and-engineering-foundation/F1.3-persistence-identity-and-security/entry-review.md).  
 **Implementation:** [src/BuildingBlocks/RadPlan.Security](../../src/BuildingBlocks/RadPlan.Security) and [apps/server/Security](../../apps/server/Security).  
 **Contracts:** [RadPlanRoleKeys](../../src/Contracts/RadPlan.Contracts/Security/Roles.cs), [SessionInfo](../../src/Contracts/RadPlan.Contracts/Security/SessionInfo.cs).
@@ -55,8 +55,8 @@ The provisioned account and token expiry are exposed to handlers through `ICurre
 
 | Endpoint | Access | Notes |
 |---|---|---|
-| `GET /api/v1/session` | Authenticated | Returns `SessionInfo` (`userId`, `issuer`, `subject`, `displayName`, `roles`, `expiresAt`, `permissions`). `permissions` is the server-evaluated effective permission list; it is empty until T1.3.4 introduces the role→permission catalog. |
-| `GET /api/v1/system/schema` | Authenticated | Schema status; previously public, now protected. |
+| `GET /api/v1/session` | Authenticated | Returns `SessionInfo` (`userId`, `issuer`, `subject`, `displayName`, `roles`, `expiresAt`, `permissions`). `permissions` is the sorted role-derived global permission list from [authorization](authorization.md); scoped grants are evaluated per resource. |
+| `GET /api/v1/system/schema` | Authenticated + `system.schema.read` | Schema status; admin-only permission gate (`403 forbidden` with `permission` extension otherwise). |
 | `GET /health/live`, `GET /health/ready`, `GET /api/v1/version`, `GET /api/v1/capabilities`, `GET /api/v1/capabilities/{key}`, `GET /openapi/v1.json` | Anonymous (`.AllowAnonymous()`) | Probes and client bootstrap data must work before a user signs in. New endpoints are authenticated by default and must opt out explicitly. |
 
 ### Authorization pipeline rules
@@ -84,7 +84,7 @@ the very start of the pipeline, before authentication runs, and valid tokens are
 - Expired token: `401`, `code: session_expired`, `WWW-Authenticate: Bearer error="invalid_token"`, detail asks the user to sign in again; no user is provisioned.
 - Disabled account: `401`, `code: unauthorized`, detail names the disabled account.
 - User store unavailable: `503`, `code: service_unavailable`, actionable retry detail.
-- Authenticated but lacking permission (from T1.3.4): `403`, `code: forbidden`.
+- Authenticated but lacking permission: `403`, `code: forbidden`, with a `permission` extension naming the required key; see [authorization](authorization.md).
 - Token error details are not echoed to clients (`IncludeErrorDetails = false`); the `traceId`
   correlates with server logs.
 
@@ -112,7 +112,9 @@ review.
 - [AuthenticationOptionsValidatorTests](../../tests/integration/RadPlan.Security.Tests/AuthenticationOptionsValidatorTests.cs) — development mode rejected in Production, HTTPS authority, signing-key length, valid configurations, role catalog normalization.
 - [AuthenticationRegistrationTests](../../tests/integration/RadPlan.Security.Tests/AuthenticationRegistrationTests.cs) — JwtBearer options for both modes (authority discovery, symmetric key, issuer/audience/lifetime/clock skew, events).
 - [UserProvisionerTests](../../tests/integration/RadPlan.Security.Tests/UserProvisionerTests.cs) — JIT provisioning/update keyed by issuer+subject, unknown-role ignore, disabled account rejection (PostgreSQL; skipped without `RADPLAN_TEST_POSTGRES`).
-- [AuthenticationHostTests](../../tests/integration/RadPlan.Server.Tests/AuthenticationHostTests.cs) — unauthenticated `401` problem, valid token provisions and returns session, second login updates in place, expired token `session_expired`, disabled/invalid-signature denial, anonymous bootstrap vs protected schema endpoint.
+- Authorization tests in [RolePermissionCatalogTests](../../tests/integration/RadPlan.Security.Tests/RolePermissionCatalogTests.cs) and [ClinicalAuthorizationTests](../../tests/integration/RadPlan.Security.Tests/ClinicalAuthorizationTests.cs) — see [authorization](authorization.md).
+- [AuthenticationHostTests](../../tests/integration/RadPlan.Server.Tests/AuthenticationHostTests.cs) — unauthenticated `401` problem, valid token provisions and returns session with role permissions, second login updates in place, expired token `session_expired`, disabled/invalid-signature denial, anonymous bootstrap vs protected schema endpoint.
+- [AuthorizationHostTests](../../tests/integration/RadPlan.Server.Tests/AuthorizationHostTests.cs) — permission-gated schema endpoint: planner `403 forbidden` with `permission`, admin `200`, scoped grant does not elevate a platform permission.
 - Contract tests assert `SessionInfo` and `/api/v1/session` in the OpenAPI snapshot and verify live response conformance.
 
 Test tokens use the `Development` mode key `radplan-test-signing-key-0123456789abcdef` and are

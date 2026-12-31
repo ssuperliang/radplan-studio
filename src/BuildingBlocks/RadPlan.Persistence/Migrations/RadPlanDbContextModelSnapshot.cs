@@ -157,6 +157,38 @@ namespace RadPlan.Persistence.Migrations
                     b.ToTable("user_roles", "platform");
                 });
 
+            modelBuilder.Entity("RadPlan.Persistence.UserScopeRecord", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.Property<string>("ScopeType")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("scope_type");
+
+                    b.Property<string>("ScopeId")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("scope_id");
+
+                    b.Property<string>("Permission")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("permission");
+
+                    b.Property<DateTimeOffset>("GrantedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("granted_at");
+
+                    b.HasKey("UserId", "ScopeType", "ScopeId", "Permission");
+
+                    b.HasIndex("UserId", "Permission");
+
+                    b.ToTable("user_scopes", "platform");
+                });
+
             modelBuilder.Entity("RadPlan.Persistence.UserRoleRecord", b =>
                 {
                     b.HasOne("RadPlan.Persistence.UserRecord", "User")
@@ -168,9 +200,22 @@ namespace RadPlan.Persistence.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("RadPlan.Persistence.UserScopeRecord", b =>
+                {
+                    b.HasOne("RadPlan.Persistence.UserRecord", "User")
+                        .WithMany("Scopes")
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("RadPlan.Persistence.UserRecord", b =>
                 {
                     b.Navigation("Roles");
+
+                    b.Navigation("Scopes");
                 });
 #pragma warning restore 612, 618
         }

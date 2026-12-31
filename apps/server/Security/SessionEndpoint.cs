@@ -1,4 +1,5 @@
 using RadPlan.Contracts.Security;
+using RadPlan.Security.Authorization;
 using RadPlan.Security.Identity;
 
 namespace RadPlan.Server.Security;
@@ -24,7 +25,7 @@ public static class SessionEndpoint
                         account.DisplayName,
                         account.Roles,
                         expiresAt,
-                        []));
+                        RolePermissionCatalog.PermissionsForRoles(account.Roles)));
                 })
             .RequireAuthorization()
             .WithName("GetSession")

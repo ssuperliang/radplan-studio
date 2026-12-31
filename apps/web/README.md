@@ -23,6 +23,7 @@ Copy `.env.example` to `.env.local` to use a non-default development server. Do 
 - View/read-only state uses text and symbols, never color alone. Controls have keyboard focus indicators and 44 px minimum targets; a skip link and native dialog provide accessible navigation.
 - English and 简体中文 dictionaries share typed keys. Clinical numbers use explicit units and a locale-independent decimal separator.
 - The capability panel consumes `GET /api/v1/capabilities`; failed or malformed loads fail closed and provide consequence, corrective action, `traceId` and retry.
+- Permission gate (`src/auth/PermissionContext.tsx`) and session access panel (`src/components/SessionAccessPanel.tsx`) consume `GET /api/v1/session` permissions through `@radplan/contracts-client` `PermissionGate`; without a session or bearer token everything stays denied, and gated actions call APIs that enforce the same permission (see [authorization](../../docs/architecture/authorization.md)).
 - The build has no desktop-specific imports. The desktop host loads the same `dist/` output and supplies connection configuration through the boundary introduced by T1.2.2/T1.2.4.
 
 The component structure, visual design and routes are provisional; see [design change tolerance](../../docs/engineering/design-change-tolerance.md).

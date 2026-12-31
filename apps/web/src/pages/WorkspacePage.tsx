@@ -1,6 +1,7 @@
 import { Link } from "react-router-dom";
 import { useLocalization } from "../app/localization";
 import { CapabilityPanel } from "../components/CapabilityPanel";
+import { SessionAccessPanel } from "../components/SessionAccessPanel";
 import { useConnection } from "../connection/ConnectionContext";
 
 export function WorkspacePage() {
@@ -23,6 +24,10 @@ export function WorkspacePage() {
       <section className="content-card" aria-labelledby="capabilities-title">
         <h2 id="capabilities-title">{t("workspace.capabilities")}</h2>
         <CapabilityPanel serverUrl={serverUrl} />
+      </section>
+      <section className="content-card" aria-labelledby="session-title">
+        <h2 id="session-title">{t("session.title")}</h2>
+        <SessionAccessPanel serverUrl={serverUrl} />
       </section>
     </div>
   );

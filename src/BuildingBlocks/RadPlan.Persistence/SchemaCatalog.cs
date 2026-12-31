@@ -11,8 +11,8 @@ public static class SchemaCatalog
     /// <summary>Version recorded by the initial platform/module schema migration (T1.3.1).</summary>
     public const string InitialVersion = "1.0.0";
 
-    /// <summary>Semantic version of the schema expected by this server build (1.2.0 adds user accounts and roles).</summary>
-    public const string CurrentVersion = "1.2.0";
+    /// <summary>Semantic version of the schema expected by this server build (1.3.0 adds scoped permission grants).</summary>
+    public const string CurrentVersion = "1.3.0";
 
     /// <summary>Oldest database schema version this server can operate against.</summary>
     public const string MinimumSupportedVersion = InitialVersion;
@@ -26,6 +26,7 @@ public static class SchemaCatalog
             [InitialMigrationId] = InitialVersion,
             ["20261231021240_AddArtifactMetadata"] = "1.1.0",
             ["20261231021541_AddUsersAndRoles"] = "1.2.0",
+            ["20261231023144_AddUserScopes"] = "1.3.0",
         };
 
     /// <summary>Returns the schema version associated with a known migration id.</summary>

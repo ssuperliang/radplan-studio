@@ -12,6 +12,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 using RadPlan.Contracts.Errors;
+using RadPlan.Security.Authorization;
 using RadPlan.Security.Identity;
 
 namespace RadPlan.Security.Authentication;
@@ -42,6 +43,7 @@ public static class RadPlanAuthenticationExtensions
         services.TryAddSingleton(TimeProvider.System);
         services.TryAddSingleton<IUserProvisioner, UserProvisioner>();
         services.TryAddSingleton<ICurrentUser, HttpContextCurrentUser>();
+        services.TryAddSingleton<IClinicalAuthorization, ClinicalAuthorization>();
 
         services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer();
         services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme)
