@@ -17,6 +17,18 @@ public static class RadPlanErrorCodes
     public const string Conflict = "conflict";
     public const string RevisionConflict = "revision_conflict";
     public const string PreconditionFailed = "precondition_failed";
+
+    /// <summary>Conditional clinical write was rejected because the request was not conditional: an If-Match revision token is required (fail closed, F2.1 T2.1.5).</summary>
+    public const string PreconditionRequired = "precondition_required";
+
+    /// <summary>An unexpired clinical edit lease held by another actor locks the object (F2.1 T2.1.5).</summary>
+    public const string EditLeaseHeld = "edit_lease_held";
+
+    /// <summary>The referenced clinical edit lease expired before renewal; acquire a new lease (F2.1 T2.1.5).</summary>
+    public const string EditLeaseExpired = "edit_lease_expired";
+
+    /// <summary>The clinical edit lease is held by another actor; only the holder may renew or release it (F2.1 T2.1.5).</summary>
+    public const string EditLeaseNotHeld = "edit_lease_not_held";
     public const string UnsupportedMediaType = "unsupported_media_type";
     public const string RateLimited = "rate_limited";
     public const string InternalError = "internal_error";
@@ -41,6 +53,8 @@ public static class RadPlanErrorCodes
         405 => MethodNotAllowed,
         409 => Conflict,
         412 => PreconditionFailed,
+        423 => EditLeaseHeld,
+        428 => PreconditionRequired,
         415 => UnsupportedMediaType,
         429 => RateLimited,
         503 => ServiceUnavailable,

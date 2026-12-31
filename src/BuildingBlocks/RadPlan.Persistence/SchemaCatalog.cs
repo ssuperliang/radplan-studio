@@ -11,8 +11,8 @@ public static class SchemaCatalog
     /// <summary>Version recorded by the initial platform/module schema migration (T1.3.1).</summary>
     public const string InitialVersion = "1.0.0";
 
-    /// <summary>Semantic version of the schema expected by this server build (1.8.0 adds dependency invalidation).</summary>
-    public const string CurrentVersion = "1.8.0";
+    /// <summary>Semantic version of the schema expected by this server build (1.9.0 adds clinical edit leases).</summary>
+    public const string CurrentVersion = "1.9.0";
 
     /// <summary>Oldest database schema version this server can operate against.</summary>
     public const string MinimumSupportedVersion = InitialVersion;
@@ -32,6 +32,7 @@ public static class SchemaCatalog
             [ClinicalObjectGraphMigrationId] = "1.6.0",
             [ClinicalRevisionsMigrationId] = "1.7.0",
             [RevisionDependenciesMigrationId] = "1.8.0",
+            [ClinicalEditLeasesMigrationId] = "1.9.0",
         };
 
     /// <summary>EF migration id of the patient/course identity migration (F2.1 T2.1.1).</summary>
@@ -45,6 +46,9 @@ public static class SchemaCatalog
 
     /// <summary>EF migration id of the dependency invalidation migration (F2.1 T2.1.4).</summary>
     public const string RevisionDependenciesMigrationId = "20261231102305_AddRevisionDependencies";
+
+    /// <summary>EF migration id of the clinical edit leases migration (F2.1 T2.1.5).</summary>
+    public const string ClinicalEditLeasesMigrationId = "20261231103640_AddClinicalEditLeases";
 
     /// <summary>Returns the schema version associated with a known migration id.</summary>
     public static bool TryGetVersionForMigration(string migrationId, out string version) =>

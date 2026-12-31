@@ -9,6 +9,7 @@ using RadPlan.Security.Http;
 using RadPlan.Server.Artifacts;
 using RadPlan.Server.Capabilities;
 using RadPlan.Server.Audit;
+using RadPlan.Server.Clinical;
 using RadPlan.Server.Configuration;
 using RadPlan.Server.Diagnostics;
 using RadPlan.Server.Health;
@@ -179,6 +180,7 @@ if (telemetryOptions.Prometheus.Enabled)
     }
 }
 app.MapArtifactEndpoints();
+app.MapClinicalEndpoints();
 
 app.Run();
 

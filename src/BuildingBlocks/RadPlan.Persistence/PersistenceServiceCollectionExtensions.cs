@@ -51,6 +51,7 @@ public static class PersistenceServiceCollectionExtensions
         services.TryAddSingleton<ClinicalGraphService>();
         services.TryAddSingleton<ClinicalRevisionService>();
         services.TryAddSingleton<DependencyInvalidationService>();
+        services.TryAddSingleton<ClinicalEditLeaseService>();
         return services;
     }
 }

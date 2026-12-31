@@ -53,6 +53,8 @@ public sealed class RadPlanDbContext : DbContext
 
     public DbSet<ClinicalDependencyRecord> ClinicalDependencies => Set<ClinicalDependencyRecord>();
 
+    public DbSet<ClinicalEditLeaseRecord> ClinicalEditLeases => Set<ClinicalEditLeaseRecord>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         ArgumentNullException.ThrowIfNull(modelBuilder);
@@ -156,6 +158,7 @@ public sealed class RadPlanDbContext : DbContext
         ConfigureClinicalObjectGraph(modelBuilder);
         ConfigureClinicalRevisions(modelBuilder);
         ConfigureClinicalDependencies(modelBuilder);
+        ConfigureClinicalEditLeases(modelBuilder);
     }
 
     /// <summary>Patient/course identity and reconciliation tables (F2.1 T2.1.1, patient schema).</summary>
@@ -389,6 +392,31 @@ public sealed class RadPlanDbContext : DbContext
             entity.HasOne<ClinicalRevisionRecord>()
                 .WithMany()
                 .HasForeignKey(record => record.DependentRevisionId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+    }
+
+    /// <summary>Renewable edit leases over clinical objects (F2.1 T2.1.5, patient schema, ADR-007).</summary>
+    private static void ConfigureClinicalEditLeases(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<ClinicalEditLeaseRecord>(entity =>
+        {
+            entity.ToTable("object_edit_leases", ModuleSchemas.Patient);
+            entity.HasKey(record => record.LeaseId);
+            entity.Property(record => record.LeaseId).HasColumnName("lease_id");
+            entity.Property(record => record.ObjectId).HasColumnName("object_id");
+            entity.Property(record => record.HolderIdentity).HasColumnName("holder_identity").HasMaxLength(768).IsRequired();
+            entity.Property(record => record.AcquiredAt).HasColumnName("acquired_at").IsRequired();
+            entity.Property(record => record.ExpiresAt).HasColumnName("expires_at").IsRequired();
+            entity.Property(record => record.RenewCount).HasColumnName("renew_count").IsRequired();
+            entity.Property(record => record.CreatedAt).HasColumnName("created_at").IsRequired();
+            entity.Property(record => record.UpdatedAt).HasColumnName("updated_at").IsRequired();
+            // Exactly one lease row per object: the unique index is the mutual-exclusion fallback
+            // when two acquirers race past the empty check (the service surfaces the winner).
+            entity.HasIndex(record => record.ObjectId).IsUnique();
+            entity.HasOne<ClinicalObjectRecord>()
+                .WithMany()
+                .HasForeignKey(record => record.ObjectId)
                 .OnDelete(DeleteBehavior.Cascade);
         });
     }

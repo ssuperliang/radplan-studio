@@ -16,6 +16,11 @@ public sealed class PersistenceOptionsValidator : IValidateOptions<PersistenceOp
             failures.Add("Persistence:CommandTimeoutSeconds must be between 1 and 300.");
         }
 
+        if (options.ClinicalEditLeaseDefaultTtlSeconds is < Clinical.ClinicalEditLeaseRules.MinTtlSeconds or > Clinical.ClinicalEditLeaseRules.MaxTtlSeconds)
+        {
+            failures.Add(Clinical.ClinicalEditLeaseRules.DescribeInvalidDefaultTtl(options.ClinicalEditLeaseDefaultTtlSeconds));
+        }
+
         if (options.IsConfigured)
         {
             try

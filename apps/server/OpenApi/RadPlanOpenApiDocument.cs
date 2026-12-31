@@ -113,6 +113,22 @@ internal static class RadPlanOpenApiDocument
                     [new OpenApiSecuritySchemeReference(BearerSchemeName, context.Document)] = [],
                 },
             ];
+
+        // Conditional clinical writes read If-Match from HttpContext (raw header handling for
+        // ETag semantics), so declare the parameter explicitly to keep the contract complete.
+        if (string.Equals(operation.OperationId, "UpdateClinicalRevisionContent", StringComparison.Ordinal))
+        {
+            operation.Parameters ??= [];
+            operation.Parameters.Add(new OpenApiParameter
+            {
+                Name = "If-Match",
+                In = ParameterLocation.Header,
+                Required = true,
+                Description = "Revision token (ETag) of the revision the edit was based on. A mismatch returns 409 revision_conflict; a missing header returns 428 precondition_required.",
+                Schema = new OpenApiSchema { Type = JsonSchemaType.String },
+            });
+        }
+
         return Task.CompletedTask;
     }
 

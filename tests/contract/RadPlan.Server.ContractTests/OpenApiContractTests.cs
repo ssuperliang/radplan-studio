@@ -83,7 +83,24 @@ public sealed class OpenApiContractTests : IClassFixture<WebApplicationFactory<P
         Assert.Contains("/api/v1/session", paths.Select(pair => pair.Key));
         Assert.Contains("/api/v1/artifacts/{sha256}", paths.Select(pair => pair.Key));
         Assert.Contains("/api/v1/artifacts/{sha256}/access-tokens", paths.Select(pair => pair.Key));
-        Assert.Contains("/api/v1/session", paths.Select(pair => pair.Key));
+        Assert.Contains("/api/v1/audit/events", paths.Select(pair => pair.Key));
+        Assert.Contains("/api/v1/audit/verify", paths.Select(pair => pair.Key));
+        Assert.Contains("/api/v1/diagnostics/operations", paths.Select(pair => pair.Key));
+        Assert.Contains("/api/v1/clinical/revisions/{revisionId}", paths.Select(pair => pair.Key));
+        Assert.Contains("/api/v1/clinical/revisions/{revisionId}/content", paths.Select(pair => pair.Key));
+        Assert.Contains("/api/v1/clinical/revisions/{revisionId}/approval", paths.Select(pair => pair.Key));
+        Assert.Contains("/api/v1/clinical/objects/{objectId}/edit-lease", paths.Select(pair => pair.Key));
+        Assert.Contains("/api/v1/clinical/edit-leases/{leaseId}", paths.Select(pair => pair.Key));
+        Assert.Contains("/api/v1/clinical/edit-leases/{leaseId}/renewal", paths.Select(pair => pair.Key));
+
+        // Conditional clinical writes declare the mandatory If-Match header (F2.1 T2.1.5).
+        var contentUpdate = paths["/api/v1/clinical/revisions/{revisionId}/content"]!["put"]!;
+        var ifMatch = contentUpdate["parameters"]!.AsArray().Single(parameter =>
+            parameter!["name"]?.GetValue<string>() == "If-Match")!;
+        Assert.Equal("header", ifMatch["in"]?.GetValue<string>());
+        Assert.True(ifMatch["required"]?.GetValue<bool>());
+        Assert.Contains("428", contentUpdate["responses"]!.AsObject().Select(pair => pair.Key));
+        Assert.Contains("423", contentUpdate["responses"]!.AsObject().Select(pair => pair.Key));
     }
 
     [Fact]
@@ -114,6 +131,12 @@ public sealed class OpenApiContractTests : IClassFixture<WebApplicationFactory<P
             "/api/v1/audit/events",
             "/api/v1/audit/verify",
             "/api/v1/diagnostics/operations",
+            "/api/v1/clinical/revisions/{revisionId}",
+            "/api/v1/clinical/revisions/{revisionId}/content",
+            "/api/v1/clinical/revisions/{revisionId}/approval",
+            "/api/v1/clinical/objects/{objectId}/edit-lease",
+            "/api/v1/clinical/edit-leases/{leaseId}",
+            "/api/v1/clinical/edit-leases/{leaseId}/renewal",
         };
         var seen = new HashSet<string>(StringComparer.Ordinal);
 

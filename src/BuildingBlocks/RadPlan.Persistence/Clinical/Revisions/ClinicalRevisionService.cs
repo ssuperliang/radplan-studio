@@ -126,6 +126,107 @@ public sealed class ClinicalRevisionService
     }
 
     /// <summary>
+    /// Conditional draft content update (F2.1 T2.1.5): replaces the content hash of a *draft*
+    /// revision only when <paramref name="expectedRevisionToken"/> matches the stored revision
+    /// token (the API's If-Match value). The match-and-update is a single atomic statement, so
+    /// two editors racing on the same expected token cannot both win — the loser re-reads the
+    /// current token and reports <see cref="DraftContentUpdateOutcome.RevisionConflict"/>. The
+    /// token format (<c>revision_no:content_hash[0..16]</c>) is recomputed for the new hash.
+    /// </summary>
+    public async Task<DraftContentUpdateResult> UpdateDraftContentAsync(
+        ClinicalActor actor,
+        Guid revisionId,
+        string newContentHash,
+        string expectedRevisionToken,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(actor);
+        ArgumentException.ThrowIfNullOrWhiteSpace(expectedRevisionToken);
+        var normalizedHash = ClinicalRevisionRules.RequireContentHash(newContentHash, nameof(newContentHash));
+        var expectedToken = expectedRevisionToken.Trim();
+        var now = _timeProvider.GetUtcNow();
+
+        await using var context = await _contextFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
+
+        var revision = await context.ClinicalRevisions
+            .AsNoTracking()
+            .SingleOrDefaultAsync(row => row.RevisionId == revisionId, cancellationToken)
+            .ConfigureAwait(false);
+        if (revision is null)
+        {
+            return new DraftContentUpdateResult(DraftContentUpdateOutcome.NotFound, revisionId, null, []);
+        }
+
+        if (revision.Status != ClinicalRevisionStatus.Draft)
+        {
+            return new DraftContentUpdateResult(
+                DraftContentUpdateOutcome.NotEditable,
+                revisionId,
+                revision.RevisionToken,
+                [new ClinicalDiagnostic(
+                    "clinical_revision.not_editable",
+                    $"Revision {revisionId} is {revision.Status}, not a draft; only draft content can be updated (editing an approved object creates a new draft revision instead).")]);
+        }
+
+        if (!string.Equals(revision.RevisionToken, expectedToken, StringComparison.Ordinal))
+        {
+            return DraftConflict(revisionId, revision.RevisionToken, expectedToken);
+        }
+
+        var newToken = ClinicalRevisionRules.ComputeRevisionToken(revision.RevisionNo, normalizedHash);
+        var affected = await context.ClinicalRevisions
+            .Where(row => row.RevisionId == revisionId
+                && row.RevisionToken == expectedToken
+                && row.Status == ClinicalRevisionStatus.Draft)
+            .ExecuteUpdateAsync(setters => setters
+                .SetProperty(row => row.ContentHash, normalizedHash)
+                .SetProperty(row => row.RevisionToken, newToken)
+                .SetProperty(row => row.UpdatedAt, now), cancellationToken)
+            .ConfigureAwait(false);
+
+        if (affected == 1)
+        {
+            _logger.LogInformation(
+                "Updated draft revision {RevisionId} content by {Actor}: token {OldToken} -> {NewToken}",
+                revisionId, actor.Identity, expectedToken, newToken);
+            return new DraftContentUpdateResult(DraftContentUpdateOutcome.Updated, revisionId, newToken, []);
+        }
+
+        // Lost a concurrent race between the read and the conditional update (or the status moved).
+        // Re-read and report the actual current state — never retry blindly (fail closed).
+        var current = await context.ClinicalRevisions
+            .AsNoTracking()
+            .SingleOrDefaultAsync(row => row.RevisionId == revisionId, cancellationToken)
+            .ConfigureAwait(false);
+        if (current is null)
+        {
+            return new DraftContentUpdateResult(DraftContentUpdateOutcome.NotFound, revisionId, null, []);
+        }
+
+        if (current.Status != ClinicalRevisionStatus.Draft)
+        {
+            return new DraftContentUpdateResult(
+                DraftContentUpdateOutcome.NotEditable,
+                revisionId,
+                current.RevisionToken,
+                [new ClinicalDiagnostic(
+                    "clinical_revision.not_editable",
+                    $"Revision {revisionId} is {current.Status}, not a draft; only draft content can be updated (editing an approved object creates a new draft revision instead).")]);
+        }
+
+        return DraftConflict(revisionId, current.RevisionToken, expectedToken);
+    }
+
+    private static DraftContentUpdateResult DraftConflict(Guid revisionId, string currentToken, string expectedToken) =>
+        new(
+            DraftContentUpdateOutcome.RevisionConflict,
+            revisionId,
+            currentToken,
+            [new ClinicalDiagnostic(
+                "clinical_revision.token_mismatch",
+                $"Revision {revisionId} changed since the caller read it: expected token '{expectedToken}' but the current token is '{currentToken}'. Re-read the revision, rebase the edit and retry with the current token.")]);
+
+    /// <summary>
     /// Approves a revision (draft/in_review → approved). Approval is terminal and immutable: the
     /// approved row can never be updated or deleted afterwards (service guard + database trigger).
     /// The approving actor and justification are recorded on the revision.

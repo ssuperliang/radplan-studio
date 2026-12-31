@@ -229,6 +229,51 @@ namespace RadPlan.Persistence.Migrations
                     b.ToTable("object_dependencies", "patient");
                 });
 
+            modelBuilder.Entity("RadPlan.Persistence.Clinical.ClinicalEditLeaseRecord", b =>
+                {
+                    b.Property<Guid>("LeaseId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("lease_id");
+
+                    b.Property<DateTimeOffset>("AcquiredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("acquired_at");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("expires_at");
+
+                    b.Property<string>("HolderIdentity")
+                        .IsRequired()
+                        .HasMaxLength(768)
+                        .HasColumnType("character varying(768)")
+                        .HasColumnName("holder_identity");
+
+                    b.Property<Guid>("ObjectId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("object_id");
+
+                    b.Property<int>("RenewCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("renew_count");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("LeaseId");
+
+                    b.HasIndex("ObjectId")
+                        .IsUnique();
+
+                    b.ToTable("object_edit_leases", "patient");
+                });
+
             modelBuilder.Entity("RadPlan.Persistence.Clinical.ClinicalObjectRecord", b =>
                 {
                     b.Property<Guid>("ObjectId")
@@ -887,6 +932,15 @@ namespace RadPlan.Persistence.Migrations
                     b.HasOne("RadPlan.Persistence.Clinical.ClinicalRevisionRecord", null)
                         .WithMany()
                         .HasForeignKey("DependentRevisionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("RadPlan.Persistence.Clinical.ClinicalEditLeaseRecord", b =>
+                {
+                    b.HasOne("RadPlan.Persistence.Clinical.ClinicalObjectRecord", null)
+                        .WithMany()
+                        .HasForeignKey("ObjectId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
