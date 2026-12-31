@@ -1,4 +1,4 @@
-namespace RadPlan.Connectors.DicomFolder;
+namespace RadPlan.Connectors.DicomCommon;
 
 /// <summary>
 /// Lightweight DICOM Part 10 preamble check. A Part 10 file is 128 zero (or arbitrary) bytes

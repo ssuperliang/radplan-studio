@@ -1,3 +1,4 @@
+using RadPlan.Connectors.DicomCommon;
 using RadPlan.Modules.Interoperability.Contracts.Connectors;
 using Xunit;
 
@@ -13,7 +14,7 @@ public sealed class DicomInstanceParserTests
         var bytes = SyntheticDicomFixture.CreateImage(
             SyntheticDicomFixture.CtSopClass, "CT", "1.2.826.0.1.3680043.10.555.1", "1.2.826.0.1.3680043.10.555.1.1", "1.2.826.0.1.3680043.10.555.1.1.1");
 
-        var header = _parser.Parse("src-1", "ct/1.dcm", bytes);
+        var header = _parser.Parse("src-1", SourceKind.Folder, "ct/1.dcm", bytes);
 
         Assert.Equal("src-1", header.SourceId);
         Assert.Equal(SourceKind.Folder, header.Source);
@@ -38,8 +39,8 @@ public sealed class DicomInstanceParserTests
         var bytes = SyntheticDicomFixture.CreateImage(
             SyntheticDicomFixture.MrSopClass, "MR", "1.2.826.0.1.3680043.10.555.2", "1.2.826.0.1.3680043.10.555.2.1", "1.2.826.0.1.3680043.10.555.2.1.1");
 
-        var first = _parser.Parse("a", "mr.dcm", bytes);
-        var second = _parser.Parse("b", "mr.dcm", bytes);
+        var first = _parser.Parse("a", SourceKind.Folder, "mr.dcm", bytes);
+        var second = _parser.Parse("b", SourceKind.Folder, "mr.dcm", bytes);
 
         Assert.Equal(first.ChecksumSha256, second.ChecksumSha256);
         Assert.Equal(64, first.ChecksumSha256.Length);
@@ -52,7 +53,7 @@ public sealed class DicomInstanceParserTests
             "1.2.826.0.1.3680043.10.555.3", "1.2.826.0.1.3680043.10.555.3.1", "1.2.826.0.1.3680043.10.555.3.1.9",
             "1.2.826.0.1.3680043.10.555.3.1.1", "1.2.826.0.1.3680043.10.555.3.1.2");
 
-        var header = _parser.Parse("src-rtss", "rtss.dcm", bytes);
+        var header = _parser.Parse("src-rtss", SourceKind.Folder, "rtss.dcm", bytes);
 
         Assert.Equal(SyntheticDicomFixture.RtStructureSetSopClass, header.SopClassUid);
         Assert.Contains("1.2.826.0.1.3680043.10.555.3.1.1", header.ReferencedSopInstanceUids);
@@ -66,7 +67,7 @@ public sealed class DicomInstanceParserTests
             "1.2.826.0.1.3680043.10.555.4", "1.2.826.0.1.3680043.10.555.4.1", "1.2.826.0.1.3680043.10.555.4.1.1",
             "1.2.826.0.1.3680043.10.555.3.1.9");
 
-        var header = _parser.Parse("src-plan", "plan.dcm", bytes);
+        var header = _parser.Parse("src-plan", SourceKind.Folder, "plan.dcm", bytes);
 
         Assert.Equal(SyntheticDicomFixture.RtPlanSopClass, header.SopClassUid);
         Assert.Contains("1.2.826.0.1.3680043.10.555.3.1.9", header.ReferencedSopInstanceUids);
@@ -79,7 +80,7 @@ public sealed class DicomInstanceParserTests
             "1.2.826.0.1.3680043.10.555.5", "1.2.826.0.1.3680043.10.555.5.1", "1.2.826.0.1.3680043.10.555.5.1.1",
             "1.2.826.0.1.3680043.10.555.4.1.1");
 
-        var header = _parser.Parse("src-dose", "dose.dcm", bytes);
+        var header = _parser.Parse("src-dose", SourceKind.Folder, "dose.dcm", bytes);
 
         Assert.Equal(SyntheticDicomFixture.RtDoseSopClass, header.SopClassUid);
         Assert.Contains("1.2.826.0.1.3680043.10.555.4.1.1", header.ReferencedSopInstanceUids);
@@ -90,7 +91,7 @@ public sealed class DicomInstanceParserTests
     {
         var bytes = "not a dicom file"u8.ToArray();
 
-        var header = _parser.Parse("src-bad", "bad.dcm", bytes);
+        var header = _parser.Parse("src-bad", SourceKind.Folder, "bad.dcm", bytes);
 
         Assert.Equal("src-bad", header.SourceId);
         Assert.Contains(header.Diagnostics, diagnostic => diagnostic.Code == "dicom.parse_failed");

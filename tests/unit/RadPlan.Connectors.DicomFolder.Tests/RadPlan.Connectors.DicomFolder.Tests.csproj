@@ -15,6 +15,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\..\..\connectors\dicom-common\RadPlan.Connectors.DicomCommon.csproj" />
     <ProjectReference Include="..\..\..\connectors\dicom-folder\RadPlan.Connectors.DicomFolder.csproj" />
     <ProjectReference Include="..\..\..\src\Modules\Interoperability\RadPlan.Modules.Interoperability.Contracts\RadPlan.Modules.Interoperability.Contracts.csproj" />
   </ItemGroup>

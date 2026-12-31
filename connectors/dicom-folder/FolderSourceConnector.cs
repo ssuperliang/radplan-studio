@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using RadPlan.Connectors.DicomCommon;
 using RadPlan.Modules.Interoperability.Contracts.Connectors;
 
 namespace RadPlan.Connectors.DicomFolder;
@@ -84,7 +85,7 @@ public sealed class FolderSourceConnector : ISourceConnector
         SourceDiscoveryRequest? request,
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
-        FolderConnectorBootstrap.EnsureInitialized();
+        DicomConnectorBootstrap.EnsureInitialized();
 
         var root = string.IsNullOrWhiteSpace(request?.Scope) ? _options.RootPath : request.Scope;
         var scanner = new DicomFolderScanner();
@@ -127,7 +128,7 @@ public sealed class FolderSourceConnector : ISourceConnector
             }
 
             var sourceId = Guid.NewGuid().ToString("N");
-            var header = _parser.Parse(sourceId, entry.RelativePath, bytes);
+            var header = _parser.Parse(sourceId, SourceKind.Folder, entry.RelativePath, bytes);
             var summary = ToSummary(header);
 
             var result = _registry.Register(new RegistryEntry(summary, fullPath, header.SopInstanceUid ?? string.Empty, header.ChecksumSha256));
@@ -166,7 +167,7 @@ public sealed class FolderSourceConnector : ISourceConnector
     public async Task<DicomFetchResult> FetchAsync(DicomFetchRequest request, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
-        FolderConnectorBootstrap.EnsureInitialized();
+        DicomConnectorBootstrap.EnsureInitialized();
 
         var entry = _registry.FindFirst(request.StudyInstanceUid, request.SeriesInstanceUid, request.SopInstanceUid);
         if (entry is null)
@@ -176,7 +177,7 @@ public sealed class FolderSourceConnector : ISourceConnector
         }
 
         var bytes = await File.ReadAllBytesAsync(entry.FilePath, cancellationToken).ConfigureAwait(false);
-        var header = _parser.Parse(entry.Summary.SourceId, entry.FilePath, bytes);
+        var header = _parser.Parse(entry.Summary.SourceId, SourceKind.Folder, entry.FilePath, bytes);
 
         if (_options.VerifyChecksumOnFetch && !string.Equals(header.ChecksumSha256, entry.ChecksumSha256, StringComparison.Ordinal))
         {

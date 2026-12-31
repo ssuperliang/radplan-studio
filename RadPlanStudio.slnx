@@ -47,7 +47,9 @@
     <Project Path="src/Modules/Workspace/RadPlan.Modules.Workspace/RadPlan.Modules.Workspace.csproj" />
   </Folder>
   <Folder Name="/connectors/">
+    <Project Path="connectors/dicom-common/RadPlan.Connectors.DicomCommon.csproj" />
     <Project Path="connectors/dicom-folder/RadPlan.Connectors.DicomFolder.csproj" />
+    <Project Path="connectors/dimse/RadPlan.Connectors.Dimse.csproj" />
   </Folder>
   <Folder Name="/tests/" />
   <Folder Name="/tests/contract/">
@@ -65,5 +67,6 @@
     <Project Path="tests/unit/RadPlan.Capabilities.Tests/RadPlan.Capabilities.Tests.csproj" />
     <Project Path="tests/unit/RadPlan.Contracts.Tests/RadPlan.Contracts.Tests.csproj" />
     <Project Path="tests/unit/RadPlan.Connectors.DicomFolder.Tests/RadPlan.Connectors.DicomFolder.Tests.csproj" />
+    <Project Path="tests/unit/RadPlan.Connectors.Dimse.Tests/RadPlan.Connectors.Dimse.Tests.csproj" />
   </Folder>
 </Solution>

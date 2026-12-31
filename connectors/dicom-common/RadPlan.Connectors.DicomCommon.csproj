@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>RadPlan.Connectors.DicomCommon</AssemblyName>
+    <RootNamespace>RadPlan.Connectors.DicomCommon</RootNamespace>
+    <Description>Shared DICOM parsing utilities for the connector adapters (Part 10 detection, header extraction, content hashing, encoding bootstrap).</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="fo-dicom" Version="5.2.6" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Modules\Interoperability\RadPlan.Modules.Interoperability.Contracts\RadPlan.Modules.Interoperability.Contracts.csproj" />
+  </ItemGroup>
+
+</Project>

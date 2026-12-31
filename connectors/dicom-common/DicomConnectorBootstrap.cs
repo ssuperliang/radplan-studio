@@ -1,13 +1,13 @@
 using System.Text;
 
-namespace RadPlan.Connectors.DicomFolder;
+namespace RadPlan.Connectors.DicomCommon;
 
 /// <summary>
-/// Process-wide DICOM library bootstrap for the folder connector. fo-dicom requires a registered
-/// <see cref="CodePagesEncodingProvider"/> to decode non-ASCII DICOM text (ISO 2022 single-byte
-/// character sets). Registration is idempotent and cheap.
+/// Process-wide DICOM library bootstrap shared by all connector adapters. fo-dicom requires a
+/// registered <see cref="CodePagesEncodingProvider"/> to decode non-ASCII DICOM text (ISO 2022
+/// single-byte character sets). Registration is idempotent and cheap.
 /// </summary>
-public static class FolderConnectorBootstrap
+public static class DicomConnectorBootstrap
 {
     private static readonly object Gate = new();
     private static bool _initialized;
