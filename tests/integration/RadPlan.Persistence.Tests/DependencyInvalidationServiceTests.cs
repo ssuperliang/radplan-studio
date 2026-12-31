@@ -43,11 +43,14 @@ public sealed class DependencyInvalidationServiceTests
 
         var rtssDraft = await revisions.CreateDraftAsync(
             Author, rtss, Hash1,
-            [new RevisionProvenanceDraft(ClinicalProvenanceEntryType.ClinicalRevision, ReferencedRevisionId: imageRev1.RevisionId)]);
+            [
+                new RevisionProvenanceDraft(ClinicalProvenanceEntryType.ClinicalRevision, ReferencedRevisionId: imageRev1.RevisionId),
+                ClinicalTestSupport.SchemaMarker(),
+            ]);
         await dependencies.RecordDependencyAsync(Author, rtssDraft.RevisionId, imageRev1.RevisionId, ClinicalDependencyKind.Contour);
         await revisions.ApproveAsync(Approver, rtssDraft.RevisionId);
 
-        var doseRev1 = await revisions.CreateDraftAsync(Author, dose, Hash1, []);
+        var doseRev1 = await revisions.CreateDraftAsync(Author, dose, Hash1, [ClinicalTestSupport.SchemaMarker()]);
         await dependencies.RecordDependencyAsync(Author, doseRev1.RevisionId, rtssDraft.RevisionId, ClinicalDependencyKind.Dose);
         await revisions.ApproveAsync(Approver, doseRev1.RevisionId);
 
@@ -94,11 +97,14 @@ public sealed class DependencyInvalidationServiceTests
 
         var rtssDraft = await revisions.CreateDraftAsync(
             Author, rtss, Hash1,
-            [new RevisionProvenanceDraft(ClinicalProvenanceEntryType.ClinicalRevision, ReferencedRevisionId: imageRev1.RevisionId)]);
+            [
+                new RevisionProvenanceDraft(ClinicalProvenanceEntryType.ClinicalRevision, ReferencedRevisionId: imageRev1.RevisionId),
+                ClinicalTestSupport.SchemaMarker(),
+            ]);
         await dependencies.RecordDependencyAsync(Author, rtssDraft.RevisionId, imageRev1.RevisionId, ClinicalDependencyKind.Contour);
         await revisions.ApproveAsync(Approver, rtssDraft.RevisionId);
 
-        var doseRev1 = await revisions.CreateDraftAsync(Author, dose, Hash1, []);
+        var doseRev1 = await revisions.CreateDraftAsync(Author, dose, Hash1, [ClinicalTestSupport.SchemaMarker()]);
         await dependencies.RecordDependencyAsync(Author, doseRev1.RevisionId, rtssDraft.RevisionId, ClinicalDependencyKind.Dose);
         await revisions.ApproveAsync(Approver, doseRev1.RevisionId);
 
@@ -136,7 +142,7 @@ public sealed class DependencyInvalidationServiceTests
         var plan = (await graph.RegisterObjectAsync(Author, patient, ClinicalObjectKind.Plan, "Plan P1")).ObjectId;
 
         var imageRev1 = await ApprovedRevisionAsync(revisions, series, Hash1);
-        var draft = await revisions.CreateDraftAsync(Author, plan, Hash1, []);
+        var draft = await revisions.CreateDraftAsync(Author, plan, Hash1, [ClinicalTestSupport.SchemaMarker()]);
 
         // Dependencies on unapproved upstream revisions are refused.
         var unapprovedUpstream = await Record.ExceptionAsync(
@@ -154,7 +160,7 @@ public sealed class DependencyInvalidationServiceTests
         // Invalidation requires an actually approved revision.
         var notApproved = await Record.ExceptionAsync(
             () => dependencies.InvalidateOnApprovalAsync(Approver, Guid.NewGuid()));
-        Assert.IsType<InvalidOperationException>(notApproved);
+        Assert.IsType<ClinicalNotFoundException>(notApproved);
     }
 
     [Fact]
@@ -201,9 +207,11 @@ public sealed class DependencyInvalidationServiceTests
         string contentHash,
         Guid? provenanceRevisionId = null)
     {
-        var provenance = provenanceRevisionId is null
-            ? []
-            : new List<RevisionProvenanceDraft> { new(ClinicalProvenanceEntryType.ClinicalRevision, ReferencedRevisionId: provenanceRevisionId) };
+        var provenance = new List<RevisionProvenanceDraft> { ClinicalTestSupport.SchemaMarker() };
+        if (provenanceRevisionId is not null)
+        {
+            provenance.Insert(0, new RevisionProvenanceDraft(ClinicalProvenanceEntryType.ClinicalRevision, ReferencedRevisionId: provenanceRevisionId));
+        }
         var revision = await revisions.CreateDraftAsync(Author, objectId, contentHash, provenance);
         await revisions.ApproveAsync(Approver, revision.RevisionId);
         return revision;

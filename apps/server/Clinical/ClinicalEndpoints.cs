@@ -1,5 +1,6 @@
 using System.Net.Http.Headers;
 using System.Diagnostics;
+using Microsoft.EntityFrameworkCore;
 using RadPlan.Audit;
 using RadPlan.Contracts.Audit;
 using RadPlan.Contracts.Errors;
@@ -36,8 +37,15 @@ public static class ClinicalEndpoints
                 RevisionRoute,
                 async (Guid revisionId, ClinicalRevisionService revisions, CancellationToken cancellationToken) =>
                 {
-                    var snapshot = await revisions.GetRevisionAsync(revisionId, cancellationToken).ConfigureAwait(false);
-                    return Results.Extensions.OkWithETag(ToRevisionView(snapshot), snapshot.RevisionToken);
+                    try
+                    {
+                        var snapshot = await revisions.GetRevisionAsync(revisionId, cancellationToken).ConfigureAwait(false);
+                        return Results.Extensions.OkWithETag(ToRevisionView(snapshot), snapshot.RevisionToken);
+                    }
+                    catch (ClinicalNotFoundException exception)
+                    {
+                        return Problem(StatusCodes.Status404NotFound, "Not Found", detail: exception.Message, code: RadPlanErrorCodes.NotFound);
+                    }
                 })
             .RequirePermission(PermissionKeys.PlanRead)
             .WithName("GetClinicalRevision")
@@ -80,11 +88,20 @@ public static class ClinicalEndpoints
                     {
                         return ValidationProblem("contentHash", "contentHash is required (SHA-256 hex digest of the canonical draft content).");
                     }
-
-                    var objectId = await ResolveObjectIdAsync(revisions, revisionId, cancellationToken).ConfigureAwait(false);
-                    if (objectId is null)
+                    if (!IsContentHash(request.ContentHash))
                     {
-                        return Problem(StatusCodes.Status404NotFound, "Not Found", detail: $"Revision {revisionId} does not exist.", code: RadPlanErrorCodes.NotFound);
+                        return ValidationProblem("contentHash", "contentHash must be a SHA-256 hex digest (64 hexadecimal characters).");
+                    }
+
+                    // Review fix F3: unknown revisions map by exception type (no string matching).
+                    Guid objectId;
+                    try
+                    {
+                        objectId = (await revisions.GetRevisionAsync(revisionId, cancellationToken).ConfigureAwait(false)).ObjectId;
+                    }
+                    catch (ClinicalNotFoundException exception)
+                    {
+                        return Problem(StatusCodes.Status404NotFound, "Not Found", detail: exception.Message, code: RadPlanErrorCodes.NotFound);
                     }
 
                     // Historical (legacy) revisions are read-only: never edited in place; the only
@@ -93,15 +110,15 @@ public static class ClinicalEndpoints
                     {
                         await compatibility.EnsureEditableAsync(revisionId, cancellationToken).ConfigureAwait(false);
                     }
-                    catch (InvalidOperationException exception)
+                    catch (ClinicalConflictException exception)
                     {
                         return Problem(
                             StatusCodes.Status409Conflict, "Conflict",
                             detail: exception.Message,
-                            code: RadPlanErrorCodes.LegacyRevisionReadOnly);
+                            code: exception.ProblemCode);
                     }
 
-                    var leaseCheck = await leases.EnsureWritableByAsync(actor, objectId.Value, cancellationToken).ConfigureAwait(false);
+                    var leaseCheck = await leases.EnsureWritableByAsync(actor, objectId, cancellationToken).ConfigureAwait(false);
                     if (!leaseCheck.Writable)
                     {
                         await AppendAuditAsync(
@@ -125,9 +142,18 @@ public static class ClinicalEndpoints
                             });
                     }
 
-                    var result = await revisions
-                        .UpdateDraftContentAsync(actor, revisionId, request.ContentHash, expectedToken, cancellationToken)
-                        .ConfigureAwait(false);
+                    DraftContentUpdateResult result;
+                    try
+                    {
+                        result = await revisions
+                            .UpdateDraftContentAsync(actor, revisionId, request.ContentHash, expectedToken, cancellationToken)
+                            .ConfigureAwait(false);
+                    }
+                    catch (ArgumentException exception)
+                    {
+                        // Malformed content hash reaching the rule validation (review fix F3).
+                        return ValidationProblem("contentHash", exception.Message);
+                    }
 
                     if (result.Outcome == DraftContentUpdateOutcome.NotFound)
                     {
@@ -180,7 +206,9 @@ public static class ClinicalEndpoints
             .ProducesProblem(StatusCodes.Status428PreconditionRequired)
             .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
 
-        // ---- Approval: ApproveAsync + InvalidateOnApprovalAsync in the same request, then audit. ----
+        // ---- Approval: approve → invalidate → audit inside ONE database transaction (review
+        //      fix F2, entry-review D5): any failure rolls the whole approval back, so the audit
+        //      trail can never show a gap for a committed approval. ----
         endpoints.MapPost(
                 RevisionApprovalRoute,
                 async (
@@ -189,28 +217,47 @@ public static class ClinicalEndpoints
                     ICurrentUser currentUser,
                     ClinicalRevisionService revisions,
                     DependencyInvalidationService invalidation,
+                    IDbContextFactory<RadPlan.Persistence.RadPlanDbContext> contextFactory,
                     IAuditTrail auditTrail,
                     CancellationToken cancellationToken) =>
                 {
                     var requestingActor = RequireActor(currentUser);
                     var actor = new ClinicalActor(requestingActor.Identity, requestingActor.Role, justification: request?.Justification);
 
+                    await using var context = await contextFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
+                    await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+
                     try
                     {
-                        var transition = await revisions.ApproveAsync(actor, revisionId, request?.Justification, cancellationToken).ConfigureAwait(false);
+                        var transition = await revisions
+                            .ApproveAsync(actor, revisionId, request?.Justification, context, cancellationToken)
+                            .ConfigureAwait(false);
                         var invalidationResult = await invalidation
-                            .InvalidateOnApprovalAsync(actor, revisionId, cancellationToken)
+                            .InvalidateOnApprovalAsync(actor, revisionId, context, cancellationToken)
                             .ConfigureAwait(false);
 
-                        await AppendAuditAsync(
-                            auditTrail, AuditActions.ClinicalRevisionApproved, "ok", actor,
-                            targetObjectId: revisionId.ToString(), targetRevision: transition.RevisionToken,
-                            new Dictionary<string, object?>
+                        // Same-transaction audit append (never commits itself): the approval row,
+                        // the invalidation and the compliance evidence commit atomically.
+                        await auditTrail.AppendAsync(
+                            new AuditEventDraft
                             {
-                                ["stale_results"] = invalidationResult.NewlyStaleCount,
-                                ["invalidation_waves"] = invalidationResult.Waves,
+                                Action = AuditActions.ClinicalRevisionApproved,
+                                ActorIdentity = actor.Identity,
+                                ActorRole = actor.Role,
+                                Outcome = "ok",
+                                TargetObjectId = revisionId.ToString(),
+                                TargetRevision = transition.RevisionToken,
+                                Justification = actor.Justification,
+                                Payload = new Dictionary<string, object?>
+                                {
+                                    ["stale_results"] = invalidationResult.NewlyStaleCount,
+                                    ["invalidation_waves"] = invalidationResult.Waves,
+                                },
                             },
+                            context,
                             cancellationToken).ConfigureAwait(false);
+
+                        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
 
                         return Results.Ok(new ClinicalApprovalResponse(
                             transition.RevisionId,
@@ -219,18 +266,14 @@ public static class ClinicalEndpoints
                             invalidationResult.NewlyStaleCount,
                             invalidationResult.Waves));
                     }
-                    catch (InvalidOperationException exception) when (exception.Message.Contains("does not exist", StringComparison.Ordinal))
+                    catch (ClinicalNotFoundException exception)
                     {
                         return Problem(StatusCodes.Status404NotFound, "Not Found", detail: exception.Message, code: RadPlanErrorCodes.NotFound);
                     }
-                    catch (InvalidOperationException exception) when (exception.Message.Contains("cannot be approved", StringComparison.Ordinal))
+                    catch (ClinicalConflictException exception)
                     {
-                        // Unsupported plan features still recorded in the migration manifest.
-                        return Problem(StatusCodes.Status409Conflict, "Conflict", detail: exception.Message, code: RadPlanErrorCodes.UnsupportedFeaturesPending);
-                    }
-                    catch (InvalidOperationException exception)
-                    {
-                        return Problem(StatusCodes.Status409Conflict, "Conflict", detail: exception.Message, code: RadPlanErrorCodes.Conflict);
+                        // Compatibility/transition guards: the transaction rolls back on dispose.
+                        return Problem(StatusCodes.Status409Conflict, "Conflict", detail: exception.Message, code: exception.ProblemCode);
                     }
                 })
             .RequirePermission(PermissionKeys.PlanApprove)
@@ -252,8 +295,15 @@ public static class ClinicalEndpoints
                     PlanCompatibilityService compatibility,
                     CancellationToken cancellationToken) =>
                 {
-                    var report = await compatibility.DescribeRevisionAsync(revisionId, cancellationToken).ConfigureAwait(false);
-                    return Results.Ok(ToCompatibilityView(report));
+                    try
+                    {
+                        var report = await compatibility.DescribeRevisionAsync(revisionId, cancellationToken).ConfigureAwait(false);
+                        return Results.Ok(ToCompatibilityView(report));
+                    }
+                    catch (ClinicalNotFoundException exception)
+                    {
+                        return Problem(StatusCodes.Status404NotFound, "Not Found", detail: exception.Message, code: RadPlanErrorCodes.NotFound);
+                    }
                 })
             .RequirePermission(PermissionKeys.PlanRead)
             .WithName("GetClinicalRevisionCompatibility")
@@ -299,12 +349,18 @@ public static class ClinicalEndpoints
                                 cancellationToken)
                             .ConfigureAwait(false);
                     }
-                    catch (InvalidOperationException exception) when (exception.Message.Contains("does not exist", StringComparison.Ordinal))
+                    catch (ClinicalNotFoundException exception)
                     {
                         return Problem(StatusCodes.Status404NotFound, "Not Found", detail: exception.Message, code: RadPlanErrorCodes.NotFound);
                     }
+                    catch (ClinicalConflictException exception)
+                    {
+                        // e.g. a reused idempotency key with a different fingerprint (review fix F8).
+                        return Problem(StatusCodes.Status409Conflict, "Conflict", detail: exception.Message, code: exception.ProblemCode);
+                    }
                     catch (ArgumentException exception)
                     {
+                        // Malformed content hash / out-of-bounds unsupported-feature report (review fixes F3/F6).
                         return ValidationProblem("unsupportedFeatures", exception.Message);
                     }
 
@@ -354,7 +410,7 @@ public static class ClinicalEndpoints
                     return state is null
                         ? Results.NoContent()
                         : Results.Ok(new ClinicalEditLeaseView(
-                            state.LeaseId!.Value, state.ObjectId, state.HolderIdentity!, state.AcquiredAt!.Value, state.ExpiresAt!.Value, state.RenewCount));
+                            state.LeaseId!.Value, state.ObjectId, state.HolderIdentity!, state.AcquiredAt!.Value, state.ExpiresAt!.Value, state.RenewCount, state.IsExpired));
                 })
             .RequirePermission(PermissionKeys.PlanRead)
             .WithName("GetClinicalEditLease")
@@ -382,7 +438,7 @@ public static class ClinicalEndpoints
                     {
                         result = await leases.AcquireAsync(actor, objectId, request?.TtlSeconds, cancellationToken).ConfigureAwait(false);
                     }
-                    catch (InvalidOperationException exception) when (exception.Message.Contains("does not exist", StringComparison.Ordinal))
+                    catch (ClinicalNotFoundException exception)
                     {
                         return Problem(StatusCodes.Status404NotFound, "Not Found", detail: exception.Message, code: RadPlanErrorCodes.NotFound);
                     }
@@ -455,6 +511,11 @@ public static class ClinicalEndpoints
                                 StatusCodes.Status409Conflict, "Conflict",
                                 detail: result.Diagnostics[0].Message,
                                 code: RadPlanErrorCodes.EditLeaseNotHeld);
+                        case LeaseRenewalOutcome.ConcurrencyConflict:
+                            return Problem(
+                                StatusCodes.Status409Conflict, "Conflict",
+                                detail: result.Diagnostics[0].Message,
+                                code: RadPlanErrorCodes.Conflict);
                     }
 
                     await AppendAuditAsync(
@@ -554,18 +615,9 @@ public static class ClinicalEndpoints
             .Select(feature => new UnsupportedFeatureView(feature.FeatureCode, feature.Detail))
             .ToList());
 
-    private static async Task<Guid?> ResolveObjectIdAsync(ClinicalRevisionService revisions, Guid revisionId, CancellationToken cancellationToken)
-    {
-        try
-        {
-            var snapshot = await revisions.GetRevisionAsync(revisionId, cancellationToken).ConfigureAwait(false);
-            return snapshot.ObjectId;
-        }
-        catch (InvalidOperationException)
-        {
-            return null;
-        }
-    }
+    /// <summary>SHA-256 shape check mirroring <see cref="ClinicalRevisionRules.RequireContentHash"/> (review fix F3: validate before the service throws).</summary>
+    private static bool IsContentHash(string value) =>
+        value.Length == 64 && value.All(char.IsAsciiHexDigit);
 
     private static ClinicalActor RequireActor(ICurrentUser currentUser)
     {

@@ -195,7 +195,10 @@ public sealed class ClinicalRevisionEndpointTests
                     new ClinicalActor("seed@example.org"),
                     upstreamObject,
                     ClinicalTestHarness.ContentHashV2,
-                    [new RevisionProvenanceDraft(ClinicalProvenanceEntryType.Artifact, ArtifactSha256: ClinicalTestHarness.ContentHashV2, Detail: "edited plan content")]);
+                    [
+                        new RevisionProvenanceDraft(ClinicalProvenanceEntryType.Artifact, ArtifactSha256: ClinicalTestHarness.ContentHashV2, Detail: "edited plan content"),
+                        ClinicalTestHarness.SchemaMarker(),
+                    ]);
             upstreamRevisionTwo = draft.RevisionId;
         }
 

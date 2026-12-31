@@ -39,7 +39,12 @@ public static class DependencyInvalidationRules
 
     /// <summary>Complete plan for one propagation/reconciliation run.</summary>
     /// <param name="Decisions">Target status per edge; edges keep their current state when unchanged.</param>
-    /// <param name="Waves">Number of propagation waves executed (0 when nothing is stale).</param>
+    /// <param name="Waves">
+    /// Number of *transitive* propagation rounds executed (review fix F8, fixed semantics): the
+    /// direct currency evaluation is round 0 and is not counted, so a directly superseded edge
+    /// with no transitive downstream reports <c>0</c>; each additional frontier round that stales
+    /// further dependents counts as one wave.
+    /// </param>
     public sealed record InvalidationPlan(
         IReadOnlyList<InvalidationDecision> Decisions,
         int Waves);

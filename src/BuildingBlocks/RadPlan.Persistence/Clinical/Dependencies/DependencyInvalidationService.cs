@@ -127,22 +127,50 @@ public sealed class DependencyInvalidationService
     /// older revisions of the same upstream object stale (reason <c>upstream_superseded</c>) and
     /// propagates transitively. Idempotent; safe to re-run.
     /// </summary>
+    public Task<InvalidationApplicationResult> InvalidateOnApprovalAsync(
+        ClinicalActor actor,
+        Guid newlyApprovedRevisionId,
+        CancellationToken cancellationToken = default) =>
+        InvalidateOnApprovalAsync(actor, newlyApprovedRevisionId, context: null, cancellationToken);
+
+    /// <summary>
+    /// Invalidation on the caller's already-open <paramref name="context"/> (review fix F2): no
+    /// commit, no transaction of its own — the caller owns the transaction so approval,
+    /// invalidation and the audit event commit atomically (entry-review D5). Pass <c>null</c>
+    /// (or use the parameterless overload) to let the service run standalone.
+    /// </summary>
     public async Task<InvalidationApplicationResult> InvalidateOnApprovalAsync(
         ClinicalActor actor,
         Guid newlyApprovedRevisionId,
+        RadPlanDbContext? context,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(actor);
 
-        await using var context = await _contextFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
+        if (context is not null)
+        {
+            return await InvalidateOnContextAsync(actor, newlyApprovedRevisionId, context, cancellationToken).ConfigureAwait(false);
+        }
+
+        await using var owned = await _contextFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
+        return await InvalidateOnContextAsync(actor, newlyApprovedRevisionId, owned, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<InvalidationApplicationResult> InvalidateOnContextAsync(
+        ClinicalActor actor,
+        Guid newlyApprovedRevisionId,
+        RadPlanDbContext context,
+        CancellationToken cancellationToken)
+    {
         var approvedRevision = await context.ClinicalRevisions
             .AsNoTracking()
             .SingleOrDefaultAsync(row => row.RevisionId == newlyApprovedRevisionId, cancellationToken)
             .ConfigureAwait(false)
-            ?? throw new InvalidOperationException($"Revision {newlyApprovedRevisionId} does not exist.");
+            ?? throw new ClinicalNotFoundException($"Revision {newlyApprovedRevisionId} does not exist.");
         if (approvedRevision.Status != ClinicalRevisionStatus.Approved)
         {
-            throw new InvalidOperationException(
+            throw new ClinicalConflictException(
+                RadPlan.Contracts.Errors.RadPlanErrorCodes.Conflict,
                 $"Revision {newlyApprovedRevisionId} is not approved (status {approvedRevision.Status}); invalidation follows approval.");
         }
 

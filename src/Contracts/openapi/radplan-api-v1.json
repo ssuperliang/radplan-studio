@@ -422,6 +422,61 @@
         ]
       }
     },
+    "/api/v1/diagnostics/operations/stale-reconcile": {
+      "post": {
+        "tags": [
+          "Diagnostics"
+        ],
+        "operationId": "ReconcileClinicalStaleState",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StaleReconcileResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
     "/api/v1/artifacts/{sha256}/access-tokens": {
       "post": {
         "tags": [
@@ -1842,7 +1897,8 @@
           "holderIdentity",
           "acquiredAt",
           "expiresAt",
-          "renewCount"
+          "renewCount",
+          "isExpired"
         ],
         "type": "object",
         "properties": {
@@ -1872,6 +1928,9 @@
               "string"
             ],
             "format": "int32"
+          },
+          "isExpired": {
+            "type": "boolean"
           }
         }
       },
@@ -2427,6 +2486,40 @@
             "items": {
               "type": "string"
             }
+          }
+        }
+      },
+      "StaleReconcileResponse": {
+        "required": [
+          "newlyStale",
+          "restoredCurrent",
+          "waves"
+        ],
+        "type": "object",
+        "properties": {
+          "newlyStale": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "restoredCurrent": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "waves": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
           }
         }
       },

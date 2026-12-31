@@ -181,8 +181,8 @@ public sealed class PatientIdentityServiceTests
         Assert.Equal(series.SeriesId, existingSeries.SeriesId);
 
         var missingStudy = await Record.ExceptionAsync(() => service.CreateSeriesAsync(Actor, Guid.NewGuid(), SeriesUid + ".9", "CT"));
-        Assert.IsType<InvalidOperationException>(missingStudy);
-        Assert.Contains("does not exist", ((InvalidOperationException)missingStudy).Message, StringComparison.Ordinal);
+        Assert.IsType<ClinicalNotFoundException>(missingStudy);
+        Assert.Contains("does not exist", ((ClinicalNotFoundException)missingStudy).Message, StringComparison.Ordinal);
 
         var badUid = await Record.ExceptionAsync(() => service.CreateStudyAsync(Actor, patient.PatientId!.Value, "not-a-uid"));
         Assert.IsType<ArgumentException>(badUid);

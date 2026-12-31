@@ -27,6 +27,12 @@ internal static class ClinicalTestHarness
     public static string PhysicianToken(string subject = "physician-1") =>
         TestAuthentication.CreateToken(subject: subject, roles: ["physician"]);
 
+    /// <summary>Current-schema provenance marker draft, in lockstep with <see cref="HistoricalPlanRules"/>.</summary>
+    public static RevisionProvenanceDraft SchemaMarker() =>
+        new(ClinicalProvenanceEntryType.SchemaVersion,
+            ExternalReference: HistoricalPlanRules.CurrentPlanContentSchemaVersion,
+            Detail: HistoricalPlanRules.SchemaVersionProvenanceDetail);
+
     public static HttpClient CreateAuthenticatedClient(WebApplicationFactory<Program> factory, string token)
     {
         var client = factory.CreateClient();

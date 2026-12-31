@@ -58,7 +58,8 @@ public sealed class PlanCompatibilityService
         var (revision, provenance) = await LoadRevisionAsync(revisionId, cancellationToken).ConfigureAwait(false);
         if (HistoricalPlanRules.IsLegacy(provenance))
         {
-            throw new InvalidOperationException(
+            throw new ClinicalConflictException(
+                RadPlan.Contracts.Errors.RadPlanErrorCodes.LegacyRevisionReadOnly,
                 HistoricalPlanRules.DescribeLegacyReadOnly(revisionId, HistoricalPlanRules.FindSchemaVersionMarker(provenance)).Message);
         }
     }
@@ -82,9 +83,26 @@ public sealed class PlanCompatibilityService
         ArgumentNullException.ThrowIfNull(actor);
         ArgumentNullException.ThrowIfNull(unsupportedFeatures);
 
+        // Trust boundary (review fix F6): the unsupported-feature report is client-supplied and
+        // the server cannot verify content semantics here — it is therefore size-bounded and
+        // audit-logged; a closed feature catalog lands with F3.x (docs/architecture/api-contract-conventions.md).
+        if (unsupportedFeatures.Count > HistoricalPlanRules.MaxReportedUnsupportedFeatures)
+        {
+            throw new ArgumentException(
+                $"At most {HistoricalPlanRules.MaxReportedUnsupportedFeatures} unsupported features can be reported per migration; got {unsupportedFeatures.Count}. " +
+                "Report only features the converter could not express, or split the migration.",
+                nameof(unsupportedFeatures));
+        }
+
         foreach (var feature in unsupportedFeatures)
         {
             HistoricalPlanRules.RequireFeatureCode(feature.FeatureCode, nameof(unsupportedFeatures));
+            if (feature.Detail is { Length: > HistoricalPlanRules.MaxUnsupportedFeatureDetailLength })
+            {
+                throw new ArgumentException(
+                    $"The explanation for unsupported feature '{feature.FeatureCode}' exceeds {HistoricalPlanRules.MaxUnsupportedFeatureDetailLength} characters; shorten it.",
+                    nameof(unsupportedFeatures));
+            }
         }
 
         var (_, sourceProvenance) = await LoadRevisionAsync(sourceRevisionId, cancellationToken).ConfigureAwait(false);
@@ -167,7 +185,7 @@ public sealed class PlanCompatibilityService
             .AsNoTracking()
             .SingleOrDefaultAsync(row => row.RevisionId == revisionId, cancellationToken)
             .ConfigureAwait(false)
-            ?? throw new InvalidOperationException($"Revision {revisionId} does not exist.");
+            ?? throw new ClinicalNotFoundException($"Revision {revisionId} does not exist.");
 
         var provenance = await context.RevisionProvenance
             .AsNoTracking()

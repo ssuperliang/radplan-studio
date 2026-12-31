@@ -157,8 +157,8 @@ public sealed class ClinicalEditLeaseServiceTests
         var leases = provider.GetRequiredService<ClinicalEditLeaseService>();
 
         var exception = await Record.ExceptionAsync(() => leases.AcquireAsync(EditorA, Guid.NewGuid()));
-        var invalidOperation = Assert.IsType<InvalidOperationException>(exception);
-        Assert.Contains("does not exist", invalidOperation.Message, StringComparison.Ordinal);
+        var notFound = Assert.IsType<ClinicalNotFoundException>(exception);
+        Assert.Contains("does not exist", notFound.Message, StringComparison.Ordinal);
     }
 
     private static async Task<Guid> CreateObjectAsync(ServiceProvider provider)

@@ -98,6 +98,12 @@ Every service mutation requires an explicit `ClinicalActor` (non-empty identity;
 - Files changed before implementation: this review; `docs/adr/ADR-007-immutable-clinical-revisions-and-dependency-graph.md` (new); `docs/adr/ADR-013-typed-clinical-reference-graph.md` (new); architecture v0.3 §13 table links; `feature.md` and T2.1.1–T2.1.6 task files `Status: In progress`.
 - Follow-ups or release gates: HTTP surface + OpenAPI snapshot + generated client (T2.1.5/T2.1.6); audit-trail wiring on approval endpoints (T2.1.5/T2.1.6); concrete per-domain clinical tables (F2.2–F2.4); PHI-bearing demo data and identity-verification baseline remain release-gated.
 
+## Post-merge review addendum (PR #139, F2.1 review fixes)
+
+- **Trust boundary (unsupported-feature reports):** the migration report is client-supplied and the server cannot verify plan content semantics there; it is therefore size-bounded (≤ 100 feature codes, ≤ 256 characters per detail, rejected with 400 `validation_failed`), audit-logged, and recorded append-only in the manifest so it can never be rewritten away. A closed feature catalog is a follow-up with F3.x.
+- **Approval atomicity (entry-review D5 completed):** approval, downstream invalidation and the audit event commit in ONE database transaction (same-context service overloads + same-transaction audit append); a failing audit sink rolls the whole approval back — the audit trail can never show a gap for a committed approval.
+- **Legacy approval guard (F4):** a revision without the current schema marker (or with an outdated one) can never be approved directly — migration first, keeping the red line "a legacy plan never silently changes clinical meaning".
+
 ## Acceptance mapping
 
 | Task | Acceptance criterion | Evidence plan |

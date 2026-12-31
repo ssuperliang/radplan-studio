@@ -49,9 +49,12 @@ public sealed class PatientIdentityService
         var openConflict = await FindOpenConflictAsync(context, normalizedIssuer, normalizedIdentifier, cancellationToken).ConfigureAwait(false);
         if (openConflict is not null)
         {
+            // PHI redaction (review fix F1): the (issuer, identifier) pair is an MRN-level direct
+            // identifier — logs carry opaque GUIDs only; the full identity stays in the returned
+            // diagnostics (they reach the authorized caller, not the log pipeline).
             _logger.LogWarning(
-                "Refused patient registration for ambiguous identity {Issuer}/{Identifier}; open conflict {ConflictId}",
-                normalizedIssuer, normalizedIdentifier, openConflict.ConflictId);
+                "Refused patient registration for an ambiguous identity (actor {Actor}); open conflict {ConflictId}",
+                actor.Identity, openConflict.ConflictId);
             return new PatientRegistrationResult(
                 PatientRegistrationOutcome.Ambiguous,
                 null,
@@ -93,8 +96,8 @@ public sealed class PatientIdentityService
         });
         await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
 
-        _logger.LogInformation("Registered patient {PatientId} for identity {Issuer}/{Identifier} by {Actor}",
-            patient.PatientId, normalizedIssuer, normalizedIdentifier, actor.Identity);
+        _logger.LogInformation("Registered patient {PatientId} by {Actor}",
+            patient.PatientId, actor.Identity);
         return new PatientRegistrationResult(
             PatientRegistrationOutcome.Created,
             patient.PatientId,
@@ -151,9 +154,11 @@ public sealed class PatientIdentityService
                 context.PatientIdentityConflicts.Add(conflict);
                 await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
 
+                // PHI redaction (review fix F1): opaque IDs only in logs; the identity itself is
+                // never an argument and the placeholder text names no identifier value.
                 _logger.LogWarning(
-                    "Recorded identity conflict {ConflictId} for {Issuer}/{Identifier}: bound to {ExistingPatientId}, claimed by {IncomingPatientId} (actor {Actor})",
-                    conflict.ConflictId, normalizedIssuer, normalizedIdentifier, bound.PatientId, patientId, actor.Identity);
+                    "Recorded identity conflict {ConflictId}: bound to {ExistingPatientId}, claimed by {IncomingPatientId} (actor {Actor})",
+                    conflict.ConflictId, bound.PatientId, patientId, actor.Identity);
                 return new IdentifierAttachmentResult(
                     IdentifierAttachmentOutcome.ConflictRecorded,
                     patientId,
@@ -174,8 +179,8 @@ public sealed class PatientIdentityService
                 });
                 await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
 
-                _logger.LogInformation("Attached identity {Issuer}/{Identifier} to patient {PatientId} by {Actor}",
-                    normalizedIssuer, normalizedIdentifier, patientId, actor.Identity);
+                _logger.LogInformation("Attached identity to patient {PatientId} by {Actor}",
+                    patientId, actor.Identity);
                 return new IdentifierAttachmentResult(IdentifierAttachmentOutcome.Attached, patientId, null, []);
         }
     }
@@ -237,6 +242,26 @@ public sealed class PatientIdentityService
 
         await using var context = await _contextFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
         var (source, target) = await RequireMergePairAsync(context, sourcePatientId, targetPatientId, cancellationToken).ConfigureAwait(false);
+
+        // Review fix F5 (fail closed): a merge must never orphan clinical graph anchors.
+        // Repointing of clinical_objects/studies/series is a dedicated F2.x capability; until it
+        // exists, a patient that already anchors clinical objects or imaging studies refuses the
+        // merge with an actionable diagnostic instead of leaving them attached to a merged
+        // (inactive) patient that can no longer receive clinical data.
+        var sourceHasAnchors = await context.ClinicalObjects.AnyAsync(row => row.PatientId == sourcePatientId, cancellationToken).ConfigureAwait(false)
+            || await context.Studies.AnyAsync(row => row.PatientId == sourcePatientId, cancellationToken).ConfigureAwait(false);
+        var targetHasAnchors = await context.ClinicalObjects.AnyAsync(row => row.PatientId == targetPatientId, cancellationToken).ConfigureAwait(false)
+            || await context.Studies.AnyAsync(row => row.PatientId == targetPatientId, cancellationToken).ConfigureAwait(false);
+        if (sourceHasAnchors || targetHasAnchors)
+        {
+            var anchoredSide = sourceHasAnchors && targetHasAnchors
+                ? "both the source and the target patient"
+                : sourceHasAnchors ? "the source patient" : "the target patient";
+            throw new ClinicalConflictException(
+                RadPlan.Contracts.Errors.RadPlanErrorCodes.Conflict,
+                $"Merge refused: {anchoredSide} anchors clinical objects or imaging studies. " +
+                "Merging would leave those anchors attached to an inactive patient; re-point the clinical graph to the surviving patient first (dedicated repoint capability is planned with F2.x), then merge the identity records.");
+        }
 
         var diagnostics = new List<ClinicalDiagnostic>();
         var now = _timeProvider.GetUtcNow();
@@ -318,7 +343,7 @@ public sealed class PatientIdentityService
         await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
 
         _logger.LogInformation(
-            "Merged patient {SourcePatientId} into {TargetPatientId} by {Actor}: {Identifiers} identifiers repointed, {Courses} courses repointed, {Conflicts} conflicts resolved",
+            "Merged patient {SourcePatientId} into {TargetPatientId} by {Actor}: {RepointedCount} identifiers repointed, {CourseCount} courses repointed, {ConflictCount} conflicts resolved",
             sourcePatientId, targetPatientId, actor.Identity, repointedIdentifiers, repointedCourses, openConflicts.Count);
         return new PatientMergeResult(
             sourcePatientId,
@@ -451,8 +476,8 @@ public sealed class PatientIdentityService
         context.Courses.Add(course);
         await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
 
-        _logger.LogInformation("Registered course {CourseId} ('{Label}') for patient {PatientId} by {Actor}",
-            course.CourseId, normalizedLabel, patientId, actor.Identity);
+        _logger.LogInformation("Registered course {CourseId} for patient {PatientId} by {Actor}",
+            course.CourseId, patientId, actor.Identity);
         return new CourseRegistrationResult(course.CourseId, []);
     }
 
@@ -499,8 +524,10 @@ public sealed class PatientIdentityService
         context.Studies.Add(study);
         await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
 
-        _logger.LogInformation("Registered study {StudyId} ({StudyInstanceUid}) for patient {PatientId} by {Actor}",
-            study.StudyId, normalizedUid, patientId, actor.Identity);
+        // PHI redaction (review fix F1): DICOM instance UIDs are externally linkable identifiers —
+        // logs carry the opaque study GUID only.
+        _logger.LogInformation("Registered study {StudyId} for patient {PatientId} by {Actor}",
+            study.StudyId, patientId, actor.Identity);
         return new StudyRegistrationResult(StudyRegistrationOutcome.Created, study.StudyId, []);
     }
 
@@ -533,8 +560,27 @@ public sealed class PatientIdentityService
                 [new ClinicalDiagnostic("patient_identity.series_already_registered", $"Series {normalizedUid} is already registered.")]);
         }
 
-        _ = await context.Studies.FindAsync(new object[] { studyId }, cancellationToken).ConfigureAwait(false)
-            ?? throw new InvalidOperationException($"Study {studyId} does not exist; series must be registered under an existing study.");
+        var study = await context.Studies.AsNoTracking().SingleOrDefaultAsync(row => row.StudyId == studyId, cancellationToken).ConfigureAwait(false)
+            ?? throw new ClinicalNotFoundException($"Study {studyId} does not exist; series must be registered under an existing study.");
+
+        // Review fix F5: transitive patient-currency check. The study's owning patient must be
+        // active — after a merge the source patient is inactive/merged, so no further clinical
+        // data (series) can silently accumulate under the retired anchor. (Covers rows created
+        // before the merge guard existed or through direct data operations.)
+        var owningPatient = await context.Patients.AsNoTracking().SingleOrDefaultAsync(row => row.PatientId == study.PatientId, cancellationToken).ConfigureAwait(false);
+        if (owningPatient is null)
+        {
+            throw new ClinicalConflictException(
+                RadPlan.Contracts.Errors.RadPlanErrorCodes.Conflict,
+                $"Study {studyId} references patient {study.PatientId} which does not exist; the imaging anchor graph is inconsistent.");
+        }
+
+        if (owningPatient.Status != PatientStatus.Active)
+        {
+            throw new ClinicalConflictException(
+                RadPlan.Contracts.Errors.RadPlanErrorCodes.Conflict,
+                $"Study {studyId} belongs to patient {study.PatientId} which is not active (status {owningPatient.Status}); series cannot be added to studies of inactive or merged patients. Re-point the study to the surviving patient first.");
+        }
 
         var series = new SeriesRecord
         {
@@ -549,8 +595,10 @@ public sealed class PatientIdentityService
         context.Series.Add(series);
         await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
 
-        _logger.LogInformation("Registered series {SeriesId} ({SeriesInstanceUid}, modality {Modality}) under study {StudyId} by {Actor}",
-            series.SeriesId, normalizedUid, normalizedModality, studyId, actor.Identity);
+        // PHI redaction (review fix F1): the series UID is externally linkable — logs carry the
+        // opaque series/study GUIDs only.
+        _logger.LogInformation("Registered series {SeriesId} (modality {Modality}) under study {StudyId} by {Actor}",
+            series.SeriesId, normalizedModality, studyId, actor.Identity);
         return new SeriesRegistrationResult(SeriesRegistrationOutcome.Created, series.SeriesId, []);
     }
 

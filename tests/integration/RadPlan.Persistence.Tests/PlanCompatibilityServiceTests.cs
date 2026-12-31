@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using RadPlan.Contracts.Errors;
 using RadPlan.Persistence.Clinical;
 using Xunit;
 
@@ -108,9 +109,10 @@ public sealed class PlanCompatibilityServiceTests
 
         // Approval is refused while the report is pending, with every pending feature named.
         var refused = await Record.ExceptionAsync(() => revisions.ApproveAsync(Author, migrated.RevisionId, "premature approval"));
-        var invalidOperation = Assert.IsType<InvalidOperationException>(refused);
-        Assert.Contains("cannot be approved", invalidOperation.Message, StringComparison.Ordinal);
-        Assert.Contains("'mlc.dynamics'", invalidOperation.Message, StringComparison.Ordinal);
+        var pendingConflict = Assert.IsType<ClinicalConflictException>(refused);
+        Assert.Equal(RadPlanErrorCodes.UnsupportedFeaturesPending, pendingConflict.ProblemCode);
+        Assert.Contains("cannot be approved", pendingConflict.Message, StringComparison.Ordinal);
+        Assert.Contains("'mlc.dynamics'", pendingConflict.Message, StringComparison.Ordinal);
 
         // Resolution path: re-migrate the SAME legacy source without the feature → the new draft
         // has no pending report and approves; the legacy original is still untouched.

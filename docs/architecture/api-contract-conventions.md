@@ -44,6 +44,10 @@ Clinical concurrency and locking (F2.1 T2.1.5) add four codes: `precondition_req
 
 Historical plan compatibility (F2.1 T2.1.6) adds two codes: `legacy_revision_read_only` (409 — a revision without the current plan content schema marker is read-only; edit by migrating into a new draft revision) and `unsupported_features_pending` (409 — approval refused because the revision manifest still reports unsupported plan features; the report is structured, API-visible via the compatibility endpoint and can never be rewritten away because provenance is append-only).
 
+Trust boundary for migration reports (F2.1 review): the `unsupportedFeatures` array on `POST /api/v1/clinical/revisions/{id}/compatibility/migration` is client-supplied and the server cannot verify plan content semantics there — it is therefore size-bounded (at most 100 feature codes per report, at most 256 characters per detail) and a violation is rejected with 400 `validation_failed`; the accepted report is then recorded append-only in the manifest and audit-logged. A closed feature catalog lands with F3.x.
+
+Stale-state recovery (F2.1 review, T2.1.4): `POST /api/v1/diagnostics/operations/stale-reconcile` exposes the idempotent dependency-invalidation reconcile sweep as an operator operation gated by `system.settings.manage` (admin). It recomputes dependency edges from the current approved revisions after an interrupted propagation and returns `{ newlyStale, restoredCurrent, waves }`; the run is audited (`clinical.stale_state_reconciled`, opaque counters only). Without persistence configured it returns `503 service_unavailable`.
+
 Conflict handling follows architecture §18.2: clinical writes carry an expected revision and an idempotency key; concurrent edits return 409/412 (`conflict` / `revision_conflict`) — never silent last-write-wins. Long-running operations return `202 Accepted` with a job URI.
 
 ## Identifiers

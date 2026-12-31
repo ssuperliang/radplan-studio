@@ -75,14 +75,15 @@ public sealed record ClinicalApprovalResponse(
     int StaleResults,
     int InvalidationWaves);
 
-/// <summary>Current edit-lease state of an object as exposed by the API.</summary>
+/// <summary>Current edit-lease state of an object as exposed by the API (isExpired reflects the lazy expiry check at read time).</summary>
 public sealed record ClinicalEditLeaseView(
     Guid LeaseId,
     Guid ObjectId,
     string HolderIdentity,
     DateTimeOffset AcquiredAt,
     DateTimeOffset ExpiresAt,
-    int RenewCount);
+    int RenewCount,
+    bool IsExpired);
 
 /// <summary>Request body of edit-lease acquisition/renewal (TTL is optional and clamped server-side).</summary>
 public sealed record ClinicalEditLeaseRequest(int? TtlSeconds);

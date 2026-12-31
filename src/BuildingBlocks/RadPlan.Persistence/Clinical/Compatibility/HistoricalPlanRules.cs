@@ -20,6 +20,15 @@ public static partial class HistoricalPlanRules
     /// <summary>Provenance external-reference value of the schema version marker entry.</summary>
     public const string SchemaVersionProvenanceDetail = "plan content schema version";
 
+    /// <summary>
+    /// Upper bound on unsupported features a single migration request may report (review fix F6:
+    /// the report is client-supplied, so it is bounded to keep requests and manifests sane).
+    /// </summary>
+    public const int MaxReportedUnsupportedFeatures = 100;
+
+    /// <summary>Upper bound on the explanation text of one unsupported-feature report (review fix F6).</summary>
+    public const int MaxUnsupportedFeatureDetailLength = 256;
+
     [GeneratedRegex("^[a-z][a-z0-9_.-]{1,63}$", RegexOptions.CultureInvariant)]
     private static partial Regex FeatureCodePattern();
 
@@ -71,6 +80,16 @@ public static partial class HistoricalPlanRules
     public static string DescribeUnsupportedFeaturesBlockApproval(Guid revisionId, IReadOnlyList<string> featureCodes) =>
         $"Revision {revisionId} cannot be approved: its manifest reports unsupported plan feature(s) {string.Join(", ", featureCodes.Select(code => $"'{code}'"))}. " +
         "Resolve each unsupported feature (re-migrate the legacy revision into a new draft without it, reworking the content into supported constructs) and approve the resulting revision.";
+
+    /// <summary>
+    /// Actionable refusal for approving a historical (legacy) revision directly (review fix F4):
+    /// approval requires the current plan content schema marker so a legacy draft can never become
+    /// an approved upstream without passing through the migration adapter.
+    /// </summary>
+    public static string DescribeLegacyApprovalRefusal(Guid revisionId, string? marker) =>
+        marker is null
+            ? $"Revision {revisionId} cannot be approved: it carries no plan content schema version marker and is treated as historical. Migrate it into a new draft revision (POST .../compatibility/migration) and approve the migrated revision instead."
+            : $"Revision {revisionId} cannot be approved: it was authored in plan content schema version {marker}, which this build does not support. Migrate it into a new draft revision (POST .../compatibility/migration) and approve the migrated revision instead.";
 
     /// <summary>Structured diagnostic for one unsupported feature, usable in API responses.</summary>
     public static ClinicalDiagnostic DescribeUnsupportedFeature(string featureCode, string? detail) =>

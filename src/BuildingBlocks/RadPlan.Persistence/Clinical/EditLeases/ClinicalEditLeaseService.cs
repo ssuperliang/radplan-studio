@@ -55,7 +55,7 @@ public sealed class ClinicalEditLeaseService
         await using var context = await _contextFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
 
         _ = await context.ClinicalObjects.FindAsync(new object[] { objectId }, cancellationToken).ConfigureAwait(false)
-            ?? throw new InvalidOperationException($"Clinical object {objectId} does not exist; edit leases require a registered object.");
+            ?? throw new ClinicalNotFoundException($"Clinical object {objectId} does not exist; edit leases require a registered object.");
 
         var existing = await context.ClinicalEditLeases
             .SingleOrDefaultAsync(row => row.ObjectId == objectId, cancellationToken)
@@ -99,6 +99,21 @@ public sealed class ClinicalEditLeaseService
         try
         {
             await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            // A concurrent takeover replaced the row between the read and the write (review fix
+            // F8): re-read and report the winner's state instead of retrying.
+            var winner = await context.ClinicalEditLeases
+                .AsNoTracking()
+                .SingleOrDefaultAsync(row => row.ObjectId == objectId, cancellationToken)
+                .ConfigureAwait(false);
+            return new LeaseAcquisitionResult(
+                LeaseAcquisitionOutcome.HeldByOther,
+                winner?.LeaseId,
+                winner?.HolderIdentity,
+                winner?.ExpiresAt,
+                [ClinicalEditLeaseRules.DescribeHeldByOther(winner?.HolderIdentity ?? "unknown", winner?.ExpiresAt ?? expiresAt)]);
         }
         catch (DbUpdateException exception) when (IsUniqueLeaseViolation(exception))
         {
@@ -156,7 +171,22 @@ public sealed class ClinicalEditLeaseService
         lease.ExpiresAt = now.AddSeconds(ttl);
         lease.RenewCount++;
         lease.UpdatedAt = now;
-        await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            // Read-modify-write lost a concurrent race (review fix F8): an expired takeover or
+            // another holder transition happened between the read and the write. Fail closed with
+            // an actionable conflict instead of overwriting the winner.
+            return new LeaseRenewalResult(
+                LeaseRenewalOutcome.ConcurrencyConflict,
+                lease.LeaseId,
+                lease.ObjectId,
+                lease.ExpiresAt,
+                [ClinicalEditLeaseRules.DescribeRenewalConflict(leaseId)]);
+        }
 
         _logger.LogInformation(
             "Edit lease {LeaseId} renewed by {Actor} (renewal #{RenewCount}, expires {ExpiresAt:O})",
@@ -258,8 +288,7 @@ public sealed class ClinicalEditLeaseService
 
     private static bool IsUniqueLeaseViolation(DbUpdateException exception) =>
         exception.InnerException?.Message.Contains("object_edit_leases_object_id", StringComparison.OrdinalIgnoreCase) == true
-        || exception.Message.Contains("object_edit_leases_object_id", StringComparison.OrdinalIgnoreCase)
-        || exception.InnerException?.Message.Contains("duplicate key", StringComparison.OrdinalIgnoreCase) == true;
+        || exception.Message.Contains("object_edit_leases_object_id", StringComparison.OrdinalIgnoreCase);
 }
 
 /// <summary>Result of the write-side lease check used before clinical content mutations.</summary>

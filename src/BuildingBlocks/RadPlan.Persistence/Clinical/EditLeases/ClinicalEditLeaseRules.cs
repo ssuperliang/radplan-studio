@@ -46,4 +46,9 @@ public static class ClinicalEditLeaseRules
     public static ClinicalDiagnostic DescribeNotHolder(Guid leaseId, string actorIdentity) =>
         new("clinical_edit_lease.not_holder",
             $"Lease {leaseId} is held by another actor; only the current holder may renew or release it (request came from '{actorIdentity}').");
+
+    /// <summary>Actionable diagnostic for a renewal that lost a concurrent race (review fix F8).</summary>
+    public static ClinicalDiagnostic DescribeRenewalConflict(Guid leaseId) =>
+        new("clinical_edit_lease.renewal_conflict",
+            $"Lease {leaseId} changed concurrently (for example its expiry was taken over by another actor); re-read the lease state and retry.");
 }

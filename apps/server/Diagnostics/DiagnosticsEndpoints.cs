@@ -3,9 +3,11 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using RadPlan.Audit;
 using RadPlan.Contracts.Audit;
+using RadPlan.Contracts.Errors;
 using RadPlan.Contracts.Persistence;
 using RadPlan.Contracts.Security;
 using RadPlan.Persistence;
+using RadPlan.Persistence.Clinical;
 using RadPlan.Security.Authorization;
 using RadPlan.Security.Identity;
 using RadPlan.Server.Configuration;
@@ -22,6 +24,7 @@ namespace RadPlan.Server.Diagnostics;
 public static class DiagnosticsEndpoints
 {
     public const string Route = "/api/v1/diagnostics/operations";
+    public const string StaleReconcileRoute = "/api/v1/diagnostics/operations/stale-reconcile";
 
     private static readonly DateTimeOffset ProcessStartedAt = DateTimeOffset.UtcNow;
 
@@ -83,6 +86,67 @@ public static class DiagnosticsEndpoints
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden);
 
+        // ---- Stale-state recovery (review fix F7): exposes the idempotent reconcile sweep of
+        //      the dependency invalidation service (T2.1.4) as an admin-gated operation. It
+        //      recomputes every dependency edge from the current approved revisions and repairs
+        //      partially propagated state after an interruption; counts are returned and the run
+        //      is audited (opaque IDs only). No schema change: it operates on existing tables. ----
+        endpoints.MapPost(
+                StaleReconcileRoute,
+                async (HttpContext httpContext, ICurrentUser currentUser, DependencyInvalidationService invalidation, CancellationToken cancellationToken) =>
+                {
+                    var account = currentUser.Account
+                        ?? throw new InvalidOperationException("Authenticated request has no provisioned user account.");
+                    var actor = new ClinicalActor(
+                        $"{account.Issuer}|{account.Subject}",
+                        account.Roles.Count > 0 ? string.Join(",", account.Roles.OrderBy(role => role, StringComparer.Ordinal)) : null,
+                        justification: "operator-initiated stale-state reconciliation");
+
+                    InvalidationApplicationResult result;
+                    try
+                    {
+                        result = await invalidation.ReconcileStaleStateAsync(actor, cancellationToken).ConfigureAwait(false);
+                    }
+                    catch (InvalidOperationException exception) when (exception.Message.Contains("Persistence is not configured", StringComparison.Ordinal))
+                    {
+                        return Results.Problem(
+                            statusCode: StatusCodes.Status503ServiceUnavailable,
+                            title: "Service unavailable",
+                            detail: "Persistence is not configured; there is no dependency graph to reconcile.",
+                            extensions: new Dictionary<string, object?> { ["code"] = RadPlanErrorCodes.ServiceUnavailable });
+                    }
+
+                    var auditTrail = httpContext.RequestServices.GetService<IAuditTrail>();
+                    if (auditTrail is not null)
+                    {
+                        await auditTrail.AppendAsync(
+                            new AuditEventDraft
+                            {
+                                Action = AuditActions.ClinicalStaleStateReconciled,
+                                ActorIdentity = actor.Identity,
+                                ActorRole = actor.Role,
+                                Outcome = "ok",
+                                Payload = new Dictionary<string, object?>
+                                {
+                                    ["newly_stale"] = result.NewlyStaleCount,
+                                    ["restored_current"] = result.RestoredCurrentCount,
+                                    ["waves"] = result.Waves,
+                                },
+                            },
+                            cancellationToken).ConfigureAwait(false);
+                    }
+
+                    return Results.Ok(new StaleReconcileResponse(
+                        result.NewlyStaleCount, result.RestoredCurrentCount, result.Waves));
+                })
+            .RequirePermission(PermissionKeys.SystemSettingsManage)
+            .WithName("ReconcileClinicalStaleState")
+            .WithTags("Diagnostics")
+            .Produces<StaleReconcileResponse>(StatusCodes.Status200OK)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
+
         return endpoints;
     }
 
@@ -127,3 +191,9 @@ public sealed record OperationsDiagnostics(
     string OverallReadiness,
     IReadOnlyList<ReadinessItem> Readiness,
     SchemaSnapshot? Schema);
+
+/// <summary>Outcome counters of one idempotent stale-state reconciliation run (review fix F7).</summary>
+public sealed record StaleReconcileResponse(
+    int NewlyStale,
+    int RestoredCurrent,
+    int Waves);

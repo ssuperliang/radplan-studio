@@ -53,17 +53,16 @@ public sealed class ClinicalRevisionService
                 .ConfigureAwait(false);
             if (replayed is not null)
             {
-                return new RevisionCreationResult(
-                    RevisionCreationOutcome.IdempotentReplay,
-                    replayed.RevisionId,
-                    replayed.RevisionNo,
-                    replayed.RevisionToken,
-                    [new ClinicalDiagnostic("clinical_revision.idempotent_replay", $"Revision create with idempotency key '{idempotencyKey}' was already applied.")]);
+                // Idempotent replay carries a fingerprint (review fix F8): a replay is only
+                // returned when the durable operation is the SAME create (same object, same
+                // content). A reused key with different intent is an actionable 409, never a
+                // silent replay of unrelated content.
+                return IdempotentReplayResult(idempotencyKey, replayed, objectId, normalizedHash);
             }
         }
 
         var clinicalObject = await context.ClinicalObjects.FindAsync(new object[] { objectId }, cancellationToken).ConfigureAwait(false)
-            ?? throw new InvalidOperationException($"Clinical object {objectId} does not exist; revisions require a registered object.");
+            ?? throw new ClinicalNotFoundException($"Clinical object {objectId} does not exist; revisions require a registered object.");
 
         var nextRevisionNo = await context.ClinicalRevisions
             .Where(row => row.ObjectId == objectId)
@@ -107,7 +106,34 @@ public sealed class ClinicalRevisionService
         };
         context.ClinicalRevisions.Add(revision);
         context.RevisionProvenance.AddRange(manifestEntries);
-        await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (DbUpdateException exception) when (IsIdempotencyKeyViolation(exception))
+        {
+            // Two creators raced on the same idempotency key: the unique index admitted exactly
+            // one. Re-read the winner and apply the same fingerprint rule as the pre-check.
+            var winner = await context.ClinicalRevisions
+                .AsNoTracking()
+                .SingleOrDefaultAsync(row => row.IdempotencyKey == idempotencyKey!.Trim(), cancellationToken)
+                .ConfigureAwait(false)
+                ?? throw new ClinicalConflictException(
+                    RadPlan.Contracts.Errors.RadPlanErrorCodes.Conflict,
+                    $"Idempotency key '{idempotencyKey}' was applied concurrently but no replayable revision is visible; retry the operation.",
+                    exception);
+            return IdempotentReplayResult(idempotencyKey!, winner, objectId, normalizedHash);
+        }
+        catch (DbUpdateException exception) when (IsRevisionNumberViolation(exception))
+        {
+            // The max+1 revision number raced with a concurrent create on the same object: the
+            // unique (object_id, revision_no) index admitted exactly one. Fail closed with an
+            // actionable conflict instead of retrying (review fix F8).
+            throw new ClinicalConflictException(
+                RadPlan.Contracts.Errors.RadPlanErrorCodes.Conflict,
+                $"A concurrent create assigned revision {nextRevisionNo} of object {objectId}; retry the operation to receive the next revision number.",
+                exception);
+        }
 
         _logger.LogInformation(
             "Created draft revision {RevisionId} (#{RevisionNo}, token {RevisionToken}) of object {ObjectId} by {Actor}",
@@ -230,34 +256,94 @@ public sealed class ClinicalRevisionService
     /// Approves a revision (draft/in_review → approved). Approval is terminal and immutable: the
     /// approved row can never be updated or deleted afterwards (service guard + database trigger).
     /// The approving actor and justification are recorded on the revision.
-    /// A revision whose provenance manifest reports unsupported plan features (F2.1 T2.1.6) is
-    /// refused — the report can never silently vanish, because provenance is append-only; the
-    /// caller must re-migrate the legacy source into a new draft without the unsupported features.
+    /// Guarded (single context, review fixes F2/F4/F8): the provenance manifest must carry the
+    /// current plan content schema marker (a historical/legacy draft can never be approved
+    /// directly — migrate it first) and must not report unsupported plan features; both checks and
+    /// the transition run on one context so there is no check/act race window.
+    /// </summary>
+    public Task<RevisionTransitionResult> ApproveAsync(
+        ClinicalActor actor,
+        Guid revisionId,
+        string? justification = null,
+        CancellationToken cancellationToken = default) =>
+        ApproveAsync(actor, revisionId, justification, context: null, cancellationToken);
+
+    /// <summary>
+    /// Approval on the caller's already-open <paramref name="context"/> (review fix F2): no commit,
+    /// no transaction of its own — the caller owns the transaction so approval, downstream
+    /// invalidation and the audit event can commit atomically (entry-review D5). Pass
+    /// <c>null</c> (or use the parameterless overload) to let the service run standalone.
     /// </summary>
     public async Task<RevisionTransitionResult> ApproveAsync(
         ClinicalActor actor,
         Guid revisionId,
-        string? justification = null,
+        string? justification,
+        RadPlanDbContext? context,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(actor);
-        await using (var context = await _contextFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false))
+
+        if (context is not null)
         {
-            var unsupported = await context.RevisionProvenance
-                .AsNoTracking()
-                .Where(row => row.RevisionId == revisionId && row.EntryType == ClinicalProvenanceEntryType.UnsupportedFeature)
-                .OrderBy(row => row.ProvenanceNo)
-                .Select(row => row.ExternalReference!)
-                .ToListAsync(cancellationToken)
-                .ConfigureAwait(false);
-            if (unsupported.Count > 0)
-            {
-                throw new InvalidOperationException(
-                    HistoricalPlanRules.DescribeUnsupportedFeaturesBlockApproval(revisionId, unsupported));
-            }
+            return await ApproveOnContextAsync(actor, revisionId, justification, context, cancellationToken).ConfigureAwait(false);
         }
 
-        return await TransitionAsync(actor, revisionId, ClinicalRevisionStatus.Approved, justification, cancellationToken).ConfigureAwait(false);
+        await using var owned = await _contextFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
+        return await ApproveOnContextAsync(actor, revisionId, justification, owned, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<RevisionTransitionResult> ApproveOnContextAsync(
+        ClinicalActor actor,
+        Guid revisionId,
+        string? justification,
+        RadPlanDbContext context,
+        CancellationToken cancellationToken)
+    {
+        // Existence first (review fix F3): an unknown revision is a 404, not a compatibility
+        // refusal — the guards below only classify EXISTING revisions.
+        var exists = await context.ClinicalRevisions
+            .AsNoTracking()
+            .AnyAsync(row => row.RevisionId == revisionId, cancellationToken).ConfigureAwait(false);
+        if (!exists)
+        {
+            throw new ClinicalNotFoundException($"Revision {revisionId} does not exist.");
+        }
+
+        // Compatibility guards on the SAME context as the transition (no check/act TOCTOU).
+        // Provenance is append-only, so its verdict can never change between check and commit.
+        var guardEntries = await context.RevisionProvenance
+            .AsNoTracking()
+            .Where(row => row.RevisionId == revisionId
+                && (row.EntryType == ClinicalProvenanceEntryType.SchemaVersion
+                    || row.EntryType == ClinicalProvenanceEntryType.UnsupportedFeature))
+            .OrderBy(row => row.ProvenanceNo)
+            .Select(row => new { row.EntryType, row.ExternalReference })
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+
+        var unsupported = guardEntries
+            .Where(row => row.EntryType == ClinicalProvenanceEntryType.UnsupportedFeature)
+            .Select(row => row.ExternalReference!)
+            .ToList();
+        if (unsupported.Count > 0)
+        {
+            throw new ClinicalConflictException(
+                RadPlan.Contracts.Errors.RadPlanErrorCodes.UnsupportedFeaturesPending,
+                HistoricalPlanRules.DescribeUnsupportedFeaturesBlockApproval(revisionId, unsupported));
+        }
+
+        var marker = guardEntries
+            .Where(row => row.EntryType == ClinicalProvenanceEntryType.SchemaVersion && row.ExternalReference is not null)
+            .Select(row => row.ExternalReference)
+            .FirstOrDefault();
+        if (!string.Equals(marker, HistoricalPlanRules.CurrentPlanContentSchemaVersion, StringComparison.Ordinal))
+        {
+            throw new ClinicalConflictException(
+                RadPlan.Contracts.Errors.RadPlanErrorCodes.LegacyRevisionReadOnly,
+                HistoricalPlanRules.DescribeLegacyApprovalRefusal(revisionId, marker));
+        }
+
+        return await TransitionOnContextAsync(actor, revisionId, ClinicalRevisionStatus.Approved, justification, context, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>Returns the current approved revision of an object, or null when none exists.</summary>
@@ -288,7 +374,7 @@ public sealed class ClinicalRevisionService
             .AsNoTracking()
             .SingleOrDefaultAsync(row => row.RevisionId == revisionId, cancellationToken)
             .ConfigureAwait(false)
-            ?? throw new InvalidOperationException($"Revision {revisionId} does not exist.");
+            ?? throw new ClinicalNotFoundException($"Revision {revisionId} does not exist.");
 
         return await ProjectSnapshotAsync(context, revision, cancellationToken).ConfigureAwait(false);
     }
@@ -321,16 +407,28 @@ public sealed class ClinicalRevisionService
         string? justification,
         CancellationToken cancellationToken)
     {
-        var now = _timeProvider.GetUtcNow();
         await using var context = await _contextFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
+        return await TransitionOnContextAsync(actor, revisionId, target, justification, context, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<RevisionTransitionResult> TransitionOnContextAsync(
+        ClinicalActor actor,
+        Guid revisionId,
+        ClinicalRevisionStatus target,
+        string? justification,
+        RadPlanDbContext context,
+        CancellationToken cancellationToken)
+    {
+        var now = _timeProvider.GetUtcNow();
 
         var revision = await context.ClinicalRevisions
             .FindAsync(new object[] { revisionId }, cancellationToken).ConfigureAwait(false)
-            ?? throw new InvalidOperationException($"Revision {revisionId} does not exist.");
+            ?? throw new ClinicalNotFoundException($"Revision {revisionId} does not exist.");
 
         if (!ClinicalRevisionRules.CanTransition(revision.Status, target))
         {
-            throw new InvalidOperationException(
+            throw new ClinicalConflictException(
+                RadPlan.Contracts.Errors.RadPlanErrorCodes.Conflict,
                 ClinicalRevisionRules.DescribeIllegalTransition(revision.Status, target));
         }
 
@@ -351,7 +449,8 @@ public sealed class ClinicalRevisionService
         {
             // Defense in depth: the database guard trigger fired. This is reachable only if state
             // changed concurrently; surface it as an actionable refusal, never as a partial write.
-            throw new InvalidOperationException(
+            throw new ClinicalConflictException(
+                RadPlan.Contracts.Errors.RadPlanErrorCodes.Conflict,
                 $"Revision {revisionId} is approved and immutable; the database rejected the mutation.",
                 exception);
         }
@@ -361,6 +460,37 @@ public sealed class ClinicalRevisionService
             revisionId, target, actor.Identity);
         return new RevisionTransitionResult(revisionId, target, revision.RevisionToken, []);
     }
+
+    private RevisionCreationResult IdempotentReplayResult(
+        string idempotencyKey,
+        ClinicalRevisionRecord replayed,
+        Guid requestedObjectId,
+        string requestedContentHash)
+    {
+        if (replayed.ObjectId != requestedObjectId || replayed.ContentHash != requestedContentHash)
+        {
+            throw new ClinicalConflictException(
+                RadPlan.Contracts.Errors.RadPlanErrorCodes.Conflict,
+                $"Idempotency key '{idempotencyKey}' was already applied to a different operation " +
+                $"(object {replayed.ObjectId}, content {replayed.ContentHash[..Math.Min(16, replayed.ContentHash.Length)]}); " +
+                "reuse the key only for retries of the same create, or supply a new key.");
+        }
+
+        return new RevisionCreationResult(
+            RevisionCreationOutcome.IdempotentReplay,
+            replayed.RevisionId,
+            replayed.RevisionNo,
+            replayed.RevisionToken,
+            [new ClinicalDiagnostic("clinical_revision.idempotent_replay", $"Revision create with idempotency key '{idempotencyKey}' was already applied.")]);
+    }
+
+    private static bool IsIdempotencyKeyViolation(DbUpdateException exception) =>
+        exception.InnerException?.Message.Contains("object_revisions_idempotency_key", StringComparison.OrdinalIgnoreCase) == true
+        || exception.Message.Contains("object_revisions_idempotency_key", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsRevisionNumberViolation(DbUpdateException exception) =>
+        exception.InnerException?.Message.Contains("object_revisions_object_id_revision_no", StringComparison.OrdinalIgnoreCase) == true
+        || exception.Message.Contains("object_revisions_object_id_revision_no", StringComparison.OrdinalIgnoreCase);
 
     private static bool IsApprovedImmutabilityViolation(DbUpdateException exception) =>
         exception.InnerException?.Message.Contains("immutable", StringComparison.OrdinalIgnoreCase) == true

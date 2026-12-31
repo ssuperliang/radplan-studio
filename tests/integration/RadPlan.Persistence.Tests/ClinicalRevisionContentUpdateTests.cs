@@ -98,7 +98,7 @@ public sealed class ClinicalRevisionContentUpdateTests
         var objectId = (await provider.GetRequiredService<ClinicalGraphService>()
             .RegisterObjectAsync(EditorA, patient, ClinicalObjectKind.Plan, "Concurrency plan")).ObjectId;
         var draft = await provider.GetRequiredService<ClinicalRevisionService>()
-            .CreateDraftAsync(EditorA, objectId, ContentHashV1, []);
+            .CreateDraftAsync(EditorA, objectId, ContentHashV1, [ClinicalTestSupport.SchemaMarker()]);
         return (objectId, draft);
     }
 

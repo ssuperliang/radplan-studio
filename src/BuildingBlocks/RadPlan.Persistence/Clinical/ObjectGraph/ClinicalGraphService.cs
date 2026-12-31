@@ -87,9 +87,11 @@ public sealed class ClinicalGraphService
         context.ClinicalObjects.Add(clinicalObject);
         await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
 
+        // PHI redaction (review fix F1): DICOM UIDs are externally linkable identifiers — logs
+        // carry the opaque object GUID and kind only.
         _logger.LogInformation(
-            "Registered clinical object {ObjectId} (kind {Kind}, dicomUid {DicomUid}) for patient {PatientId} by {Actor}",
-            clinicalObject.ObjectId, kind, normalizedUid, patientId, actor.Identity);
+            "Registered clinical object {ObjectId} (kind {Kind}) for patient {PatientId} by {Actor}",
+            clinicalObject.ObjectId, kind, patientId, actor.Identity);
         return new ObjectRegistrationResult(ObjectRegistrationOutcome.Created, clinicalObject.ObjectId, []);
     }
 

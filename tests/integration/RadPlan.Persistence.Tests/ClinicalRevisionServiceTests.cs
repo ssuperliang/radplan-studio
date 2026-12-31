@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
+using RadPlan.Contracts.Errors;
 using RadPlan.Persistence.Clinical;
 using Xunit;
 
@@ -38,7 +39,10 @@ public sealed class ClinicalRevisionServiceTests
 
         var draft = await revisions.CreateDraftAsync(
             Author, plan, ContentHashV1,
-            [new RevisionProvenanceDraft(ClinicalProvenanceEntryType.DicomInstance, ExternalReference: "1.2.840.10008.5.1.4.1.1.2")]);
+            [
+                new RevisionProvenanceDraft(ClinicalProvenanceEntryType.DicomInstance, ExternalReference: "1.2.840.10008.5.1.4.1.1.2"),
+                ClinicalTestSupport.SchemaMarker(),
+            ]);
 
         Assert.Equal(RevisionCreationOutcome.Created, draft.Outcome);
         Assert.Equal(1, draft.RevisionNo);
@@ -53,12 +57,12 @@ public sealed class ClinicalRevisionServiceTests
 
         var snapshot = await revisions.GetRevisionAsync(draft.RevisionId);
         Assert.Equal(draft.RevisionId, (await revisions.GetCurrentApprovedAsync(plan))!.RevisionId);
-        Assert.Single(snapshot.Provenance);
+        Assert.Equal(2, snapshot.Provenance.Count);
         Assert.Equal("1.2.840.10008.5.1.4.1.1.2", snapshot.Provenance[0].ExternalReference);
         Assert.NotEqual(snapshot.ProvenanceManifestHash, string.Empty);
 
         // Editing an approved object creates a NEW draft revision; the old one stays approved.
-        var edited = await revisions.CreateDraftAsync(Author, plan, ContentHashV2, []);
+        var edited = await revisions.CreateDraftAsync(Author, plan, ContentHashV2, [ClinicalTestSupport.SchemaMarker()]);
         Assert.Equal(2, edited.RevisionNo);
         var current = await revisions.GetCurrentApprovedAsync(plan);
         Assert.Equal(draft.RevisionId, current!.RevisionId);
@@ -83,13 +87,13 @@ public sealed class ClinicalRevisionServiceTests
         var patient = (await provider.GetRequiredService<PatientIdentityService>()
             .RegisterPatientAsync(Author, "HOSP-A", "P1")).PatientId!.Value;
         var structureSet = (await graph.RegisterObjectAsync(Author, patient, ClinicalObjectKind.StructureSet, "RTSS A")).ObjectId;
-        var revision = await revisions.CreateDraftAsync(Author, structureSet, ContentHashV1, []);
+        var revision = await revisions.CreateDraftAsync(Author, structureSet, ContentHashV1, [ClinicalTestSupport.SchemaMarker()]);
         await revisions.ApproveAsync(Approver, revision.RevisionId);
 
         // Service-layer guard: no transition out of approved, no re-approval.
         var serviceMutation = await Record.ExceptionAsync(() => revisions.SubmitForReviewAsync(Author, revision.RevisionId));
-        Assert.IsType<InvalidOperationException>(serviceMutation);
-        Assert.Contains("immutable", ((InvalidOperationException)serviceMutation).Message, StringComparison.Ordinal);
+        var conflict = Assert.IsType<ClinicalConflictException>(serviceMutation);
+        Assert.Contains("immutable", conflict.Message, StringComparison.Ordinal);
 
         // Database-layer guard: raw UPDATE is rejected.
         await using (var connection = new NpgsqlConnection(database.ConnectionString))
@@ -181,7 +185,9 @@ public sealed class ClinicalRevisionServiceTests
         var plan = (await graph.RegisterObjectAsync(Author, patient, ClinicalObjectKind.Plan, "Plan P1")).ObjectId;
 
         var first = await revisions.CreateDraftAsync(Author, plan, ContentHashV1, [], idempotencyKey: "op-42");
-        var replay = await revisions.CreateDraftAsync(Author, plan, ContentHashV2, [], idempotencyKey: "op-42");
+        // A replay is only returned when the durable operation is the SAME create (same object,
+        // same content) — the fingerprint rule (review fix F8).
+        var replay = await revisions.CreateDraftAsync(Author, plan, ContentHashV1, [], idempotencyKey: "op-42");
 
         Assert.Equal(RevisionCreationOutcome.Created, first.Outcome);
         Assert.Equal(RevisionCreationOutcome.IdempotentReplay, replay.Outcome);
@@ -189,13 +195,61 @@ public sealed class ClinicalRevisionServiceTests
         Assert.Equal(first.RevisionToken, replay.RevisionToken);
         Assert.Equal(1, replay.RevisionNo);
 
+        // A reused key with different intent is an actionable conflict, never a silent replay.
+        var reusedWithDifferentContent = await Record.ExceptionAsync(
+            () => revisions.CreateDraftAsync(Author, plan, ContentHashV2, [], idempotencyKey: "op-42"));
+        var fingerprintConflict = Assert.IsType<ClinicalConflictException>(reusedWithDifferentContent);
+        Assert.Equal(RadPlanErrorCodes.Conflict, fingerprintConflict.ProblemCode);
+
+        var reusedOnAnotherObject = await Record.ExceptionAsync(
+            () => revisions.CreateDraftAsync(Author, patient, ContentHashV1, [], idempotencyKey: "op-42"));
+        Assert.IsType<ClinicalConflictException>(reusedOnAnotherObject);
+
         var unknownObject = await Record.ExceptionAsync(
             () => revisions.CreateDraftAsync(Author, Guid.NewGuid(), ContentHashV1, []));
-        Assert.IsType<InvalidOperationException>(unknownObject);
+        Assert.IsType<ClinicalNotFoundException>(unknownObject);
 
         var malformedHash = await Record.ExceptionAsync(
             () => revisions.CreateDraftAsync(Author, plan, "not-a-hash", []));
         Assert.IsType<ArgumentException>(malformedHash);
+    }
+
+    [Fact]
+    public async Task Legacy_revisions_cannot_be_approved_directly()
+    {
+        await using var database = await PostgresTestDatabase.CreateAsync();
+        if (!database.IsAvailable) return;
+
+        using var provider = BuildProvider(database.ConnectionString);
+        await ApplyMigrationsAsync(provider);
+        var graph = provider.GetRequiredService<ClinicalGraphService>();
+        var revisions = provider.GetRequiredService<ClinicalRevisionService>();
+
+        var patient = (await provider.GetRequiredService<PatientIdentityService>()
+            .RegisterPatientAsync(Author, "HOSP-A", "P1")).PatientId!.Value;
+        var plan = (await graph.RegisterObjectAsync(Author, patient, ClinicalObjectKind.Plan, "Plan P1")).ObjectId;
+
+        // No schema marker at all: historical by the fail-safe rule — approval is refused.
+        var unmarked = await revisions.CreateDraftAsync(Author, plan, ContentHashV1, []);
+        var unmarkedRefusal = await Record.ExceptionAsync(
+            () => revisions.ApproveAsync(Approver, unmarked.RevisionId, "should be refused"));
+        var unmarkedConflict = Assert.IsType<ClinicalConflictException>(unmarkedRefusal);
+        Assert.Equal(RadPlanErrorCodes.LegacyRevisionReadOnly, unmarkedConflict.ProblemCode);
+
+        // An outdated marker is equally legacy: migrate first, never approve in place.
+        var outdated = await revisions.CreateDraftAsync(
+            Author, plan, ContentHashV2,
+            [new RevisionProvenanceDraft(ClinicalProvenanceEntryType.SchemaVersion, ExternalReference: "1.0.0")]);
+        var outdatedRefusal = await Record.ExceptionAsync(
+            () => revisions.ApproveAsync(Approver, outdated.RevisionId, "should also be refused"));
+        var outdatedConflict = Assert.IsType<ClinicalConflictException>(outdatedRefusal);
+        Assert.Equal(RadPlanErrorCodes.LegacyRevisionReadOnly, outdatedConflict.ProblemCode);
+
+        // With the current marker the same-shape draft approves (control case).
+        var current = await revisions.CreateDraftAsync(
+            Author, plan, ContentHashV1, [ClinicalTestSupport.SchemaMarker()]);
+        var approved = await revisions.ApproveAsync(Approver, current.RevisionId, "current schema");
+        Assert.Equal(ClinicalRevisionStatus.Approved, approved.Status);
     }
 
     [Fact]

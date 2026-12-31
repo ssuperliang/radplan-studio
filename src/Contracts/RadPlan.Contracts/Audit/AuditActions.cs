@@ -59,6 +59,9 @@ public static class AuditActions
     /// <summary>A historical plan revision was migrated into a new draft revision; the manifest records conversions and unsupported features (F2.1 T2.1.6).</summary>
     public const string ClinicalPlanMigrationRecorded = "clinical.plan_migration_recorded";
 
+    /// <summary>An operator ran the idempotent stale-state reconciliation sweep (review fix F7).</summary>
+    public const string ClinicalStaleStateReconciled = "clinical.stale_state_reconciled";
+
     /// <summary>Every action slug in the taxonomy, for validation and documentation.</summary>
     public static IReadOnlyList<string> All { get; } =
     [
@@ -79,6 +82,7 @@ public static class AuditActions
         ClinicalEditLeaseReleased,
         ClinicalEditLeaseDenied,
         ClinicalPlanMigrationRecorded,
+        ClinicalStaleStateReconciled,
     ];
 
     /// <summary>Returns true when the slug is a known taxonomy member.</summary>

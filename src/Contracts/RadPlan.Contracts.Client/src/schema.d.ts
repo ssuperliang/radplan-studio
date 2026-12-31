@@ -164,6 +164,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/diagnostics/operations/stale-reconcile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ReconcileClinicalStaleState"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/artifacts/{sha256}/access-tokens": {
         parameters: {
             query?: never;
@@ -441,6 +457,7 @@ export interface components {
             expiresAt: string;
             /** Format: int32 */
             renewCount: number | string;
+            isExpired: boolean;
         };
         ClinicalMigrationRequest: {
             contentHash: string;
@@ -581,6 +598,14 @@ export interface components {
             /** Format: date-time */
             expiresAt: string;
             permissions: string[];
+        };
+        StaleReconcileResponse: {
+            /** Format: int32 */
+            newlyStale: number | string;
+            /** Format: int32 */
+            restoredCurrent: number | string;
+            /** Format: int32 */
+            waves: number | string;
         };
         UnsupportedFeatureView: {
             featureCode: string;
@@ -931,6 +956,53 @@ export interface operations {
             };
             /** @description Forbidden */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    ReconcileClinicalStaleState: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaleReconcileResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

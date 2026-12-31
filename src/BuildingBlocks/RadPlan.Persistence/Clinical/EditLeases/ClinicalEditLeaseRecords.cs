@@ -58,6 +58,12 @@ public enum LeaseRenewalOutcome
     /// <summary>The lease is held by another actor.</summary>
     NotHolder,
 
+    /// <summary>
+    /// The renewal lost a concurrent race (e.g. an expired takeover replaced the row); the caller
+    /// must re-read the lease state and retry (review fix F8).
+    /// </summary>
+    ConcurrencyConflict,
+
     /// <summary>No lease with the given id exists.</summary>
     NotFound,
 }
