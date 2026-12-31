@@ -1,6 +1,7 @@
 # Feature F2.3: Custom API and external integration contracts
 
-**Status:** Ready  
+**Status:** In progress  
+**Entry review:** [entry-review.md](entry-review.md) — accepted 2027-01-01 (SDK v1 additive versioning; custom API maps to DicomInstanceHeader, no synthetic Part 10; capability profiles + outbound journal in imaging schema)
 **Epic:** E2  
 **Requirements:** TPS-FR-140-147,149  
 **Architecture baseline:** v0.3, proposed
