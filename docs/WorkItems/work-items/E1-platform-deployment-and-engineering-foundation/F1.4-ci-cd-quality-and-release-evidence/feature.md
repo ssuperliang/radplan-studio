@@ -1,6 +1,7 @@
 # Feature F1.4: CI/CD, quality and release evidence
 
-**Status:** Ready  
+**Status:** In progress  
+**Progress:** T1.4.1 Review — CI/release-candidate workflows, build metadata, server container image and reproducibility checks implemented; T1.4.2–T1.4.5 Ready  
 **Epic:** E1  
 **Requirements:** TPS-FR-165,182,186  
 **Architecture baseline:** v0.3, proposed  

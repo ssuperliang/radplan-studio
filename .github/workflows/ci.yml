@@ -1,8 +1,11 @@
 # Continuous integration for RadPlan Studio.
 #
 # Gates every push and pull request with the same checks the feature docs claim as evidence:
-# a clean .NET build (warnings are errors), the full .NET test suite, and the Node/TypeScript
-# workspace (typecheck + build + tests) across the contracts client, web shell and desktop host.
+# a clean .NET build (warnings are errors), the full .NET test suite, the Node/TypeScript
+# workspace (typecheck + build + tests) across the contracts client, web shell, desktop host
+# and CI tooling, the server container image (build + liveness smoke), and reproducible builds
+# of the web bundle and server publish output. Release-evidence assembly lives in
+# release-candidate.yml; approach and trust boundaries are in docs/architecture/release-pipeline.md.
 name: CI
 
 on:
@@ -83,3 +86,55 @@ jobs:
 
       - name: Run workspace tests
         run: pnpm test
+
+  container:
+    name: Server container image
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build server image
+        run: docker build --file deployment/containers/server/Dockerfile --tag radplan-server:ci .
+
+      - name: Smoke test liveness endpoint
+        run: bash deployment/containers/smoke-test.sh radplan-server:ci
+
+  reproducibility:
+    name: Reproducible build check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET SDK from global.json
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build workspace twice and compare deterministic tree digests
+        run: |
+          pnpm build
+          node tools/ci/digest.mjs apps/web/dist > /tmp/web-dist-1.sha
+          rm -rf apps/web/dist src/Contracts/RadPlan.Contracts.Client/dist
+          pnpm build
+          node tools/ci/digest.mjs apps/web/dist > /tmp/web-dist-2.sha
+          diff -u /tmp/web-dist-1.sha /tmp/web-dist-2.sha
+
+      - name: Publish server twice and compare deterministic tree digests
+        run: |
+          dotnet publish apps/server/RadPlan.Server.csproj -c Release -o /tmp/publish-1 /p:UseAppHost=false
+          dotnet publish apps/server/RadPlan.Server.csproj -c Release -o /tmp/publish-2 /p:UseAppHost=false
+          node tools/ci/digest.mjs /tmp/publish-1 > /tmp/publish-1.sha
+          node tools/ci/digest.mjs /tmp/publish-2 > /tmp/publish-2.sha
+          diff -u /tmp/publish-1.sha /tmp/publish-2.sha

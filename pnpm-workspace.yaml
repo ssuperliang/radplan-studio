@@ -2,5 +2,6 @@ packages:
   - "apps/web"
   - "apps/desktop"
   - "src/Contracts/RadPlan.Contracts.Client"
+  - "tools/ci"
 allowBuilds:
   esbuild: true

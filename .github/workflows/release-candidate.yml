@@ -1,0 +1,296 @@
+# Release-candidate pipeline for RadPlan Studio (T1.4.1).
+#
+# A tag push (v*) or a manual dispatch builds a release candidate from main:
+#   candidate -> Linux build/tests + publish artifacts
+#   container -> server image build + liveness smoke
+#   desktop-windows / desktop-macos -> optional signed packaging on self-hosted target-OS
+#     release agents (only when workflow_dispatch sets package_desktop=true; signing inputs
+#     are supplied through repository secrets/agent-local secret paths and the packaging
+#     scripts fail closed when they are missing)
+#   assemble -> writes build-metadata.json (source, toolchain, lockfiles, artifact digests,
+#     job statuses including explicit not_available placeholders)
+#
+# CI only produces candidates and evidence; it never signs with repository-stored keys and
+# never approves or activates a clinical release (T1.4.5/ADR-010).
+name: Release candidate
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release version (semver without leading v); defaults to tag or 0.0.0-sha.<short>"
+        required: false
+        type: string
+      package_desktop:
+        description: "Run signed desktop packaging on self-hosted release agents"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-candidate-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  candidate:
+    name: Linux candidate build
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: radplan
+          POSTGRES_PASSWORD: radplan
+          POSTGRES_DB: radplan_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U radplan -d radplan_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      RADPLAN_TEST_POSTGRES: Host=localhost;Port=5432;Database=radplan_test;Username=radplan;Password=radplan
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      dotnet: ${{ steps.versions.outputs.dotnet }}
+      node: ${{ steps.versions.outputs.node }}
+      pnpm: ${{ steps.versions.outputs.pnpm }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Resolve candidate version
+        id: version
+        run: |
+          VERSION="${{ inputs.version }}"
+          if [ -z "$VERSION" ]; then
+            if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
+              VERSION="${GITHUB_REF_NAME#v}"
+            else
+              VERSION="0.0.0-sha.${GITHUB_SHA:0:7}"
+            fi
+          fi
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+
+      - name: Setup .NET SDK from global.json
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Restore .NET
+        run: dotnet restore
+
+      - name: Build .NET (Release, warnings are errors)
+        run: dotnet build --no-restore -c Release -warnaserror
+
+      - name: Run .NET tests
+        run: dotnet test --no-build -c Release -v minimal
+
+      - name: Install workspace dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build workspace
+        run: pnpm build
+
+      - name: Typecheck workspace
+        run: pnpm typecheck
+
+      - name: Run workspace tests
+        run: pnpm test
+
+      - name: Publish server artifacts
+        run: |
+          dotnet publish apps/server/RadPlan.Server.csproj -c Release --no-build -o artifacts/server-publish /p:UseAppHost=false
+          mkdir -p artifacts
+          cp -R apps/web/dist artifacts/web-dist
+
+      - name: Record tool versions
+        id: versions
+        run: |
+          echo "dotnet=$(dotnet --version)" >> "$GITHUB_OUTPUT"
+          echo "node=$(node --version)" >> "$GITHUB_OUTPUT"
+          echo "pnpm=$(pnpm --version)" >> "$GITHUB_OUTPUT"
+
+      - name: Upload candidate outputs
+        uses: actions/upload-artifact@v4
+        with:
+          name: candidate-artifacts
+          path: |
+            artifacts/server-publish
+            artifacts/web-dist
+          if-no-files-found: error
+          retention-days: 7
+
+  container:
+    name: Server container image
+    needs: candidate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build server image
+        run: docker build --file deployment/containers/server/Dockerfile --tag radplan-server:candidate .
+
+      - name: Smoke test liveness endpoint
+        run: bash deployment/containers/smoke-test.sh radplan-server:candidate
+
+  desktop-windows:
+    name: Windows installer package
+    needs: candidate
+    if: ${{ inputs.package_desktop == true }}
+    runs-on: [self-hosted, windows, release-agent]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Package signed Windows installer
+        shell: pwsh
+        env:
+          RADPLAN_WINDOWS_CERT_THUMBPRINT: ${{ secrets.RADPLAN_WINDOWS_CERT_THUMBPRINT }}
+          RADPLAN_WINDOWS_TIMESTAMP_URL: ${{ secrets.RADPLAN_WINDOWS_TIMESTAMP_URL }}
+          RADPLAN_MANIFEST_PRIVATE_KEY: ${{ secrets.RADPLAN_MANIFEST_PRIVATE_KEY }}
+          RADPLAN_MANIFEST_PUBLIC_KEY_ID: ${{ secrets.RADPLAN_MANIFEST_PUBLIC_KEY_ID }}
+          RADPLAN_UPDATE_TRUSTED_KEYS: ${{ secrets.RADPLAN_UPDATE_TRUSTED_KEYS }}
+        run: ./deployment/desktop-installers/package-windows.ps1 -Version "${{ needs.candidate.outputs.version }}"
+
+      - name: Upload Windows package
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-windows
+          path: deployment/desktop-installers/out/windows-x64
+          if-no-files-found: error
+          retention-days: 7
+
+  desktop-macos:
+    name: macOS installer package
+    needs: candidate
+    if: ${{ inputs.package_desktop == true }}
+    runs-on: [self-hosted, macos, release-agent]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Package signed and notarized macOS package
+        env:
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          RADPLAN_NOTARY_PROFILE: ${{ secrets.RADPLAN_NOTARY_PROFILE }}
+          RADPLAN_MANIFEST_PRIVATE_KEY: ${{ secrets.RADPLAN_MANIFEST_PRIVATE_KEY }}
+          RADPLAN_MANIFEST_PUBLIC_KEY_ID: ${{ secrets.RADPLAN_MANIFEST_PUBLIC_KEY_ID }}
+          RADPLAN_UPDATE_TRUSTED_KEYS: ${{ secrets.RADPLAN_UPDATE_TRUSTED_KEYS }}
+        run: ./deployment/desktop-installers/package-macos.sh "${{ needs.candidate.outputs.version }}" arm64
+
+      - name: Upload macOS package
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-macos
+          path: deployment/desktop-installers/out/macos-arm64
+          if-no-files-found: error
+          retention-days: 7
+
+  assemble:
+    name: Assemble build metadata
+    needs: [candidate, container, desktop-windows, desktop-macos]
+    if: ${{ always() && needs.candidate.result == 'success' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Download candidate artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: candidate-artifacts
+          path: downloaded
+
+      - name: Download Windows package
+        if: ${{ needs.desktop-windows.result == 'success' }}
+        uses: actions/download-artifact@v4
+        with:
+          name: desktop-windows
+          path: downloaded/windows-x64
+
+      - name: Download macOS package
+        if: ${{ needs.desktop-macos.result == 'success' }}
+        uses: actions/download-artifact@v4
+        with:
+          name: desktop-macos
+          path: downloaded/macos-arm64
+
+      - name: Build build-metadata.json
+        env:
+          VERSION: ${{ needs.candidate.outputs.version }}
+          DOTNET_VERSION: ${{ needs.candidate.outputs.dotnet }}
+          NODE_VERSION: ${{ needs.candidate.outputs.node }}
+          PNPM_VERSION: ${{ needs.candidate.outputs.pnpm }}
+          CONTAINER_RESULT: ${{ needs.container.result }}
+          WINDOWS_RESULT: ${{ needs.desktop-windows.result }}
+          MACOS_RESULT: ${{ needs.desktop-macos.result }}
+        run: |
+          set -euo pipefail
+          args=(
+            --output build-metadata.json
+            --commit "$GITHUB_SHA"
+            --ref "$GITHUB_REF"
+            --tag "$GITHUB_REF_NAME"
+            --version "$VERSION"
+            --workflow "Release candidate"
+            --run-id "$GITHUB_RUN_ID"
+            --run-attempt "$GITHUB_RUN_ATTEMPT"
+            --tool "dotnet=$DOTNET_VERSION"
+            --tool "node=$NODE_VERSION"
+            --tool "pnpm=$PNPM_VERSION"
+            --artifact "server:server-publish=downloaded/server-publish"
+            --artifact "web:web-dist=downloaded/web-dist"
+            --job "dotnet=executed"
+            --job "node=executed"
+          )
+
+          status_job() {
+            local name="$1" result="$2" skipped_reason="$3"
+            case "$result" in
+              success) echo "${name}=executed" ;;
+              failure|cancelled) echo "${name}=failed=job result: ${result}" ;;
+              skipped) echo "${name}=not_available=${skipped_reason}" ;;
+              *) echo "${name}=not_available=job result: ${result}" ;;
+            esac
+          }
+
+          args+=("--job" "$(status_job container "$CONTAINER_RESULT" "container job did not run")")
+          args+=("--job" "$(status_job desktop-windows "$WINDOWS_RESULT" "package_desktop not requested; requires self-hosted Windows release agent and signing secrets")")
+          args+=("--job" "$(status_job desktop-macos "$MACOS_RESULT" "package_desktop not requested; requires self-hosted macOS release agent and signing secrets")")
+          args+=("--job" "native=not_available=native engine sources arrive with F3/F4; no native component exists yet")
+          args+=("--job" "connectors=not_available=connector sources arrive with F2.2/F2.3; no connector exists yet")
+          args+=("--job" "clinical-regression=not_available=clinical engines and golden datasets arrive with F2/F4; governance only at this stage")
+
+          if [[ "$WINDOWS_RESULT" == "success" ]]; then
+            args+=("--artifact" "desktop:desktop-windows-package=downloaded/windows-x64")
+          fi
+          if [[ "$MACOS_RESULT" == "success" ]]; then
+            args+=("--artifact" "desktop:desktop-macos-package=downloaded/macos-arm64")
+          fi
+
+          node tools/ci/build-metadata.mjs "${args[@]}"
+
+      - name: Upload build metadata
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-evidence
+          path: build-metadata.json
+          if-no-files-found: error
+          retention-days: 7
