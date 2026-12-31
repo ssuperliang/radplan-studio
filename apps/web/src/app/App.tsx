@@ -1,0 +1,20 @@
+import { Route, Routes } from "react-router-dom";
+import { AppShell } from "./AppShell";
+import { WorkspacePage } from "../pages/WorkspacePage";
+import { TaskPage } from "../pages/TaskPage";
+
+export function App() {
+  return (
+    <Routes>
+      <Route element={<AppShell />}>
+        <Route index element={<WorkspacePage />} />
+        <Route path="patients" element={<TaskPage titleKey="patients.title" bodyKey="patients.body" />} />
+        <Route path="contour" element={<TaskPage titleKey="contour.title" bodyKey="contour.body" />} />
+        <Route path="plan" element={<TaskPage titleKey="plan.title" bodyKey="plan.body" />} />
+        <Route path="review" element={<TaskPage titleKey="review.title" bodyKey="review.body" />} />
+        <Route path="settings" element={<TaskPage titleKey="settings.title" bodyKey="settings.body" />} />
+        <Route path="*" element={<TaskPage titleKey="error.title" bodyKey="error.action" />} />
+      </Route>
+    </Routes>
+  );
+}

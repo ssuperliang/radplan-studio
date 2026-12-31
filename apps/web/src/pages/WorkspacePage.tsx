@@ -1,0 +1,24 @@
+import { Link } from "react-router-dom";
+import { useLocalization } from "../app/localization";
+import { CapabilityPanel } from "../components/CapabilityPanel";
+
+export function WorkspacePage() {
+  const { t } = useLocalization();
+  const serverUrl = import.meta.env.VITE_RADPLAN_SERVER_URL ?? "";
+  return (
+    <div className="page-stack">
+      <section className="page-heading">
+        <p className="eyebrow">TPS-FR-168/169</p>
+        <h1>{t("workspace.title")}</h1>
+        <p>{t("workspace.subtitle")}</p>
+        <Link className="primary-action" to="/contour">
+          {t("workspace.next")} →
+        </Link>
+      </section>
+      <section className="content-card" aria-labelledby="capabilities-title">
+        <h2 id="capabilities-title">{t("workspace.capabilities")}</h2>
+        <CapabilityPanel serverUrl={serverUrl} />
+      </section>
+    </div>
+  );
+}

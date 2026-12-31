@@ -5,7 +5,7 @@
 RadPlan Studio reconsiders the planning workflow around clinical safety, reproducibility, interoperability and usability. It keeps the clinically valuable capabilities of the Monaco 6.3 baseline, retires avoidable legacy patterns (PC-to-PC patient transfers, manual beam-model folder deployment, opaque optimizer controls, print-based review), and adds modern foundations: one shared browser/desktop client, signed one-click installers, unified DICOM and custom-API ingestion, object-centric multi-dataset navigation, isolated compute workers and durable crash recovery.
 
 > **Status: implementation started (platform foundation, E1/F1.1 done).**
-> The planning baseline (requirements, architecture, work breakdown) is in place and the first feature is complete: T1.1.1 (monorepo solution layout), T1.1.2 (ASP.NET Core host), T1.1.3 (module boundaries), T1.1.4 (contract generation) and T1.1.5 (capability registry) are Done as of 2026-12-31 — see [STATUS.csv](docs/WorkItems/STATUS.csv) for live task status. Next: F1.2 cross-platform client (T1.2.1).
+> The planning baseline (requirements, architecture, work breakdown) is in place, the first feature is complete and F1.2 has started: T1.1.1 (monorepo solution layout), T1.1.2 (ASP.NET Core host), T1.1.3 (module boundaries), T1.1.4 (contract generation) and T1.1.5 (capability registry) are Done as of 2026-12-31; T1.2.1 (shared React shell) is implemented and awaiting feature review — see [STATUS.csv](docs/WorkItems/STATUS.csv) for live task status. Next: T1.2.2 desktop host.
 >
 > **Designs are provisional.** The architecture, API surface and UI are working designs, not final versions; the repository is built to absorb design changes (see [design change tolerance](docs/engineering/design-change-tolerance.md)).
 
@@ -16,8 +16,8 @@ RadPlan Studio reconsiders the planning workflow around clinical safety, reprodu
 | Functional requirements | Proposed baseline v1 — 189 requirements (`TPS-FR-001`–`TPS-FR-189`) | [Functional Requirements Specification](docs/Functional%20Requirements%20Specification.md) |
 | Software architecture | Draft v0.3 for review — 25 sections, `AR-001`–`AR-012`, 22 proposed ADRs, 16 interface contracts (`IF-01`–`IF-16`) | [Software Architecture Design v0.3](docs/Software%20Architecture%20Design%20v0.3.md) |
 | Work breakdown | Proposed backlog v1.0 — 5 epics, 25 features, 130 implementation tasks | [Work Items](docs/WorkItems/README.md) |
-| Tracking | Canonical status register — 160 items (F1.1 + 5 tasks `Done`, rest `Ready`) | [STATUS.csv](docs/WorkItems/STATUS.csv) · [STATUS.md](docs/WorkItems/STATUS.md) |
-| Implementation | Started — E1/F1.1 platform foundation Done (T1.1.1–T1.1.5 accepted 2026-12-31); F1.2 next | [STATUS.csv](docs/WorkItems/STATUS.csv) |
+| Tracking | Canonical status register — 160 items (F1.1 + 5 tasks `Done`; F1.2 In progress; T1.2.1 `Review`) | [STATUS.csv](docs/WorkItems/STATUS.csv) · [STATUS.md](docs/WorkItems/STATUS.md) |
+| Implementation | E1/F1.1 Done; F1.2 In progress — T1.2.1 React shell implemented (2026-12-31) | [STATUS.csv](docs/WorkItems/STATUS.csv) |
 
 ## Scope
 
@@ -93,7 +93,7 @@ dotnet test RadPlanStudio.slnx -c Release
 # Run the server host (http://localhost:5080)
 dotnet run --project apps/server/RadPlan.Server.csproj
 
-# JavaScript workspace (contracts client; the React app lands in T1.2.1)
+# JavaScript workspace (contracts client + shared React shell)
 pnpm install --frozen-lockfile
 pnpm build
 pnpm test
@@ -103,7 +103,7 @@ RADPLAN_UPDATE_OPENAPI_SNAPSHOT=1 dotnet test tests/contract/RadPlan.Server.Cont
 pnpm --filter @radplan/contracts-client generate
 ```
 
-The shared React shell lands in `apps/web` at T1.2.1; the workspace currently contains the generated TypeScript client (`@radplan/contracts-client`). See [docs/engineering/repository-layout.md](docs/engineering/repository-layout.md) for the toolchain and layout details, [apps/server/README.md](apps/server/README.md) for the host endpoints and configuration, and [docs/architecture/api-contract-conventions.md](docs/architecture/api-contract-conventions.md) for errors, IDs, units, pagination and the contract generation workflow.
+The workspace contains the generated TypeScript client (`@radplan/contracts-client`) and shared React shell (`@radplan/web`); run the latter with `pnpm --filter @radplan/web dev`. See [docs/engineering/repository-layout.md](docs/engineering/repository-layout.md) for the toolchain and layout details, [apps/server/README.md](apps/server/README.md) for the host endpoints and configuration, and [docs/architecture/api-contract-conventions.md](docs/architecture/api-contract-conventions.md) for errors, IDs, units, pagination and the contract generation workflow.
 
 ## Repository layout
 
@@ -118,7 +118,7 @@ docs/         requirements and architecture · WorkItems/ · engineering/ · adr
 tools/        repository automation
 ```
 
-Directories belonging to later work items contain a `.gitkeep` placeholder. The annotated layout, toolchain and ownership rules are in [docs/engineering/repository-layout.md](docs/engineering/repository-layout.md); the eight module boundaries and their enforced dependency matrix are in [docs/architecture/module-boundaries.md](docs/architecture/module-boundaries.md); capability gating by licence, commissioning and region is in [docs/architecture/capability-registry.md](docs/architecture/capability-registry.md); API contract conventions and generation are in [docs/architecture/api-contract-conventions.md](docs/architecture/api-contract-conventions.md); the rules that keep architecture, API and UI changes cheap are in [docs/engineering/design-change-tolerance.md](docs/engineering/design-change-tolerance.md); the target product tree is defined in [architecture §12](docs/Software%20Architecture%20Design%20v0.3.md).
+Directories belonging to later work items contain a `.gitkeep` placeholder. The annotated layout, toolchain and ownership rules are in [docs/engineering/repository-layout.md](docs/engineering/repository-layout.md); the eight module boundaries and their enforced dependency matrix are in [docs/architecture/module-boundaries.md](docs/architecture/module-boundaries.md); capability gating by licence, commissioning and region is in [docs/architecture/capability-registry.md](docs/architecture/capability-registry.md); API contract conventions and generation are in [docs/architecture/api-contract-conventions.md](docs/architecture/api-contract-conventions.md); the shared shell conventions are in [docs/architecture/client-shell.md](docs/architecture/client-shell.md); the rules that keep architecture, API and UI changes cheap are in [docs/engineering/design-change-tolerance.md](docs/engineering/design-change-tolerance.md); the target product tree is defined in [architecture §12](docs/Software%20Architecture%20Design%20v0.3.md).
 
 The documents baseline remains:
 

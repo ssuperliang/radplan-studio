@@ -1,3 +1,5 @@
 packages:
   - "apps/web"
   - "src/Contracts/RadPlan.Contracts.Client"
+allowBuilds:
+  esbuild: true
