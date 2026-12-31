@@ -11,6 +11,7 @@ WORKDIR /src
 # warnings as errors) before copying application sources so dependency layers cache well.
 COPY global.json Directory.Build.props RadPlanStudio.slnx ./
 COPY src/ ./src/
+COPY connectors/ ./connectors/
 COPY apps/server/ ./apps/server/
 RUN dotnet restore apps/server/RadPlan.Server.csproj \
     && dotnet publish apps/server/RadPlan.Server.csproj -c Release --no-restore -o /app/publish /p:UseAppHost=false

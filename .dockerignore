@@ -9,7 +9,8 @@
 artifacts
 deployment/desktop-installers/out
 native
-connectors
+# connectors are server project references (F2.2) and must stay in the build context;
+# bin/obj/node_modules are already excluded globally above.
 docs
 tests
 tools
