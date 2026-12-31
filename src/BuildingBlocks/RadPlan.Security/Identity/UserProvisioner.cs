@@ -105,8 +105,11 @@ public sealed class UserProvisioner : IUserProvisioner
             // executed on THIS context's open transaction via the transactional AppendAsync
             // overload; the chain advisory lock releases with this transaction's commit/rollback.
             // When no audit trail is registered (contract-only hosts / unit tests), a single
-            // SaveChangesAsync is already atomic and no explicit transaction is needed.
-            await using DbContextTransaction? transaction = auditTrail is not null
+            // SaveChangesAsync is already atomic and no explicit transaction is needed. The
+            // transaction is typed as the IDbContextTransaction interface that
+            // BeginTransactionAsync actually returns (EF Core relational concrete type is not
+            // resolvable from this project).
+            await using IDbContextTransaction? transaction = auditTrail is not null
                 ? await context.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false)
                 : null;
 
