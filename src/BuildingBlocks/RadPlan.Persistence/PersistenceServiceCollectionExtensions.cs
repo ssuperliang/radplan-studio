@@ -3,6 +3,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
+using RadPlan.Persistence.Clinical;
 
 namespace RadPlan.Persistence;
 
@@ -42,6 +43,11 @@ public static class PersistenceServiceCollectionExtensions
         });
 
         services.TryAddSingleton<DatabaseSchemaService>();
+
+        // Canonical clinical graph services (F2.1). Stateless over the context factory; one
+        // instance per request would only add allocation, so they are singletons like
+        // DatabaseSchemaService.
+        services.TryAddSingleton<PatientIdentityService>();
         return services;
     }
 }
