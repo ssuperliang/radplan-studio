@@ -8,6 +8,8 @@ namespace RadPlan.Contracts.Security;
 /// </summary>
 public static class PermissionKeys
 {
+    public const string ArtifactRead = "artifact.read";
+
     public const string PatientRead = "patient.read";
 
     public const string StructureRead = "structure.read";
@@ -30,6 +32,7 @@ public static class PermissionKeys
 
     public static IReadOnlyList<string> All { get; } =
     [
+        ArtifactRead,
         PatientRead,
         StructureRead,
         StructureEdit,

@@ -14,6 +14,16 @@ public sealed record ArtifactDocument(
     string MediaType,
     DateTimeOffset CreatedAt);
 
+/// <summary>
+/// Short-lived, user- and object-scoped artifact access grant. The token is required together with
+/// the caller's authenticated session to download the named artifact; it is bound to the issuing
+/// user and artifact hash and expires quickly.
+/// </summary>
+public sealed record ArtifactAccessGrant(
+    string Token,
+    string Sha256,
+    DateTimeOffset ExpiresAt);
+
 /// <summary>Result of verifying an artifact's stored bytes against its content address.</summary>
 public sealed record ArtifactVerificationResult(
     string Sha256,

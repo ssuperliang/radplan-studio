@@ -1,7 +1,7 @@
 # Feature F1.3: Persistence, identity and security
 
-**Status:** In progress  
-**Progress:** T1.3.1–T1.3.4 Review — persistence, artifact store, authentication and contextual authorization implemented; T1.3.5 Ready  
+**Status:** Review  
+**Progress:** T1.3.1–T1.3.5 Review — persistence, artifact store, authentication, contextual authorization and secrets/encryption implemented 2026-12-31; awaiting feature-level review by @ssuperliang  
 **Epic:** E1  
 **Requirements:** TPS-FR-163-164,183-185  
 **Architecture baseline:** v0.3, proposed  
@@ -41,12 +41,14 @@ Completed 2026-12-31 before T1.3.1: see [entry-review.md](entry-review.md). Desi
 
 ## Feature acceptance and evidence
 
-- All child tasks Done with evidence links and reviewed exceptions.
-- Feature-level integration and negative-path tests pass against PostgreSQL, including migration/rollback, corrupt/partial artifact rejection, unauthorized/expired sessions, role and scope separation, and short-lived/tampered artifact access denial.
-- Requirements, risk controls and architecture/interface traceability reviewed; threat model controls map to passing tests and release gates are explicit.
+- All child tasks Done with evidence links and reviewed exceptions. — Five tasks are implemented and in `Review`; none marked Done before feature-level review.
+- Feature-level integration and negative-path tests pass against PostgreSQL, including migration/rollback, corrupt/partial artifact rejection, unauthorized/expired sessions, role and scope separation, and short-lived/tampered artifact access denial. — Full solution passes with `RADPLAN_TEST_POSTGRES` (Persistence 8, Artifacts 11, Security 33, Server 32, Contract 15, Contracts 21, Capabilities 20, Architecture 12) plus workspace suites (contracts client 19, web 38, updater 26); `pnpm --filter @radplan/web build` succeeds. Negative paths are enumerated in the task files, `docs/architecture/security.md`, `authorization.md`, `secrets-and-encryption.md` and `docs/security/threat-model.md`.
+- Requirements, risk controls and architecture/interface traceability reviewed; threat model controls map to passing tests and release gates are explicit. — TPS-FR-163/164/183/184/185 traced in task files; controls T-01…T-16 mapped to tests in `docs/security/threat-model.md`; external IdP, HSM/KMS, production TLS, site S3 qualification and penetration testing remain release gates.
+
+**Known limits for reviewers:** real enterprise IdP interoperability, HSM/KMS key custody, production TLS certificate lifecycle, S3 site qualification, grant-administration UX/API, clinical-table ownership (F2.1/F2.5) and penetration testing are not claimed; they are recorded as release gates or follow-ups in the entry review, task files and threat model.
 
 ## Reviewer and approval
 
-- Owner: TBD
-- Engineering/clinical reviewers: TBD
-- Approval record: TBD
+- Owner: @ssuperliang
+- Engineering/clinical reviewers: @ssuperliang (feature review pending); clinical/physics review deferred to clinical deployment milestones
+- Approval record: pending F1.3 feature-level review

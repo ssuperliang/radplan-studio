@@ -1,6 +1,6 @@
 # Immutable Artifact Store
 
-**Status:** Implemented by [T1.3.2](../WorkItems/work-items/E1-platform-deployment-and-engineering-foundation/F1.3-persistence-identity-and-security/T1.3.2-implement-immutable-artifact-store.md) (2026-12-31, in review).  
+**Status:** Implemented by [T1.3.2](../WorkItems/work-items/E1-platform-deployment-and-engineering-foundation/F1.3-persistence-identity-and-security/T1.3.2-implement-immutable-artifact-store.md) (2026-12-31, in review); HTTP delivery and access tokens added by [T1.3.5](../WorkItems/work-items/E1-platform-deployment-and-engineering-foundation/F1.3-persistence-identity-and-security/T1.3.5-establish-secrets-and-encryption.md) ([secrets and encryption](secrets-and-encryption.md)).  
 **Sources:** Architecture v0.3 §18–19 (object-store layout, immutable artifacts), §11; TPS-FR-184, TPS-FR-185; AR-004.  
 **Implementation:** [src/BuildingBlocks/RadPlan.Artifacts](../../src/BuildingBlocks/RadPlan.Artifacts).  
 **Metadata:** `platform.artifacts` via [RadPlanDbContext](../../src/BuildingBlocks/RadPlan.Persistence/RadPlanDbContext.cs) and [ArtifactRepository](../../src/BuildingBlocks/RadPlan.Artifacts/ArtifactRepository.cs).
@@ -42,11 +42,17 @@ Large clinical objects (original DICOM instances, volumes, dose grids, meshes, c
 
 Startup validation (`ArtifactStoreOptionsValidator`, `ValidateOnStart`) lists every problem (unknown backend, missing endpoint/bucket/credentials, insecure endpoint) and fails boot.
 
+## Access and delivery
+
+Artifacts are not publicly addressable. `POST /api/v1/artifacts/{sha256}/access-tokens` (permission `artifact.read`) issues a short-lived `ArtifactAccessGrant` bound to the current user and artifact hash; `GET /api/v1/artifacts/{sha256}` requires the authenticated session, `artifact.read` and the `X-RadPlan-Artifact-Token` header, then streams bytes from the store's verify-before-serve path with `Cache-Control: no-store`, `Pragma: no-cache` and `X-Content-Type-Options: nosniff`. Missing artifacts return `404 artifact_not_found`; corrupt/quarantined artifacts return `409 artifact_integrity_failed`. Token format, signing-key resolution and validation rules are in [secrets and encryption](secrets-and-encryption.md).
+
 ## Tests and boundaries
 
 - [FileSystemArtifactStoreTests](../../tests/integration/RadPlan.Artifacts.Tests/FileSystemArtifactStoreTests.cs): round trip; staged-only content not addressable; tampered stage rejected; corrupt blob quarantined; idempotent publish + corrupt repair; invalid hash rejected.
 - [S3CompatibleArtifactStoreTests](../../tests/integration/RadPlan.Artifacts.Tests/S3CompatibleArtifactStoreTests.cs): staging key → copy → cleanup; failed copy leaves nothing addressable; truncated upload rejected; corrupt object quarantined and never served. Uses an in-memory `IS3BlobClient` fake, so no external S3 service is required in CI.
 - [ArtifactServiceTests](../../tests/integration/RadPlan.Artifacts.Tests/ArtifactServiceTests.cs): PostgreSQL metadata + filesystem store end-to-end, including corruption marking the artifact `quarantined` (skipped unless `RADPLAN_TEST_POSTGRES` is set; CI sets it).
 - [ArtifactsHostTests](../../tests/integration/RadPlan.Server.Tests/ArtifactsHostTests.cs): server DI wiring with real PostgreSQL metadata.
+- [SecretAndArtifactHostTests](../../tests/integration/RadPlan.Server.Tests/SecretAndArtifactHostTests.cs): HTTP token issuance/download round trip, token and hash validation failures, admin denial and no-store headers.
+- [ArtifactAccessTokenServiceTests](../../tests/integration/RadPlan.Security.Tests/ArtifactAccessTokenServiceTests.cs): token issue/validate, expiry, tamper, subject/artifact mismatch and key failures.
 
 **Release gates (not claimed here):** qualification against the site's S3-compatible provider/MinIO (TLS, bucket policy, SSE, retention/lifecycle), object-lock/immutability policy, large-file bandwidth/timeout targets and backup/restore drills (T1.5.5). The S3 code path is covered by contract tests with an injected client; live S3 endpoint testing requires infrastructure credentials not present in the build sandbox.

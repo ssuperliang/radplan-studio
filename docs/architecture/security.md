@@ -1,6 +1,6 @@
 # Authentication and session security
 
-**Status:** Implemented by [T1.3.3](../WorkItems/work-items/E1-platform-deployment-and-engineering-foundation/F1.3-persistence-identity-and-security/T1.3.3-integrate-enterprise-authentication.md) (2026-12-31, in review); role permissions, scoped grants and endpoint/UI gates in [T1.3.4](../WorkItems/work-items/E1-platform-deployment-and-engineering-foundation/F1.3-persistence-identity-and-security/T1.3.4-enforce-contextual-authorization.md) ([authorization](authorization.md)); secrets, encryption, artifact access and threat model in T1.3.5.  
+**Status:** Implemented by [T1.3.3](../WorkItems/work-items/E1-platform-deployment-and-engineering-foundation/F1.3-persistence-identity-and-security/T1.3.3-integrate-enterprise-authentication.md) (2026-12-31, in review); role permissions, scoped grants and endpoint/UI gates in [T1.3.4](../WorkItems/work-items/E1-platform-deployment-and-engineering-foundation/F1.3-persistence-identity-and-security/T1.3.4-enforce-contextual-authorization.md) ([authorization](authorization.md)); secrets, encryption, certificates, artifact access tokens, no-store cache policy and the threat model in [T1.3.5](../WorkItems/work-items/E1-platform-deployment-and-engineering-foundation/F1.3-persistence-identity-and-security/T1.3.5-establish-secrets-and-encryption.md) ([secrets and encryption](secrets-and-encryption.md), [threat model](../security/threat-model.md)).  
 **Sources:** Architecture v0.3 §5, §6, §11, §18–19; TPS-FR-163/164, 183–185; [F1.3 entry review](../WorkItems/work-items/E1-platform-deployment-and-engineering-foundation/F1.3-persistence-identity-and-security/entry-review.md).  
 **Implementation:** [src/BuildingBlocks/RadPlan.Security](../../src/BuildingBlocks/RadPlan.Security) and [apps/server/Security](../../apps/server/Security).  
 **Contracts:** [RadPlanRoleKeys](../../src/Contracts/RadPlan.Contracts/Security/Roles.cs), [SessionInfo](../../src/Contracts/RadPlan.Contracts/Security/SessionInfo.cs).
@@ -57,7 +57,11 @@ The provisioned account and token expiry are exposed to handlers through `ICurre
 |---|---|---|
 | `GET /api/v1/session` | Authenticated | Returns `SessionInfo` (`userId`, `issuer`, `subject`, `displayName`, `roles`, `expiresAt`, `permissions`). `permissions` is the sorted role-derived global permission list from [authorization](authorization.md); scoped grants are evaluated per resource. |
 | `GET /api/v1/system/schema` | Authenticated + `system.schema.read` | Schema status; admin-only permission gate (`403 forbidden` with `permission` extension otherwise). |
+| `POST /api/v1/artifacts/{sha256}/access-tokens` | Authenticated + `artifact.read` | Issues a short-lived user- and artifact-scoped `ArtifactAccessGrant`; `admin` lacks `artifact.read`. See [secrets and encryption](secrets-and-encryption.md). |
+| `GET /api/v1/artifacts/{sha256}` | Authenticated + `artifact.read` + `X-RadPlan-Artifact-Token` | Streams verified bytes as `application/octet-stream`; token must match the current user and requested hash and be unexpired. Unknown artifacts `404 artifact_not_found`, corrupt artifacts `409 artifact_integrity_failed`. |
 | `GET /health/live`, `GET /health/ready`, `GET /api/v1/version`, `GET /api/v1/capabilities`, `GET /api/v1/capabilities/{key}`, `GET /openapi/v1.json` | Anonymous (`.AllowAnonymous()`) | Probes and client bootstrap data must work before a user signs in. New endpoints are authenticated by default and must opt out explicitly. |
+
+All `/api` responses (including errors and authentication challenges) carry `Cache-Control: no-store`, `Pragma: no-cache` and `X-Content-Type-Options: nosniff` via `UseNoStoreApiCachePolicy()`, registered before authentication, so PHI-bearing payloads are never cached by browsers or proxies.
 
 ### Authorization pipeline rules
 
@@ -65,12 +69,13 @@ The provisioned account and token expiry are exposed to handlers through `ICurre
 `FallbackPolicy` requiring an authenticated user, and problem-details challenge/forbid responses.
 The host pipeline is:
 
-1. `UseAuthentication()` — validates the bearer token and provisions the user.
-2. A small gate middleware — unmatched paths return the stable `404 not_found` problem and
+1. `UseNoStoreApiCachePolicy()` — marks `/api` responses `no-store`/`nosniff`.
+2. `UseAuthentication()` — validates the bearer token and provisions the user.
+3. A small gate middleware — unmatched paths return the stable `404 not_found` problem and
    unsupported methods on matched paths return `405 method_not_allowed`, both **without** an
    authentication challenge; routing's synthetic method-not-allowed endpoint is a non-route
    endpoint and is bypassed for the same reason.
-3. `UseAuthorization()` — enforces the fallback policy and per-endpoint policies on matched routes.
+4. `UseAuthorization()` — enforces the fallback policy and per-endpoint policies on matched routes.
 
 `UseAuthorization()` must be called directly on the main application pipeline (not only inside a
 `UseWhen` branch): the ASP.NET Core host otherwise inserts an implicit authorization middleware at
@@ -85,6 +90,7 @@ the very start of the pipeline, before authentication runs, and valid tokens are
 - Disabled account: `401`, `code: unauthorized`, detail names the disabled account.
 - User store unavailable: `503`, `code: service_unavailable`, actionable retry detail.
 - Authenticated but lacking permission: `403`, `code: forbidden`, with a `permission` extension naming the required key; see [authorization](authorization.md).
+- Artifact access: missing/malformed/tampered/expired token `401 unauthorized`; token issued to another user or for another artifact `403 forbidden`; missing artifact `404 artifact_not_found`; corrupt artifact `409 artifact_integrity_failed`; unavailable signing key `503 service_unavailable`; see [secrets and encryption](secrets-and-encryption.md).
 - Token error details are not echoed to clients (`IncludeErrorDetails = false`); the `traceId`
   correlates with server logs.
 
@@ -113,9 +119,11 @@ review.
 - [AuthenticationRegistrationTests](../../tests/integration/RadPlan.Security.Tests/AuthenticationRegistrationTests.cs) — JwtBearer options for both modes (authority discovery, symmetric key, issuer/audience/lifetime/clock skew, events).
 - [UserProvisionerTests](../../tests/integration/RadPlan.Security.Tests/UserProvisionerTests.cs) — JIT provisioning/update keyed by issuer+subject, unknown-role ignore, disabled account rejection (PostgreSQL; skipped without `RADPLAN_TEST_POSTGRES`).
 - Authorization tests in [RolePermissionCatalogTests](../../tests/integration/RadPlan.Security.Tests/RolePermissionCatalogTests.cs) and [ClinicalAuthorizationTests](../../tests/integration/RadPlan.Security.Tests/ClinicalAuthorizationTests.cs) — see [authorization](authorization.md).
+- [SecretResolverTests](../../tests/integration/RadPlan.Security.Tests/SecretResolverTests.cs), [FieldEncryptionServiceTests](../../tests/integration/RadPlan.Security.Tests/FieldEncryptionServiceTests.cs), [CertificateServiceTests](../../tests/integration/RadPlan.Security.Tests/CertificateServiceTests.cs) and [ArtifactAccessTokenServiceTests](../../tests/integration/RadPlan.Security.Tests/ArtifactAccessTokenServiceTests.cs) — see [secrets and encryption](secrets-and-encryption.md).
 - [AuthenticationHostTests](../../tests/integration/RadPlan.Server.Tests/AuthenticationHostTests.cs) — unauthenticated `401` problem, valid token provisions and returns session with role permissions, second login updates in place, expired token `session_expired`, disabled/invalid-signature denial, anonymous bootstrap vs protected schema endpoint.
 - [AuthorizationHostTests](../../tests/integration/RadPlan.Server.Tests/AuthorizationHostTests.cs) — permission-gated schema endpoint: planner `403 forbidden` with `permission`, admin `200`, scoped grant does not elevate a platform permission.
-- Contract tests assert `SessionInfo` and `/api/v1/session` in the OpenAPI snapshot and verify live response conformance.
+- [SecretAndArtifactHostTests](../../tests/integration/RadPlan.Server.Tests/SecretAndArtifactHostTests.cs) — no-store/nosniff headers on API and error responses, artifact token issuance/download round trip with a file-based signing key, admin `403`, missing/tampered/mismatched token, unknown/invalid artifacts and missing signing key `503`.
+- Contract tests assert `SessionInfo`, `ArtifactAccessGrant` and the session/schema/artifact routes in the OpenAPI snapshot and verify live response conformance (including the `X-RadPlan-Artifact-Token` header parameter).
 
 Test tokens use the `Development` mode key `radplan-test-signing-key-0123456789abcdef` and are
 constructed in `TestAuthentication` (duplicated in the Server and Contract test projects because no

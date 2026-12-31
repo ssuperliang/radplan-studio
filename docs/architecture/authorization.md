@@ -10,6 +10,7 @@ Authentication maps external identity claims to the four stable role keys in `Ra
 
 | Permission | Planner | Physicist | Physician | Admin |
 |---|:---:|:---:|:---:|:---:|
+| `artifact.read` | ✓ | ✓ | ✓ | — |
 | `patient.read` | ✓ | ✓ | ✓ | — |
 | `structure.read` | ✓ | ✓ | ✓ | — |
 | `structure.edit` | ✓ | — | — | — |
@@ -30,6 +31,7 @@ Least-privilege and separation-of-duties invariants (enforced by tests in `RoleP
 - Plan authoring (`plan.edit`) and plan approval (`plan.approve`) never overlap; the planner cannot approve and the physician cannot edit.
 - Dose computation (`dose.compute`) and machine management belong to the physicist; structure editing belongs to the planner.
 - Administration permissions (`user.manage`, `system.schema.read`, `system.settings.manage`, `audit.read`) are only granted to `admin`, which holds no clinical permissions; clinical roles hold no administration permissions.
+- Artifact download (`artifact.read`) is granted to the three clinical roles only; `admin` has no clinical artifact access. Download additionally requires a short-lived user- and artifact-scoped token issued by `POST /api/v1/artifacts/{sha256}/access-tokens` ([secrets and encryption](secrets-and-encryption.md)).
 - Unknown roles and unknown permission keys contribute no access (fail closed). A user with multiple roles receives the sorted union of their permissions.
 
 New clinical permissions are added additively to `PermissionKeys`, `PermissionCatalog` and `RolePermissionCatalog` by the feature that owns the endpoint, together with tests and updated documentation.
@@ -63,7 +65,7 @@ Decision reasons are stable strings in `AuthorizationReasons`. Scope matching is
 
 Handlers with resource-scoped checks call `IClinicalAuthorization.AuthorizeAsync(account, permission, new AuthorizationScope(...))` directly so the same evaluation rules apply.
 
-Current gates: `GET /api/v1/system/schema` requires `system.schema.read` (admin only) and declares `401`/`403` problems in OpenAPI v1. `GET /api/v1/session` requires only authentication and returns the caller's own identity and role-derived permissions.
+Current gates: `GET /api/v1/system/schema` requires `system.schema.read` (admin only) and declares `401`/`403` problems in OpenAPI v1. `POST /api/v1/artifacts/{sha256}/access-tokens` and `GET /api/v1/artifacts/{sha256}` require `artifact.read` (clinical roles only) and declare `401`/`403` (download also validates the short-lived token and returns `404`/`409` for missing/corrupt artifacts). `GET /api/v1/session` requires only authentication and returns the caller's own identity and role-derived permissions.
 
 ## Session read model and UI gate
 
@@ -76,14 +78,15 @@ The API remains authoritative: hiding or showing a control never replaces the se
 
 ## Tests
 
-- `RolePermissionCatalogTests` — catalog/contract key parity, unknown role/permission fail-closed, least-privilege and separation-of-duties invariants, unknown-key rejection at gate construction.
+- `RolePermissionCatalogTests` — catalog/contract key parity (including `artifact.read` on clinical roles and not `admin`), unknown role/permission fail-closed, least-privilege and separation-of-duties invariants, unknown-key rejection at gate construction.
 - `ClinicalAuthorizationTests` — role grants, inactive/unknown denial, fail-closed scope fallback without persistence, patient/site/course grants matching only their exact scope, scoped grants not elevating global checks (PostgreSQL when configured).
 - `AuthorizationHostTests` — planner denied schema status with `403 forbidden` + `permission` + `traceId`, admin allowed, patient-scoped grant not elevating the global endpoint, admin session permission list.
-- `OpenApiContractTests` — schema status conformance with an authorized token, forbidden schema problem contract, session conformance.
+- `SecretAndArtifactHostTests` — `artifact.read` gate on token issuance and download: clinical role allowed, admin `403 forbidden`, plus token validation failures.
+- `OpenApiContractTests` — schema status conformance with an authorized token, forbidden schema problem contract, session conformance, artifact routes and `ArtifactAccessGrant` schema conformance.
 - Client: `permissions.test.ts` (exact grant, denial error, fail-closed) and web `PermissionContext.test.tsx` / `SessionAccessPanel.test.tsx` (provider default deny, gated render, no-token state, allowed/denied schema action, trace and retry).
 
 ## Limits and follow-ups
 
 - Grant administration is not exposed over HTTP yet; rows are seeded/operated directly in PostgreSQL until a user/grant management feature adds audited endpoints.
-- Clinical resource endpoints and their scope checks arrive with the owning features (F2.x/F4.x); they reuse `IClinicalAuthorization` and add permission keys here.
+- Clinical resource endpoints and their scope checks arrive with the owning features (F2.x/F4.x); they reuse `IClinicalAuthorization` and add permission keys here. Artifact access currently gates on the global `artifact.read` permission plus the user/artifact-scoped access token; per-patient/course scoping of artifact metadata and issuance arrives with the clinical graph (F2.1).
 - Interactive browser sign-in/token refresh is outside F1.3; the panel accepts a bearer token and fails closed when it is absent or expired.

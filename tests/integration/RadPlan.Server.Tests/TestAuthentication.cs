@@ -21,7 +21,8 @@ internal static class TestAuthentication
 
     public static WebApplicationFactory<Program> CreateFactory(
         string? connectionString = null,
-        string? artifactsRoot = null)
+        string? artifactsRoot = null,
+        IReadOnlyDictionary<string, string?>? extraConfiguration = null)
     {
         return new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
         {
@@ -45,6 +46,14 @@ internal static class TestAuthentication
                 {
                     values["Artifacts:Backend"] = "FileSystem";
                     values["Artifacts:RootDirectory"] = artifactsRoot;
+                }
+
+                if (extraConfiguration is not null)
+                {
+                    foreach (var pair in extraConfiguration)
+                    {
+                        values[pair.Key] = pair.Value;
+                    }
                 }
 
                 configuration.AddInMemoryCollection(values);

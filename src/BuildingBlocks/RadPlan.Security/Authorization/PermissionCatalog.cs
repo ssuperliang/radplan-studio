@@ -14,6 +14,7 @@ public static class PermissionCatalog
 {
     private static readonly IReadOnlyList<PermissionDefinition> Definitions =
     [
+        new(PermissionKeys.ArtifactRead, "clinical", "Download immutable clinical artifacts through short-lived access tokens."),
         new(PermissionKeys.PatientRead, "clinical", "View patient identity and worklist entries."),
         new(PermissionKeys.StructureRead, "clinical", "View contours and structure sets."),
         new(PermissionKeys.StructureEdit, "clinical", "Create and edit contours and structure sets."),

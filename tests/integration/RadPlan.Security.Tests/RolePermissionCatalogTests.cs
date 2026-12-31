@@ -71,7 +71,8 @@ public sealed class RolePermissionCatalogTests
             or PermissionKeys.PlanApprove
             or PermissionKeys.StructureEdit
             or PermissionKeys.DoseCompute
-            or PermissionKeys.PatientRead);
+            or PermissionKeys.PatientRead
+            or PermissionKeys.ArtifactRead);
         foreach (var clinicalRole in new[] { RadPlanRoleKeys.Planner, RadPlanRoleKeys.Physicist, RadPlanRoleKeys.Physician })
         {
             var permissions = RolePermissionCatalog.PermissionsForRole(clinicalRole);
@@ -79,6 +80,7 @@ public sealed class RolePermissionCatalogTests
             Assert.DoesNotContain(PermissionKeys.SystemSchemaRead, permissions);
             Assert.DoesNotContain(PermissionKeys.SystemSettingsManage, permissions);
             Assert.DoesNotContain(PermissionKeys.AuditRead, permissions);
+            Assert.Contains(PermissionKeys.ArtifactRead, permissions);
         }
     }
 

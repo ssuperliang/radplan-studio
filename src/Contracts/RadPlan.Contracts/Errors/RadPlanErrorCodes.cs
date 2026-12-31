@@ -22,6 +22,12 @@ public static class RadPlanErrorCodes
     public const string InternalError = "internal_error";
     public const string ServiceUnavailable = "service_unavailable";
 
+    /// <summary>Artifact addressed by an unknown content hash.</summary>
+    public const string ArtifactNotFound = "artifact_not_found";
+
+    /// <summary>Stored artifact bytes failed integrity verification and were quarantined.</summary>
+    public const string ArtifactIntegrityFailed = "artifact_integrity_failed";
+
     /// <summary>
     /// Maps a bare HTTP status code (for example a framework-generated 404) to a stable code.
     /// Unknown status codes fall back to <c>http_&lt;status&gt;</c> so the member is always present.

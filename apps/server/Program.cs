@@ -3,6 +3,8 @@ using RadPlan.Artifacts;
 using RadPlan.Capabilities;
 using RadPlan.Persistence;
 using RadPlan.Security.Authentication;
+using RadPlan.Security.Http;
+using RadPlan.Server.Artifacts;
 using RadPlan.Server.Capabilities;
 using RadPlan.Server.Configuration;
 using RadPlan.Server.Health;
@@ -74,6 +76,8 @@ if (app.Services.GetRequiredService<IOptions<PersistenceOptions>>().Value.ApplyM
 // Uniform ProblemDetails responses for unhandled errors and empty status-code responses.
 app.UseExceptionHandler();
 app.UseStatusCodePages();
+// API responses can contain patient information: never cache them in browsers or proxies.
+app.UseNoStoreApiCachePolicy();
 app.UseAuthentication();
 // Secure by default: every matched endpoint requires an authenticated user (fallback policy)
 // unless it opts out. Requests that match no endpoint (unknown route -> 404, wrong method -> 405
@@ -107,6 +111,7 @@ app.MapVersionEndpoint();
 app.MapCapabilityEndpoints();
 app.MapSchemaEndpoint();
 app.MapSessionEndpoint();
+app.MapArtifactEndpoints();
 
 app.Run();
 

@@ -12,8 +12,12 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 using RadPlan.Contracts.Errors;
+using RadPlan.Security.Artifacts;
 using RadPlan.Security.Authorization;
+using RadPlan.Security.Certificates;
+using RadPlan.Security.Encryption;
 using RadPlan.Security.Identity;
+using RadPlan.Security.Secrets;
 
 namespace RadPlan.Security.Authentication;
 
@@ -44,6 +48,23 @@ public static class RadPlanAuthenticationExtensions
         services.TryAddSingleton<IUserProvisioner, UserProvisioner>();
         services.TryAddSingleton<ICurrentUser, HttpContextCurrentUser>();
         services.TryAddSingleton<IClinicalAuthorization, ClinicalAuthorization>();
+
+        // Secrets, field encryption, certificate checks and short-lived artifact access (T1.3.5).
+        services.AddOptions<SecretResolverOptions>()
+            .Bind(configuration.GetSection(SecretResolverOptions.SectionName));
+        services.TryAddSingleton<ISecretResolver, SecretResolver>();
+        services.AddOptions<FieldEncryptionOptions>()
+            .Bind(configuration.GetSection(FieldEncryptionOptions.SectionName))
+            .ValidateOnStart();
+        services.TryAddEnumerable(
+            ServiceDescriptor.Singleton<IValidateOptions<FieldEncryptionOptions>, FieldEncryptionOptionsValidator>());
+        services.TryAddSingleton<IFieldEncryption, FieldEncryptionService>();
+        services.AddOptions<CertificateOptions>()
+            .Bind(configuration.GetSection(CertificateOptions.SectionName));
+        services.TryAddSingleton<ICertificateService, CertificateService>();
+        services.AddOptions<ArtifactAccessOptions>()
+            .Bind(configuration.GetSection(ArtifactAccessOptions.SectionName));
+        services.TryAddSingleton<IArtifactAccessTokenService, ArtifactAccessTokenService>();
 
         services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer();
         services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme)

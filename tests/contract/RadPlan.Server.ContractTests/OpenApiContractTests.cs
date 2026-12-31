@@ -81,6 +81,9 @@ public sealed class OpenApiContractTests : IClassFixture<WebApplicationFactory<P
         Assert.Contains("/api/v1/version", paths.Select(pair => pair.Key));
         Assert.Contains("/api/v1/system/schema", paths.Select(pair => pair.Key));
         Assert.Contains("/api/v1/session", paths.Select(pair => pair.Key));
+        Assert.Contains("/api/v1/artifacts/{sha256}", paths.Select(pair => pair.Key));
+        Assert.Contains("/api/v1/artifacts/{sha256}/access-tokens", paths.Select(pair => pair.Key));
+        Assert.Contains("/api/v1/session", paths.Select(pair => pair.Key));
     }
 
     [Fact]
@@ -234,6 +237,59 @@ public sealed class OpenApiContractTests : IClassFixture<WebApplicationFactory<P
         var payload = JsonNode.Parse(await response.Content.ReadAsStringAsync())!.AsObject();
         AssertPropertiesMatchSchema(payload, schema);
         Assert.Equal("contract-user", payload["subject"]?.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task Artifact_access_grant_conforms_to_declared_schema_and_endpoints_declare_token_header()
+    {
+        var secrets = Path.Combine(Path.GetTempPath(), "radplan-contract-secrets-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(secrets);
+        try
+        {
+            await File.WriteAllTextAsync(Path.Combine(secrets, "artifact-access.key"), "contract-artifact-access-signing-key-0123456789");
+            await using var database = await PostgresTestDatabase.CreateAsync();
+            if (!database.IsAvailable) return;
+
+            using var factory = TestAuthentication.CreateFactory(
+                connectionString: database.ConnectionString,
+                extraConfiguration: new Dictionary<string, string?>
+                {
+                    ["Secrets:Directory"] = secrets,
+                    ["ArtifactAccess:SigningKeyReference"] = "file:artifact-access.key",
+                });
+            using (var scope = factory.Services.CreateScope())
+            {
+                var schemaService = scope.ServiceProvider.GetRequiredService<RadPlan.Persistence.DatabaseSchemaService>();
+                await schemaService.ApplyMigrationsAsync();
+            }
+
+            using var client = factory.CreateClient();
+            client.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue(
+                "Bearer", TestAuthentication.CreateToken(subject: "contract-artifact-user", roles: ["planner"]));
+            using var response = await client.PostAsync($"/api/v1/artifacts/{new string('a', 64)}/access-tokens", content: null);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+            var document = await LoadSnapshotAsync();
+            var schema = document["components"]!["schemas"]!["ArtifactAccessGrant"]!;
+            var payload = JsonNode.Parse(await response.Content.ReadAsStringAsync())!.AsObject();
+            AssertPropertiesMatchSchema(payload, schema);
+
+            var download = document["paths"]!["/api/v1/artifacts/{sha256}"]!["get"]!;
+            var header = download["parameters"]!.AsArray()
+                .Single(parameter => parameter!["in"]!.GetValue<string>() == "header");
+            Assert.Equal("X-RadPlan-Artifact-Token", header!["name"]!.GetValue<string>());
+        }
+        finally
+        {
+            try
+            {
+                Directory.Delete(secrets, recursive: true);
+            }
+            catch
+            {
+                // best effort cleanup
+            }
+        }
     }
 
     [Fact]

@@ -1,0 +1,59 @@
+# Security threat model and control-to-test mapping
+
+**Status:** Baseline established by [T1.3.5](../WorkItems/work-items/E1-platform-deployment-and-engineering-foundation/F1.3-persistence-identity-and-security/T1.3.5-establish-secrets-and-encryption.md) (2026-12-31, in review); covers F1.3 platform primitives (persistence, artifacts, authentication, authorization, secrets/encryption/artifact access).  
+**Requirements:** TPS-FR-163, TPS-FR-164, TPS-FR-183, TPS-FR-184, TPS-FR-185.  
+**Review trigger:** any new data store, external interface, identity flow, encryption scheme, artifact delivery path or trust-boundary change; review with the owning feature entry review.
+
+## Scope and assumptions
+
+In scope: the ASP.NET Core host, `RadPlan.Persistence` (PostgreSQL), `RadPlan.Artifacts` (filesystem/S3-compatible store), `RadPlan.Security` (authentication, authorization, secrets, field encryption, certificates, artifact access tokens) and the shared client/UI gates.
+
+Out of scope / not claimed: production HSM/KMS custody, real enterprise IdP integration, production TLS termination, S3 site qualification, backup/encryption-at-rest configuration, clinical workflow safety controls (owned by later features), and client OS credential storage. These are tracked as release gates below.
+
+Assumptions: TLS terminates at a trusted reverse proxy for deployed hosts (`RequireHttpsMetadata=true`, HTTPS S3 and IdP); PostgreSQL and object storage are operated by the site with access restricted to the host; the host runs as a least-privileged service account with mounted secrets; patient data is treated as PHI and never logged.
+
+## Assets and trust boundaries
+
+| Asset | Protection goal |
+|---|---|
+| External identity tokens and local user accounts | Authenticity, freshness, least privilege, revocation of disabled accounts |
+| Clinical data and PHI in API responses/artifacts | Confidentiality, integrity, minimum disclosure, no caching |
+| Persistence schema and migrations | Integrity, fail-closed compatibility, no silent drift |
+| Secrets and encryption keys | Confidentiality, rotation, no leakage in logs/errors/source |
+| Server certificates | Authenticity, expiry visibility, private-key availability |
+| Access decisions (roles/permissions/scopes) | Correct enforcement on every request; UI/API parity |
+
+Trust boundaries: browser/desktop client ↔ API; IdP ↔ API; API ↔ PostgreSQL; API ↔ artifact store (filesystem/S3); operator/config ↔ host (mounted secrets/environment); API ↔ future worker queues (later tasks).
+
+## Threats and controls
+
+| ID | Threat | Control | Implementation | Tests | Residual / gate |
+|---|---|---|---|---|---|
+| T-01 | Forged, unsigned or tampered token | JWT signature, issuer, audience, lifetime, expiration and type validation; HTTPS discovery in OIDC mode; `IncludeErrorDetails=false` | `RadPlanAuthenticationExtensions.BuildValidationParameters`; JwtBearer options | `AuthenticationRegistrationTests`, `Disabled_user_and_invalid_signature_are_denied` | Real IdP key rollover (release gate) |
+| T-02 | Test signing key reaches production | `Development` mode rejected when environment is `Production`; OIDC authority must be HTTPS; startup validation | `RadPlanAuthenticationOptionsValidator`, `ValidateOnStart` | `AuthenticationOptionsValidatorTests` (production rejection, HTTPS authority) | Site configuration audit |
+| T-03 | Expired session/replay | Lifetime + clock-skew validation; `session_expired` 401 with `WWW-Authenticate: invalid_token`; short-lived access tokens are revalidated per request | JwtBearer validation; `OnChallenge` | `Expired_token_returns_session_expired_problem`, `ArtifactAccessTokenServiceTests` | Token revocation list / IdP logout (later) |
+| T-04 | Privilege escalation or role confusion | Closed permission catalog; unknown roles/permissions ignored; least-privilege role matrix; plan edit/approve separation; admin has no clinical permissions; scoped grants never elevate global checks; `RequirePermission` rejects unknown keys at mapping time | `RolePermissionCatalog`, `ClinicalAuthorization`, `PermissionEndpointFilter` | `RolePermissionCatalogTests`, `ClinicalAuthorizationTests`, `AuthorizationHostTests`, `PermissionContext.test.tsx` | Grant administration endpoints/UX (future) |
+| T-05 | Disabled or removed user retains access | Disabled accounts fail authentication; roles refreshed from token each login; inactive users denied authorization and token issuance | `UserProvisioner`, `ClinicalAuthorization`, `ArtifactAccessTokenService` | `UserProvisionerTests`, `Disabled_user_and_invalid_signature_are_denied`, `Rejects_invalid_hashes_inactive_users_and_inactive_tokens` | IdP deprovisioning latency/SLA |
+| T-06 | Username/identity confusion across issuers | Accounts keyed by `(issuer, subject)` with unique index; issuer required | `UserProvisioner`, `platform.users` | `Provisions_user_once_normalizes_roles_and_updates_identity` | Multi-tenant issuer policy (later) |
+| T-07 | PHI leaked through browser/proxy caches | `Cache-Control: no-store`, `Pragma: no-cache`, `X-Content-Type-Options: nosniff` on all `/api` responses including errors; repeated on downloads | `UseNoStoreApiCachePolicy`, `ArtifactEndpoints` | `Api_responses_are_marked_no_store_and_nosniff`, `Planner_issues_short_lived_token_and_downloads_artifact_with_no_store_headers` | CDN/proxy configuration audit |
+| T-08 | Stolen artifact URL/token shared or replayed | Download requires authenticated session **and** short-lived HMAC token bound to user + artifact hash; signature compared in constant time; expiry enforced; `artifact.read` permission; admin excluded | `ArtifactAccessTokenService`, `ArtifactEndpoints` | `ArtifactAccessTokenServiceTests`, `Download_denies_missing_tampered_mismatched_tokens_and_unknown_artifacts`, `Admin_without_clinical_artifact_permission_is_denied_issuance_and_download` | Streaming throughput/rate limits (later), pen test |
+| T-09 | Corrupt or tampered artifact served | Content-addressed SHA-256; staged verify-before-publish; verify-before-serve; quarantine + `409 artifact_integrity_failed` | `FileSystemArtifactStore`, `S3CompatibleArtifactStore`, `ArtifactService` | `RadPlan.Artifacts.Tests` (11 tests), `ArtifactServiceTests` | Site S3 policy/SSE (release gate) |
+| T-10 | Secret disclosure via logs, errors or source | Secrets resolved from mounted files/env only; `SecretValue.ToString()` redacted; errors name references not values; redactor helper; no secret values in configuration samples or tests; file reference traversal rejected | `SecretResolver`, `SecretValue`, `SecretRedactor` | `SecretResolverTests`, `SecretAndArtifactHostTests` missing-key case | Operator log pipeline review |
+| T-11 | Weak keys or broken rotation | Base64 32-byte AES-256 keys only; active key must exist; AEAD context binding; legacy ciphertext decryptable during rotation; startup validation of configured keys | `FieldEncryptionService`, `FieldEncryptionOptionsValidator` | `FieldEncryptionServiceTests` | HSM/KMS custody (release gate) |
+| T-12 | Certificate expiry or missing private key causes outage/weak TLS | PFX load with secret-resolved password; private-key presence and expiry checks; expiry warning window; actionable errors without password | `CertificateService` | `CertificateServiceTests` | Automated renewal/production TLS termination (release gate) |
+| T-13 | Database schema drift or downgrade | Fail-closed version/migration compatibility checks; readiness unhealthy on pending/unknown migrations; rollback rehearsed | `DatabaseSchemaService`, `SchemaCatalog`, readiness check | `RadPlan.Persistence.Tests` (8 tests), `PersistenceHostTests` | Backup/restore drills (T1.5.5) |
+| T-14 | Probing/error detail leakage | Unknown routes `404`, wrong methods `405`, uniform RFC 9457 problems with stable `code` + `traceId`; token error details suppressed; unknown capabilities/permissions fail closed | Pipeline gate middleware, `RadPlanProblemDetailsConvention`, auth challenge events | `AuthenticationHostTests`, `OpenApiContractTests` (404/405/403), `AuthorizationHostTests` | Pen test |
+| T-15 | Cross-site/malicious content execution from API payloads | `nosniff`; artifacts served as `application/octet-stream` without inline disposition; JSON API only | `NoStoreCachePolicyExtensions`, `ArtifactEndpoints` | `SecretAndArtifactHostTests` header assertions | Browser/desktop CSP (F1.2 shell) |
+| T-16 | Unauthorized clinical actions through API bypassing UI | Server-side `RequirePermission` and `IClinicalAuthorization` on handlers; UI gate only hides controls and consumes server decisions | `PermissionEndpointFilter`, `ClinicalAuthorization`, `PermissionGate` | `AuthorizationHostTests`, `ClinicalAuthorizationTests`, web `SessionAccessPanel.test.tsx` | Clinical endpoint coverage grows with F2–F4; every new endpoint needs a permission gate |
+
+## Release gates (not satisfied by F1.3)
+
+- Real enterprise IdP interoperability test (OIDC discovery, signing-key rollover, logout/revocation behavior).
+- HSM/KMS-backed key custody and rotation drills for field encryption and artifact access signing keys.
+- Production TLS certificate provisioning/renewal and reverse-proxy policy.
+- Site S3-compatible storage qualification (TLS, bucket policy, SSE, object lock, retention) and backup/restore drills.
+- Independent penetration test and clinical retention/purge policy approval.
+
+## Verification summary
+
+All controls above map to automated tests that run in CI with `RADPLAN_TEST_POSTGRES` (PostgreSQL service container). The current suites are `RadPlan.Security.Tests` (33), `RadPlan.Server.Tests` (32), `RadPlan.Server.ContractTests` (15), `RadPlan.Persistence.Tests` (8), `RadPlan.Artifacts.Tests` (11), `RadPlan.Contracts.Tests` (21), `RadPlan.Capabilities.Tests` (20), `RadPlan.Architecture.Tests` (12), `@radplan/contracts-client` (19) and `@radplan/web` (38). Test oracles are the documented contracts in [security](architecture/security.md), [authorization](architecture/authorization.md), [persistence](architecture/persistence.md), [artifacts](architecture/artifacts.md) and [secrets and encryption](architecture/secrets-and-encryption.md).
