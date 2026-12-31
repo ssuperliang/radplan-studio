@@ -1,6 +1,6 @@
 # Persistence Foundation
 
-**Status:** Implemented by [T1.3.1](../WorkItems/work-items/E1-platform-deployment-and-engineering-foundation/F1.3-persistence-identity-and-security/T1.3.1-provision-postgresql-and-migrations.md) (2026-12-31, in review).  
+**Status:** Implemented by [T1.3.1](../WorkItems/work-items/E1-platform-deployment-and-engineering-foundation/F1.3-persistence-identity-and-security/T1.3.1-provision-postgresql-and-migrations.md) (2026-12-31); extended by [T1.3.2](../WorkItems/work-items/E1-platform-deployment-and-engineering-foundation/F1.3-persistence-identity-and-security/T1.3.2-implement-immutable-artifact-store.md) (artifact metadata) and [T1.3.3](../WorkItems/work-items/E1-platform-deployment-and-engineering-foundation/F1.3-persistence-identity-and-security/T1.3.3-integrate-enterprise-authentication.md) (user accounts/roles), all in review.  
 **Sources:** Architecture v0.3 §5, §6, §11, §18–19; AR-004; TPS-FR-163/164/183/184/185.  
 **Implementation:** [src/BuildingBlocks/RadPlan.Persistence](../../src/BuildingBlocks/RadPlan.Persistence) and [RadPlanDbContext](../../src/BuildingBlocks/RadPlan.Persistence/RadPlanDbContext.cs).  
 **Contracts:** [ModuleSchemas](../../src/Contracts/RadPlan.Contracts/Persistence/ModuleSchemas.cs), [SchemaStatus](../../src/Contracts/RadPlan.Contracts/Persistence/SchemaStatus.cs).
@@ -19,7 +19,9 @@ Modules never read or write another module's schema directly (architecture §2.1
 ## Schema and versioning
 
 - `platform.schema_versions` records, per schema, the semantic schema version, the EF Core migration that produced it and the UTC timestamp. Rows are written by `DatabaseSchemaService` after a successful migrate/rollback, never by application requests.
-- Schema `1.1.0` (`AddArtifactMetadata`, T1.3.2) adds `platform.artifacts` for immutable blob metadata; rollback to the initial migration restores `1.0.0` and removes that table without touching other schemas.
+- Schema `1.1.0` (`AddArtifactMetadata`, T1.3.2) adds `platform.artifacts` for immutable blob metadata.
+- Schema `1.2.0` (`AddUsersAndRoles`, T1.3.3) adds `platform.users` (unique `(issuer, subject)`, display name, `is_active`, timestamps) and `platform.user_roles` (composite key `(user_id, role)`), backing JIT user provisioning for authentication; see [security](security.md).
+- Rolling back to an earlier migration removes only the tables introduced after it (`RollbackToAsync("0")` drops all schemas); the version row records the target migration's version.
 - `SchemaCatalog` (server code) holds the expected `CurrentVersion`, the `MinimumSupportedVersion` and the migration-to-version mapping. Bump them in the same commit as a migration.
 - EF Core's own migration history table tracks applied migrations and is used for pending/unknown detection. Do not edit or delete history rows manually.
 
@@ -76,6 +78,6 @@ Validation runs at startup (`ValidateOnStart`): an invalid connection string or 
 
 ## Testing
 
-- Unit/validation tests in [RadPlan.Persistence.Tests](../../tests/integration/RadPlan.Persistence.Tests/DatabaseSchemaServiceTests.cs) cover unconfigured status, migration apply, schema/version rows, rollback-to-zero and re-apply, unknown migration detection, invalid rollback targets and configuration validation.
+- Unit/validation tests in [RadPlan.Persistence.Tests](../../tests/integration/RadPlan.Persistence.Tests/DatabaseSchemaServiceTests.cs) cover unconfigured status, migration apply, schema/version rows, rollback-to-zero and re-apply, rollback to the initial migration restoring `1.0.0` and removing later tables, unknown migration detection, invalid rollback targets and configuration validation.
 - [PersistenceHostTests](../../tests/integration/RadPlan.Server.Tests/PersistenceHostTests.cs) verifies host wiring, `/api/v1/system/schema`, and the `postgresql` readiness check.
 - Contract tests assert the `SchemaStatus` schema and endpoint coverage in the OpenAPI snapshot.

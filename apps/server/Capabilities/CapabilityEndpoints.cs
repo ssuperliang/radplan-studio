@@ -21,6 +21,7 @@ public static class CapabilityEndpoints
                 OverviewRoute,
                 (ICapabilityRegistry registry, IOptions<CapabilityRegistryOptions> options, TimeProvider timeProvider) =>
                     Results.Ok(BuildOverview(registry, options.Value, timeProvider)))
+            .AllowAnonymous()
             .WithName("ListCapabilities")
             .WithTags("Capabilities")
             .Produces<CapabilityOverview>(StatusCodes.Status200OK);
@@ -28,6 +29,7 @@ public static class CapabilityEndpoints
         endpoints.MapGet(
                 DetailRoute,
                 (string capabilityKey, ICapabilityRegistry registry) => GetCapability(capabilityKey, registry))
+            .AllowAnonymous()
             .WithName("GetCapability")
             .WithTags("Capabilities")
             .Produces<CapabilityAvailability>(StatusCodes.Status200OK)

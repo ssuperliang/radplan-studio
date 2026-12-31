@@ -1,11 +1,14 @@
+using Microsoft.Extensions.Options;
 using RadPlan.Artifacts;
 using RadPlan.Capabilities;
 using RadPlan.Persistence;
+using RadPlan.Security.Authentication;
 using RadPlan.Server.Capabilities;
 using RadPlan.Server.Configuration;
 using RadPlan.Server.Health;
 using RadPlan.Server.OpenApi;
 using RadPlan.Server.Persistence;
+using RadPlan.Server.Security;
 using RadPlan.Server.ProblemDetails;
 using RadPlan.Server.Versioning;
 
@@ -47,6 +50,10 @@ builder.Services.AddPersistence(builder.Configuration);
 // deployments select the S3-compatible backend via Artifacts configuration.
 builder.Services.AddArtifacts(builder.Configuration);
 
+// Enterprise OIDC/JWT authentication, JIT user provisioning and secure-by-default authorization.
+// Bootstrap endpoints (health, version, capabilities, OpenAPI) opt out with AllowAnonymous.
+builder.Services.AddRadPlanSecurity(builder.Configuration, builder.Environment);
+
 builder.Services.AddHealthChecks()
     .AddCheck<SelfHealthCheck>("self", tags: [HealthCheckTags.Ready])
     .AddCheck<PostgresSchemaHealthCheck>("postgresql", tags: [HealthCheckTags.Ready]);
@@ -57,15 +64,49 @@ builder.Services.AddCapabilityRegistry(builder.Configuration);
 
 var app = builder.Build();
 
+// Controlled deployment option: apply pending migrations before serving traffic. Off by default;
+// startup fails if the database is unreachable or migrations fail, rather than serving on a stale schema.
+if (app.Services.GetRequiredService<IOptions<PersistenceOptions>>().Value.ApplyMigrationsOnStartup)
+{
+    await app.Services.GetRequiredService<DatabaseSchemaService>().ApplyMigrationsAsync();
+}
+
 // Uniform ProblemDetails responses for unhandled errors and empty status-code responses.
 app.UseExceptionHandler();
 app.UseStatusCodePages();
+app.UseAuthentication();
+// Secure by default: every matched endpoint requires an authenticated user (fallback policy)
+// unless it opts out. Requests that match no endpoint (unknown route -> 404, wrong method -> 405
+// set by routing) skip authorization and flow to the problem-details status code pages instead of
+// receiving an authentication challenge. UseAuthorization must be registered on the main pipeline
+// (not only inside a branch) so the host suppresses its implicit early authorization middleware.
+app.Use(async (context, next) =>
+{
+    var endpoint = context.GetEndpoint();
+    if (endpoint is null)
+    {
+        context.Response.StatusCode = StatusCodes.Status404NotFound;
+        return;
+    }
 
-app.MapOpenApi();
+    if (endpoint is not RouteEndpoint)
+    {
+        // Routing synthesizes a non-route endpoint for path matches with an unsupported HTTP method;
+        // bypass authorization for it so the stable 405 method_not_allowed problem is returned.
+        context.Response.StatusCode = StatusCodes.Status405MethodNotAllowed;
+        return;
+    }
+
+    await next(context);
+});
+app.UseAuthorization();
+
+app.MapOpenApi().AllowAnonymous();
 app.MapHealthEndpoints();
 app.MapVersionEndpoint();
 app.MapCapabilityEndpoints();
 app.MapSchemaEndpoint();
+app.MapSessionEndpoint();
 
 app.Run();
 

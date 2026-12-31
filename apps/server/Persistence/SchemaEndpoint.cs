@@ -19,7 +19,8 @@ public static class SchemaEndpoint
                     Results.Ok(await schemaService.GetStatusAsync(cancellationToken).ConfigureAwait(false)))
             .WithName("GetSchemaStatus")
             .WithTags("System")
-            .Produces<SchemaStatus>(StatusCodes.Status200OK);
+            .Produces<SchemaStatus>(StatusCodes.Status200OK)
+            .ProducesProblem(StatusCodes.Status401Unauthorized);
 
         return endpoints;
     }

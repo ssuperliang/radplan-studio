@@ -19,6 +19,10 @@ public sealed class RadPlanDbContext : DbContext
 
     public DbSet<ArtifactRecord> Artifacts => Set<ArtifactRecord>();
 
+    public DbSet<UserRecord> Users => Set<UserRecord>();
+
+    public DbSet<UserRoleRecord> UserRoles => Set<UserRoleRecord>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         ArgumentNullException.ThrowIfNull(modelBuilder);
@@ -45,6 +49,33 @@ public sealed class RadPlanDbContext : DbContext
             entity.Property(record => record.State).HasColumnName("state").HasMaxLength(32).IsRequired();
             entity.Property(record => record.CreatedAt).HasColumnName("created_at").IsRequired();
             entity.HasIndex(record => record.State);
+        });
+
+        modelBuilder.Entity<UserRecord>(entity =>
+        {
+            entity.ToTable("users", ModuleSchemas.Platform);
+            entity.HasKey(user => user.UserId);
+            entity.Property(user => user.UserId).HasColumnName("user_id");
+            entity.Property(user => user.Issuer).HasColumnName("issuer").HasMaxLength(512).IsRequired();
+            entity.Property(user => user.Subject).HasColumnName("subject").HasMaxLength(256).IsRequired();
+            entity.Property(user => user.DisplayName).HasColumnName("display_name").HasMaxLength(256).IsRequired();
+            entity.Property(user => user.IsActive).HasColumnName("is_active").IsRequired();
+            entity.Property(user => user.CreatedAt).HasColumnName("created_at").IsRequired();
+            entity.Property(user => user.UpdatedAt).HasColumnName("updated_at").IsRequired();
+            entity.Property(user => user.LastSeenAt).HasColumnName("last_seen_at").IsRequired();
+            entity.HasIndex(user => new { user.Issuer, user.Subject }).IsUnique();
+            entity.HasMany(user => user.Roles)
+                .WithOne(role => role.User)
+                .HasForeignKey(role => role.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<UserRoleRecord>(entity =>
+        {
+            entity.ToTable("user_roles", ModuleSchemas.Platform);
+            entity.HasKey(role => new { role.UserId, role.Role });
+            entity.Property(role => role.UserId).HasColumnName("user_id");
+            entity.Property(role => role.Role).HasColumnName("role").HasMaxLength(64).IsRequired();
         });
     }
 }

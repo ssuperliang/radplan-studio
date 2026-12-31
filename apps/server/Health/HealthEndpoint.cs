@@ -21,6 +21,7 @@ public static class HealthEndpoint
                 IOptions<ServerOptions> options,
                 CancellationToken cancellationToken) =>
                 WriteReportAsync(healthChecks, static _ => false, options.Value, cancellationToken))
+            .AllowAnonymous()
             .WithName("GetLiveness")
             .WithTags("Health")
             .Produces<HealthResponse>(StatusCodes.Status200OK)
@@ -35,6 +36,7 @@ public static class HealthEndpoint
                     registration => registration.Tags.Contains(HealthCheckTags.Ready),
                     options.Value,
                     cancellationToken))
+            .AllowAnonymous()
             .WithName("GetReadiness")
             .WithTags("Health")
             .Produces<HealthResponse>(StatusCodes.Status200OK)

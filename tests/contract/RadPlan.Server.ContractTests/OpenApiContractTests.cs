@@ -1,3 +1,4 @@
+using Microsoft.Extensions.DependencyInjection;
 using System.Net;
 using System.Reflection;
 using System.Text.Json;
@@ -65,6 +66,7 @@ public sealed class OpenApiContractTests : IClassFixture<WebApplicationFactory<P
         Assert.Contains("CapabilityBlocker", schemas.Select(pair => pair.Key));
         Assert.Contains("ServiceVersion", schemas.Select(pair => pair.Key));
         Assert.Contains("SchemaStatus", schemas.Select(pair => pair.Key));
+        Assert.Contains("SessionInfo", schemas.Select(pair => pair.Key));
         Assert.DoesNotContain("ProblemDetails", schemas.Select(pair => pair.Key));
 
         var parameters = document["components"]!["parameters"]!.AsObject();
@@ -78,6 +80,7 @@ public sealed class OpenApiContractTests : IClassFixture<WebApplicationFactory<P
         Assert.Contains("/api/v1/capabilities/{capabilityKey}", paths.Select(pair => pair.Key));
         Assert.Contains("/api/v1/version", paths.Select(pair => pair.Key));
         Assert.Contains("/api/v1/system/schema", paths.Select(pair => pair.Key));
+        Assert.Contains("/api/v1/session", paths.Select(pair => pair.Key));
     }
 
     [Fact]
@@ -158,7 +161,19 @@ public sealed class OpenApiContractTests : IClassFixture<WebApplicationFactory<P
     [Fact]
     public async Task Schema_status_response_conforms_to_declared_schema()
     {
-        using var client = _factory.CreateClient();
+        await using var database = await PostgresTestDatabase.CreateAsync();
+        if (!database.IsAvailable) return;
+
+        using var factory = TestAuthentication.CreateFactory(connectionString: database.ConnectionString);
+        using (var scope = factory.Services.CreateScope())
+        {
+            var schemaService = scope.ServiceProvider.GetRequiredService<RadPlan.Persistence.DatabaseSchemaService>();
+            await schemaService.ApplyMigrationsAsync();
+        }
+
+        using var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue(
+            "Bearer", TestAuthentication.CreateToken(roles: ["admin"]));
         using var response = await client.GetAsync("/api/v1/system/schema");
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
 
@@ -167,6 +182,32 @@ public sealed class OpenApiContractTests : IClassFixture<WebApplicationFactory<P
         var payload = JsonNode.Parse(await response.Content.ReadAsStringAsync())!.AsObject();
         AssertPropertiesMatchSchema(payload, schema);
         Assert.Equal("postgresql", payload["provider"]?.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task Session_response_conforms_to_declared_schema()
+    {
+        await using var database = await PostgresTestDatabase.CreateAsync();
+        if (!database.IsAvailable) return;
+
+        using var factory = TestAuthentication.CreateFactory(connectionString: database.ConnectionString);
+        using (var scope = factory.Services.CreateScope())
+        {
+            var schemaService = scope.ServiceProvider.GetRequiredService<RadPlan.Persistence.DatabaseSchemaService>();
+            await schemaService.ApplyMigrationsAsync();
+        }
+
+        using var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue(
+            "Bearer", TestAuthentication.CreateToken(subject: "contract-user", name: "Contract User", roles: ["planner"]));
+        using var response = await client.GetAsync("/api/v1/session");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        var document = await LoadSnapshotAsync();
+        var schema = document["components"]!["schemas"]!["SessionInfo"]!;
+        var payload = JsonNode.Parse(await response.Content.ReadAsStringAsync())!.AsObject();
+        AssertPropertiesMatchSchema(payload, schema);
+        Assert.Equal("contract-user", payload["subject"]?.GetValue<string>());
     }
 
     [Fact]

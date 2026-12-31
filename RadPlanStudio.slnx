@@ -7,6 +7,7 @@
     <Project Path="src/BuildingBlocks/RadPlan.Capabilities/RadPlan.Capabilities.csproj" />
     <Project Path="src/BuildingBlocks/RadPlan.Persistence/RadPlan.Persistence.csproj" />
     <Project Path="src/BuildingBlocks/RadPlan.Artifacts/RadPlan.Artifacts.csproj" />
+    <Project Path="src/BuildingBlocks/RadPlan.Security/RadPlan.Security.csproj" />
   </Folder>
   <Folder Name="/src/Contracts/">
     <Project Path="src/Contracts/RadPlan.Contracts/RadPlan.Contracts.csproj" />
@@ -51,6 +52,7 @@
   <Folder Name="/tests/integration/">
     <Project Path="tests/integration/RadPlan.Artifacts.Tests/RadPlan.Artifacts.Tests.csproj" />
     <Project Path="tests/integration/RadPlan.Persistence.Tests/RadPlan.Persistence.Tests.csproj" />
+    <Project Path="tests/integration/RadPlan.Security.Tests/RadPlan.Security.Tests.csproj" />
     <Project Path="tests/integration/RadPlan.Server.Tests/RadPlan.Server.Tests.csproj" />
   </Folder>
   <Folder Name="/tests/unit/">

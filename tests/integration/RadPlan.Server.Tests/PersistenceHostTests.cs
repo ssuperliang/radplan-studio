@@ -11,17 +11,41 @@ namespace RadPlan.Server.Tests;
 public sealed class PersistenceHostTests
 {
     [Fact]
-    public async Task Schema_endpoint_without_database_reports_unconfigured()
+    public async Task Schema_endpoint_without_token_is_unauthorized()
     {
         using var factory = new WebApplicationFactory<Program>();
         using var client = factory.CreateClient();
 
         using var response = await client.GetAsync("/api/v1/system/schema");
 
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.Equal("unauthorized", json.RootElement.GetProperty("code").GetString());
+    }
+
+    [Fact]
+    public async Task Schema_endpoint_without_database_reports_unconfigured_for_authenticated_user()
+    {
+        await using var database = await PostgresTestDatabase.CreateAsync();
+        if (!database.IsAvailable) return;
+
+        using var factory = TestAuthentication.CreateFactory(connectionString: database.ConnectionString);
+        using (var scope = factory.Services.CreateScope())
+        {
+            var schemaService = scope.ServiceProvider.GetRequiredService<DatabaseSchemaService>();
+            Assert.True((await schemaService.ApplyMigrationsAsync()).Compatible);
+        }
+
+        using var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue(
+            "Bearer", TestAuthentication.CreateToken(roles: ["admin"]));
+
+        using var response = await client.GetAsync("/api/v1/system/schema");
+
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
-        Assert.False(json.RootElement.GetProperty("configured").GetBoolean());
-        Assert.False(json.RootElement.GetProperty("compatible").GetBoolean());
+        Assert.True(json.RootElement.GetProperty("configured").GetBoolean());
+        Assert.True(json.RootElement.GetProperty("compatible").GetBoolean());
         Assert.Equal("postgresql", json.RootElement.GetProperty("provider").GetString());
     }
 
@@ -31,12 +55,7 @@ public sealed class PersistenceHostTests
         await using var database = await PostgresTestDatabase.CreateAsync();
         if (!database.IsAvailable) return;
 
-        using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
-            builder.ConfigureAppConfiguration((_, configuration) =>
-                configuration.AddInMemoryCollection(new Dictionary<string, string?>
-                {
-                    ["Persistence:ConnectionString"] = database.ConnectionString,
-                })));
+        using var factory = TestAuthentication.CreateFactory(connectionString: database.ConnectionString);
 
         using (var scope = factory.Services.CreateScope())
         {
@@ -46,6 +65,8 @@ public sealed class PersistenceHostTests
         }
 
         using var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue(
+            "Bearer", TestAuthentication.CreateToken(roles: ["admin"]));
         using var schemaResponse = await client.GetAsync("/api/v1/system/schema");
         Assert.Equal(HttpStatusCode.OK, schemaResponse.StatusCode);
         using var schemaJson = JsonDocument.Parse(await schemaResponse.Content.ReadAsStringAsync());

@@ -25,6 +25,7 @@ public static class VersionEndpoint
                     MinimumClientVersion: server.MinimumClientVersion,
                     MinimumServerVersion: server.MinimumServerVersion));
             })
+            .AllowAnonymous()
             .WithName("GetVersion")
             .WithTags("Version")
             .Produces<ServiceVersion>(StatusCodes.Status200OK);
