@@ -127,9 +127,31 @@ boot with an `OptionsValidationException` naming the offending member(s), instea
 in a bad state. Capability validation lists every configuration error (unknown keys, duplicate ids,
 inverted dates) in one message.
 
+## Structured logging (T1.5.1)
+
+The host uses **Serilog** with a structured JSON console sink by default; configuration lives in the
+`Serilog` section and is validated at startup (an unknown level, an enabled file sink without a path
+or no sink at all fails boot):
+
+| Key | Required | Default | Notes |
+|---|---|---|---|
+| `Serilog:MinimumLevel` | yes | `Information` | Any `LogEventLevel` name (`Verbose`…`Fatal`). |
+| `Serilog:MinimumLevelOverrides` | no | `{ Microsoft.AspNetCore: Warning }` | Per-source level overrides. |
+| `Serilog:Console:Enabled` | no | `true` | Structured JSON console sink. |
+| `Serilog:File:Enabled` / `Serilog:FilePath` / `Serilog:FileRetainedFileCountLimit` | no | `false` / — / `31` | Optional rolling JSON file sink; enabled requires a path. |
+
+Every event carries `Service`, `ServiceVersion`, `Environment` and (inside a request) `TraceId` —
+the same identifier ProblemDetails exposes as `traceId`. PHI-like and secret-like property names are
+redacted in the pipeline (`[redacted:phi]` / `[redacted]`), including inside destructured objects;
+call sites must still never log patient data, raw DICOM payloads or revealed secrets. One request
+log event is emitted per request (`HTTP {RequestMethod} {RequestPath} responded {StatusCode} …`);
+5xx responses are `Error`, `/health*` probes are `Debug`. Event schema, redaction rules and tests:
+[docs/architecture/observability.md](../../docs/architecture/observability.md).
+
 ## Dependency injection
 
 - `IOptions<ServerOptions>` — validated host options.
+- `IOptions<SerilogLoggingOptions>` + `SerilogLoggingOptionsValidator` — validated logging configuration; `builder.Host.UseSerilog(...)` builds the pipeline from `apps/server/Logging/` (identity/trace enrichers, PHI/secret redaction, JSON sinks, extra `ILogEventSink`s registered in DI).
 - `AddProblemDetails()` — uniform RFC 9457 error responses; a customizer adds the stable `code` member (`RadPlanErrorCodes.ForStatusCode`).
 - `AddOpenApi("v1", …)` — server-generated v1 contract with the `RadPlanOpenApiDocument` transformer (standard `Problem`/`EntityId` schemas, `Limit`/`Cursor` parameters).
 - `AddPersistence(Configuration)` — binds and validates `Persistence`, registers `IDbContextFactory<RadPlanDbContext>` (lazily configured, so test configuration overrides work), `DatabaseSchemaService` and `TimeProvider`.

@@ -16,8 +16,8 @@ RadPlan Studio reconsiders the planning workflow around clinical safety, reprodu
 | Functional requirements | Proposed baseline v1 — 189 requirements (`TPS-FR-001`–`TPS-FR-189`) | [Functional Requirements Specification](docs/Functional%20Requirements%20Specification.md) |
 | Software architecture | Draft v0.3 for review — 25 sections, `AR-001`–`AR-012`, 22 proposed ADRs, 16 interface contracts (`IF-01`–`IF-16`) | [Software Architecture Design v0.3](docs/Software%20Architecture%20Design%20v0.3.md) |
 | Work breakdown | Proposed backlog v1.0 — 5 epics, 25 features, 130 implementation tasks | [Work Items](docs/WorkItems/README.md) |
-| Tracking | Canonical status register — 160 items (F1.1–F1.4 + 20 tasks `Done`; F1.5 `Ready`) | [STATUS.csv](docs/WorkItems/STATUS.csv) · [STATUS.md](docs/WorkItems/STATUS.md) |
-| Implementation | E1/F1.1–F1.4 Done (2026-12-31); next F1.5 | [STATUS.csv](docs/WorkItems/STATUS.csv) |
+| Tracking | Canonical status register — 160 items (F1.1–F1.4 + 20 tasks `Done`; F1.5 `In progress`; T1.5.1 `Review`) | [STATUS.csv](docs/WorkItems/STATUS.csv) · [STATUS.md](docs/WorkItems/STATUS.md) |
+| Implementation | E1/F1.1–F1.4 Done; F1.5 In progress — T1.5.1 structured logs in review (2026-12-31) | [STATUS.csv](docs/WorkItems/STATUS.csv) |
 
 ## Scope
 

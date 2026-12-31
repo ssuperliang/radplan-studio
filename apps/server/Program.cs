@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Options;
+using System.Diagnostics;
 using RadPlan.Artifacts;
 using RadPlan.Capabilities;
 using RadPlan.Persistence;
@@ -8,11 +9,14 @@ using RadPlan.Server.Artifacts;
 using RadPlan.Server.Capabilities;
 using RadPlan.Server.Configuration;
 using RadPlan.Server.Health;
+using RadPlan.Server.Logging;
 using RadPlan.Server.OpenApi;
 using RadPlan.Server.Persistence;
-using RadPlan.Server.Security;
 using RadPlan.Server.ProblemDetails;
+using RadPlan.Server.Security;
 using RadPlan.Server.Versioning;
+using Serilog;
+using Serilog.Events;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -30,6 +34,22 @@ builder.Services
     .Bind(builder.Configuration.GetSection(ServerOptions.SectionName))
     .ValidateDataAnnotations()
     .ValidateOnStart();
+
+// Structured logging (T1.5.1, ADR-009): Serilog with a JSON console sink, service-identity and
+// trace-correlation enrichers and pipeline-level PHI/secret redaction. Configuration is validated
+// at startup; a host configured with no sink or an invalid level fails fast instead of silently
+// discarding diagnostics.
+builder.Services
+    .AddOptions<SerilogLoggingOptions>()
+    .Bind(builder.Configuration.GetSection(SerilogLoggingOptions.SectionName))
+    .ValidateOnStart();
+builder.Services.AddSingleton<IValidateOptions<SerilogLoggingOptions>, SerilogLoggingOptionsValidator>();
+builder.Host.UseSerilog((context, services, configuration) => LoggingSetup.Configure(
+    configuration,
+    services.GetRequiredService<IOptions<SerilogLoggingOptions>>(),
+    services.GetRequiredService<IOptions<ServerOptions>>(),
+    context.HostingEnvironment,
+    services));
 
 // Every problem response carries a stable machine-readable code alongside the traceId, so clients
 // can branch on code rather than parsing titles, and can correlate failures with server logs and
@@ -68,6 +88,12 @@ builder.Services.AddHealthChecks()
 builder.Services.AddCapabilityRegistry(builder.Configuration);
 
 var app = builder.Build();
+
+// Structured request logging with correlation (T1.5.1): every request logs one event carrying the
+// trace ID that ProblemDetails exposes, so a response can be traced to its log line (and audit
+// events) with one identifier. 5xx responses are logged as errors; health probes are demoted to
+// debug so routine readiness polling does not drown operational signals.
+app.UseMiddleware<RequestLoggingMiddleware>();
 
 // Controlled deployment option: apply pending migrations before serving traffic. Off by default;
 // startup fails if the database is unreachable or migrations fail, rather than serving on a stale schema.
