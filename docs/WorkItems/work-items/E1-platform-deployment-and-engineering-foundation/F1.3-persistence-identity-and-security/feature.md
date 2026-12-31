@@ -1,7 +1,7 @@
 # Feature F1.3: Persistence, identity and security
 
 **Status:** In progress  
-**Progress:** T1.3.1 Review — persistence foundation implemented; T1.3.2–T1.3.5 Ready  
+**Progress:** T1.3.1–T1.3.2 Review — persistence and artifact store implemented; T1.3.3–T1.3.5 Ready  
 **Epic:** E1  
 **Requirements:** TPS-FR-163-164,183-185  
 **Architecture baseline:** v0.3, proposed  

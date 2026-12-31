@@ -183,6 +183,9 @@ public sealed class DatabaseSchemaService
         var latestMigration = applied.LastOrDefault()
             ?? throw new InvalidOperationException("No migrations are applied; cannot record a schema version.");
         var now = _timeProvider.GetUtcNow();
+        var version = SchemaCatalog.TryGetVersionForMigration(latestMigration, out var mapped)
+            ? mapped
+            : SchemaCatalog.CurrentVersion;
 
         var existing = await context.SchemaVersions.ToListAsync(cancellationToken).ConfigureAwait(false);
         context.SchemaVersions.RemoveRange(existing);
@@ -191,7 +194,7 @@ public sealed class DatabaseSchemaService
             context.SchemaVersions.Add(new SchemaVersionRecord
             {
                 Schema = schema,
-                Version = SchemaCatalog.CurrentVersion,
+                Version = version,
                 Migration = latestMigration,
                 UpdatedAt = now,
             });

@@ -19,6 +19,7 @@ Modules never read or write another module's schema directly (architecture §2.1
 ## Schema and versioning
 
 - `platform.schema_versions` records, per schema, the semantic schema version, the EF Core migration that produced it and the UTC timestamp. Rows are written by `DatabaseSchemaService` after a successful migrate/rollback, never by application requests.
+- Schema `1.1.0` (`AddArtifactMetadata`, T1.3.2) adds `platform.artifacts` for immutable blob metadata; rollback to the initial migration restores `1.0.0` and removes that table without touching other schemas.
 - `SchemaCatalog` (server code) holds the expected `CurrentVersion`, the `MinimumSupportedVersion` and the migration-to-version mapping. Bump them in the same commit as a migration.
 - EF Core's own migration history table tracks applied migrations and is used for pending/unknown detection. Do not edit or delete history rows manually.
 

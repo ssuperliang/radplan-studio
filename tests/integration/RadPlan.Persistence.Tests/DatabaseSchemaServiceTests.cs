@@ -82,6 +82,37 @@ public sealed class DatabaseSchemaServiceTests
     }
 
     [Fact]
+    public async Task Rollback_to_initial_migration_restores_previous_version_and_removes_artifact_table()
+    {
+        await using var database = await PostgresTestDatabase.CreateAsync();
+        if (!database.IsAvailable) return;
+
+        using var provider = BuildProvider(database.ConnectionString);
+        var service = provider.GetRequiredService<DatabaseSchemaService>();
+        await service.ApplyMigrationsAsync();
+
+        var rolledBack = await service.RollbackToAsync(SchemaCatalog.InitialMigrationId);
+
+        Assert.True(rolledBack.Reachable);
+        Assert.False(rolledBack.Compatible);
+        Assert.Equal(SchemaCatalog.InitialVersion, rolledBack.CurrentVersion);
+        Assert.Contains("20261231021240_AddArtifactMetadata", rolledBack.PendingMigrations);
+        Assert.DoesNotContain("AddArtifactMetadata", rolledBack.AppliedMigrations);
+        await using (var connection = new NpgsqlConnection(database.ConnectionString))
+        {
+            await connection.OpenAsync();
+            await using var exists = new NpgsqlCommand(
+                "SELECT count(*) FROM information_schema.tables WHERE table_schema = 'platform' AND table_name = 'artifacts'",
+                connection);
+            Assert.Equal(0L, (long)(await exists.ExecuteScalarAsync())!);
+        }
+
+        var reapplied = await service.ApplyMigrationsAsync();
+        Assert.True(reapplied.Compatible, reapplied.Detail);
+        Assert.Equal(SchemaCatalog.CurrentVersion, reapplied.CurrentVersion);
+    }
+
+    [Fact]
     public async Task Unknown_applied_migration_marks_database_incompatible()
     {
         await using var database = await PostgresTestDatabase.CreateAsync();
@@ -124,8 +155,8 @@ public sealed class DatabaseSchemaServiceTests
         await Assert.ThrowsAsync<ArgumentException>(() => service.RollbackToAsync("not-a-migration"));
         await Assert.ThrowsAsync<InvalidOperationException>(() => service.RollbackToAsync("0"));
 
-        await service.ApplyMigrationsAsync();
-        await Assert.ThrowsAsync<InvalidOperationException>(() => service.RollbackToAsync(SchemaCatalog.InitialMigrationId));
+        var applied = await service.ApplyMigrationsAsync();
+        await Assert.ThrowsAsync<InvalidOperationException>(() => service.RollbackToAsync(applied.CurrentMigration!));
     }
 
     [Fact]

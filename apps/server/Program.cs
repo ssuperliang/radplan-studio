@@ -1,3 +1,4 @@
+using RadPlan.Artifacts;
 using RadPlan.Capabilities;
 using RadPlan.Persistence;
 using RadPlan.Server.Capabilities;
@@ -41,6 +42,10 @@ builder.Services.AddOpenApi(RadPlanOpenApiDocument.DocumentName, options =>
 // The readiness check reports Healthy with configured=false when no database is configured, and
 // fails closed when a configured database is unreachable or holds an incompatible schema.
 builder.Services.AddPersistence(builder.Configuration);
+
+// Immutable content-addressed artifact store (F1.3). Filesystem is the local default; production
+// deployments select the S3-compatible backend via Artifacts configuration.
+builder.Services.AddArtifacts(builder.Configuration);
 
 builder.Services.AddHealthChecks()
     .AddCheck<SelfHealthCheck>("self", tags: [HealthCheckTags.Ready])

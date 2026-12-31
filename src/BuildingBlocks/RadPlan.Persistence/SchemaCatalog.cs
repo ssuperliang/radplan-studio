@@ -11,8 +11,8 @@ public static class SchemaCatalog
     /// <summary>Version recorded by the initial platform/module schema migration (T1.3.1).</summary>
     public const string InitialVersion = "1.0.0";
 
-    /// <summary>Semantic version of the schema expected by this server build.</summary>
-    public const string CurrentVersion = InitialVersion;
+    /// <summary>Semantic version of the schema expected by this server build (1.1.0 adds artifact metadata).</summary>
+    public const string CurrentVersion = "1.1.0";
 
     /// <summary>Oldest database schema version this server can operate against.</summary>
     public const string MinimumSupportedVersion = InitialVersion;
@@ -24,6 +24,7 @@ public static class SchemaCatalog
         new Dictionary<string, string>(StringComparer.Ordinal)
         {
             [InitialMigrationId] = InitialVersion,
+            ["20261231021240_AddArtifactMetadata"] = "1.1.0",
         };
 
     /// <summary>Returns the schema version associated with a known migration id.</summary>

@@ -81,6 +81,8 @@ Bound section — **`Server`** (`ServerOptions`):
 
 Bound section — **`Persistence`** (`PersistenceOptions`): `ConnectionString` (empty by default; set to a PostgreSQL connection string to enable persistence), `ApplyMigrationsOnStartup` (default `false`; requires `Pooling=false`), `CommandTimeoutSeconds` (1–300, default 30). Validation fails startup on an invalid connection string. Migrations are applied with `DatabaseSchemaService.ApplyMigrationsAsync` and rolled back with `RollbackToAsync`; schema compatibility is fail-closed and reported by `/api/v1/system/schema` and readiness. Rules and test instructions: [docs/architecture/persistence.md](../../docs/architecture/persistence.md).
 
+Bound section — **`Artifacts`** (`ArtifactStoreOptions`): `Backend` (`FileSystem` default or `S3`), `RootDirectory` (`data/artifacts`; local staging root for S3), S3 `ServiceUrl`/`Bucket`/`Region`/`AccessKey`/`SecretKey` and `RequireHttps` (default `true`). Startup validation rejects unknown backends, missing S3 settings and plain-HTTP endpoints unless `RequireHttps=false` for local evaluation. Content is staged, hash-verified and atomically published under `sha256/<hash>/content`; corrupt/partial bytes are never served. Rules and tests: [docs/architecture/artifacts.md](../../docs/architecture/artifacts.md).
+
 Bound section — **`Capabilities`** (`CapabilityRegistryOptions`): site identity (`SiteId`,
 `SiteName`, `Region`), `RegionAuthorizedCapabilities`, licence entitlements (`Licenses[]` with
 `Id`, `Capabilities[]`, optional `ExpiresOn`) and commissioning records (`Commissioning[]` with
@@ -100,4 +102,5 @@ inverted dates) in one message.
 - `AddOpenApi("v1", …)` — server-generated v1 contract with the `RadPlanOpenApiDocument` transformer (standard `Problem`/`EntityId` schemas, `Limit`/`Cursor` parameters).
 - `AddPersistence(Configuration)` — binds and validates `Persistence`, registers `IDbContextFactory<RadPlanDbContext>` (lazily configured, so test configuration overrides work), `DatabaseSchemaService` and `TimeProvider`.
 - `AddHealthChecks()` + `SelfHealthCheck` (`self`) + `PostgresSchemaHealthCheck` (`postgresql`) — readiness checks tagged `ready`; object storage and worker checks are added in later tasks (T1.3.2, T4.2.x).
+- `AddArtifacts(Configuration)` — binds and validates `Artifacts`, registers `ArtifactService`, `ArtifactRepository` and the selected `IArtifactStore` (`FileSystemArtifactStore` or `S3CompatibleArtifactStore` with the AWS SDK client).
 - `AddCapabilityRegistry(Configuration)` — binds and validates `Capabilities`, registers `ICapabilityRegistry` (`CapabilityRegistry`) and `TimeProvider.System`; `MapCapabilityEndpoints()` exposes the read model at `/api/v1/capabilities`.

@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>RadPlan.Artifacts</AssemblyName>
+    <RootNamespace>RadPlan.Artifacts</RootNamespace>
+    <Description>Immutable content-addressed artifact store with staged publication, checksum verification and filesystem/S3-compatible backends.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="AWSSDK.S3" Version="4.0.14.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\Contracts\RadPlan.Contracts\RadPlan.Contracts.csproj" />
+    <ProjectReference Include="..\RadPlan.Persistence\RadPlan.Persistence.csproj" />
+  </ItemGroup>
+
+</Project>
