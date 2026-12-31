@@ -1,5 +1,7 @@
 namespace RadPlan.Connectors.DicomWeb;
 
+using RadPlan.Modules.Interoperability.Contracts.Connectors;
+
 /// <summary>
 /// Declared DICOMweb conformance (TPS-FR-138/145): the exact SOP classes and transfer syntaxes
 /// this connector offers/accepts, plus the DICOMweb profiles it speaks. Exposed through
@@ -45,4 +47,8 @@ public static class DicomWebConformance
 
     /// <summary>STOW-RS request body multipart subtype (the full media type is <c>multipart/related</c>).</summary>
     public const string StowRsSubtype = "related";
+
+    /// <summary>SDK provenance declared by this adapter (T2.3.1).</summary>
+    public static readonly ConnectorProvenance Provenance =
+        new("RadPlan.Connectors.DicomWeb", "1.0.0", ConnectorSdkContracts.Version, SourceKind.DicomWeb);
 }

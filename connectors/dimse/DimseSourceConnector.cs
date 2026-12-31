@@ -57,7 +57,9 @@ public sealed class DimseSourceConnector : ISourceConnector
             SupportsRetrieve: true,
             SupportsStore: true,
             SupportsPush: true,
-            Protocols: DimseConformance.Protocols));
+            Protocols: DimseConformance.Protocols,
+            SdkVersion: ConnectorSdkContracts.Version,
+            Provenance: DimseConformance.Provenance));
     }
 
     public async Task<SourceStatus> GetStatusAsync(CancellationToken cancellationToken = default)

@@ -70,7 +70,9 @@ public sealed class FolderSourceConnector : ISourceConnector
             SupportsRetrieve: true,
             SupportsStore: false,
             SupportsPush: false,
-            Protocols: ["folder-scan"]));
+            Protocols: ["folder-scan"],
+            SdkVersion: ConnectorSdkContracts.Version,
+            Provenance: FolderConformance.Provenance));
     }
 
     public Task<SourceStatus> GetStatusAsync(CancellationToken cancellationToken = default)

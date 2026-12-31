@@ -27,4 +27,10 @@ public sealed record SourceCapabilities(
     bool SupportsPush,
 
     /// <summary>Protocol/profile labels (e.g. "C-FIND", "C-MOVE", "QIDO-RS", "WADO-RS", "STOW-RS").</summary>
-    IReadOnlyList<string> Protocols);
+    IReadOnlyList<string> Protocols,
+
+    /// <summary>SDK contract version this adapter was built against; null for legacy adapters (conformance flags it).</summary>
+    string? SdkVersion = null,
+
+    /// <summary>Adapter provenance (implementation name/version); null for legacy adapters (conformance flags it).</summary>
+    ConnectorProvenance? Provenance = null);

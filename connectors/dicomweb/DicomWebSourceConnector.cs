@@ -57,7 +57,9 @@ public sealed class DicomWebSourceConnector : ISourceConnector
             SupportsRetrieve: true,
             SupportsStore: true,
             SupportsPush: true,
-            Protocols: DicomWebConformance.Protocols));
+            Protocols: DicomWebConformance.Protocols,
+            SdkVersion: ConnectorSdkContracts.Version,
+            Provenance: DicomWebConformance.Provenance));
     }
 
     public async Task<SourceStatus> GetStatusAsync(CancellationToken cancellationToken = default)

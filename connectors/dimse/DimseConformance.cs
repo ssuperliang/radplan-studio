@@ -1,5 +1,7 @@
 namespace RadPlan.Connectors.Dimse;
 
+using RadPlan.Modules.Interoperability.Contracts.Connectors;
+
 /// <summary>
 /// Declared DIMSE conformance (TPS-FR-138): the exact SOP classes and transfer syntaxes this
 /// connector offers/accepts. Exposed through <see cref="ISourceConnector.GetCapabilitiesAsync"/> so
@@ -36,4 +38,8 @@ public static class DimseConformance
         "C-GET",
         "C-STORE",
     ];
+
+    /// <summary>SDK provenance declared by this adapter (T2.3.1).</summary>
+    public static readonly ConnectorProvenance Provenance =
+        new("RadPlan.Connectors.Dimse", "1.0.0", ConnectorSdkContracts.Version, SourceKind.Dimse);
 }
