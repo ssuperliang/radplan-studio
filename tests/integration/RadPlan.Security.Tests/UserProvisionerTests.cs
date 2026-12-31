@@ -98,7 +98,80 @@ public sealed class UserProvisionerTests
         Assert.Equal("missing_identity", result.RejectionReason);
     }
 
-    private static UserProvisioner CreateProvisioner(IServiceProvider provider)
+    [Fact]
+    public async Task Writes_only_changed_identity_and_throttles_last_seen_updates()
+    {
+        await using var database = await PostgresTestDatabase.CreateAsync();
+        if (!database.IsAvailable) return;
+
+        using var provider = BuildProvider(database.ConnectionString);
+        await provider.GetRequiredService<DatabaseSchemaService>().ApplyMigrationsAsync();
+
+        var start = new DateTimeOffset(2026, 12, 31, 10, 0, 0, TimeSpan.Zero);
+        var clock = new TestTimeProvider(start);
+        var provisioner = CreateProvisioner(provider, clock);
+
+        var first = await provisioner.EnsureUserAsync(Principal("throttle", "Throttle User", "planner"));
+        Assert.NotNull(first.Account);
+
+        // Within the write interval an identical login must not touch the row.
+        clock.Now = start.AddMinutes(1);
+        var unchanged = await provisioner.EnsureUserAsync(Principal("throttle", "Throttle User", "planner"));
+        Assert.NotNull(unchanged.Account);
+        var afterUnchanged = await ReadUserAsync(provider, "throttle");
+        Assert.Equal(start, afterUnchanged.LastSeenAt);
+        Assert.Equal(start, afterUnchanged.UpdatedAt);
+
+        // Once the interval has elapsed, last_seen_at advances.
+        clock.Now = start.AddMinutes(6);
+        await provisioner.EnsureUserAsync(Principal("throttle", "Throttle User", "planner"));
+        var afterInterval = await ReadUserAsync(provider, "throttle");
+        Assert.Equal(clock.Now, afterInterval.LastSeenAt);
+        Assert.Equal(clock.Now, afterInterval.UpdatedAt);
+
+        // A real change (display name) is persisted immediately without advancing last_seen_at.
+        var renamedAt = clock.Now.AddSeconds(30);
+        clock.Now = renamedAt;
+        await provisioner.EnsureUserAsync(Principal("throttle", "Renamed User", "planner"));
+        var afterRename = await ReadUserAsync(provider, "throttle");
+        Assert.Equal("Renamed User", afterRename.DisplayName);
+        Assert.Equal(renamedAt, afterRename.UpdatedAt);
+        Assert.Equal(start.AddMinutes(6), afterRename.LastSeenAt);
+    }
+
+    [Fact]
+    public async Task Concurrent_first_requests_provision_exactly_one_account()
+    {
+        await using var database = await PostgresTestDatabase.CreateAsync();
+        if (!database.IsAvailable) return;
+
+        using var provider = BuildProvider(database.ConnectionString);
+        await provider.GetRequiredService<DatabaseSchemaService>().ApplyMigrationsAsync();
+        var provisioner = CreateProvisioner(provider);
+
+        var results = await Task.WhenAll(Enumerable.Range(0, 8).Select(_ =>
+            provisioner.EnsureUserAsync(Principal("race", "Race User", "planner"))));
+
+        Assert.All(results, result => Assert.NotNull(result.Account));
+        Assert.Single(results.Select(result => result.Account!.UserId).Distinct());
+
+        using var scope = provider.CreateScope();
+        var factory = scope.ServiceProvider.GetRequiredService<IDbContextFactory<RadPlanDbContext>>();
+        await using var db = await factory.CreateDbContextAsync();
+        var user = await db.Users.Include(item => item.Roles).SingleAsync(item => item.Subject == "race");
+        Assert.Equal("Race User", user.DisplayName);
+        Assert.Equal(new[] { "planner" }, user.Roles.Select(role => role.Role).ToArray());
+    }
+
+    private static async Task<UserRecord> ReadUserAsync(IServiceProvider provider, string subject)
+    {
+        using var scope = provider.CreateScope();
+        var factory = scope.ServiceProvider.GetRequiredService<IDbContextFactory<RadPlanDbContext>>();
+        await using var db = await factory.CreateDbContextAsync();
+        return await db.Users.AsNoTracking().SingleAsync(item => item.Subject == subject);
+    }
+
+    private static UserProvisioner CreateProvisioner(IServiceProvider provider, TimeProvider? timeProvider = null)
     {
         var options = Options.Create(new RadPlanAuthenticationOptions
         {
@@ -106,7 +179,7 @@ public sealed class UserProvisionerTests
             SigningKey = "0123456789012345678901234567890123456789",
             Audience = "radplan-api",
         });
-        return new UserProvisioner(provider, options, TimeProvider.System, NullLogger<UserProvisioner>.Instance);
+        return new UserProvisioner(provider, options, timeProvider ?? TimeProvider.System, NullLogger<UserProvisioner>.Instance);
     }
 
     private static ClaimsPrincipal Principal(string subject, string name, params string[] roles)

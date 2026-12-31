@@ -38,7 +38,8 @@
               }
             }
           }
-        }
+        },
+        "security": []
       }
     },
     "/health/ready": {
@@ -68,7 +69,8 @@
               }
             }
           }
-        }
+        },
+        "security": []
       }
     },
     "/api/v1/version": {
@@ -88,7 +90,8 @@
               }
             }
           }
-        }
+        },
+        "security": []
       }
     },
     "/api/v1/capabilities": {
@@ -108,7 +111,8 @@
               }
             }
           }
-        }
+        },
+        "security": []
       }
     },
     "/api/v1/capabilities/{capabilityKey}": {
@@ -148,7 +152,8 @@
               }
             }
           }
-        }
+        },
+        "security": []
       }
     },
     "/api/v1/system/schema": {
@@ -188,7 +193,12 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
       }
     },
     "/api/v1/session": {
@@ -218,7 +228,12 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
       }
     },
     "/api/v1/artifacts/{sha256}/access-tokens": {
@@ -288,7 +303,12 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
       }
     },
     "/api/v1/artifacts/{sha256}": {
@@ -378,7 +398,12 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
       }
     }
   },
@@ -766,6 +791,14 @@
         "schema": {
           "type": "string"
         }
+      }
+    },
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "description": "OIDC/JWT access token sent as \u0060Authorization: Bearer \u003Ctoken\u003E\u0060. Required on every endpoint that does not declare an empty \u0060security\u0060 list.",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
       }
     }
   },

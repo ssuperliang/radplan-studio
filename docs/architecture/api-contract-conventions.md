@@ -11,6 +11,10 @@
 - Breaking changes (removed/renamed fields, changed types or required semantics) require a new document (`radplan-api-v2.json`) and a new `/api/v2` prefix; v1 stays available until clients migrate.
 - Payload-level schema versions for geometry/dose/manifests follow architecture §20 (`schemaVersion`), independently of the HTTP document version.
 
+## Authentication contract
+
+The v1 document declares a `bearerAuth` HTTP security scheme (`scheme: bearer`, `bearerFormat: JWT`) and records `security` on every operation from endpoint metadata: operations annotated `.AllowAnonymous()` (health probes, version, capability read model) declare an empty `security` array, while every other operation requires `bearerAuth`. The contract therefore mirrors the host's secure-by-default authorization instead of a hand-maintained path allowlist; a contract test asserts the scheme and that each route is classified as anonymous or bearer-protected.
+
 ## Errors
 
 All non-2xx responses use RFC 9457 `application/problem+json` with a stable `code` member in addition to `traceId`:
