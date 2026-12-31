@@ -3,15 +3,15 @@
 **Baseline:** backlog v1.0 / architecture v0.3  
 **Status vocabulary:** Ready, In progress, Review, Done, Blocked, Deferred.  
 **Initial state:** All work items Ready; no implementation completion is claimed.  
-**Last updated:** 2026-12-31 — **Epic E2 In progress**: F2.1 entry review accepted and T2.1.1–T2.1.6 implemented on `feat/f2.1-clinical-graph` (362 .NET + 91 node tests green), awaiting owner feature review; F2.2–F2.5 Ready. Epic E1 Done per [epic-exit-review.md](work-items/E1-platform-deployment-and-engineering-foundation/epic-exit-review.md).
+**Last updated:** 2026-12-31 — **Epic E2 In progress**: F2.1 Done (pre-merge review fixes merged via PR #139); F2.2 Done — owner adjudicated the three pending review items to the safest option (plan.import-only confirmed; large-batch async orchestration and RT-series canonical ImageSeries registration deferred with reactivation triggers, the latter must close before F2.4 Done); F2.3–F2.5 Ready. Epic E1 Done per [epic-exit-review.md](work-items/E1-platform-deployment-and-engineering-foundation/epic-exit-review.md).
 
 ## Rollup
 
 | Type | Total | Ready | In progress | Review | Done | Blocked | Deferred |
 |---|---:|---:|---:|---:|---:|---:|---:|
 | Epic | 5 | 3 | 1 | 0 | 1 | 0 | 0 |
-| Feature | 26 | 18 | 0 | 1 | 6 | 0 | 1 |
-| Task | 133 | 94 | 0 | 5 | 31 | 0 | 3 |
+| Feature | 26 | 18 | 0 | 0 | 7 | 0 | 1 |
+| Task | 133 | 94 | 0 | 0 | 36 | 0 | 3 |
 
 ## All epics and features
 
@@ -26,7 +26,7 @@
 | F1.6 | Feature | Internal test environment deployment | Deferred | [F1.6](work-items/E1-platform-deployment-and-engineering-foundation/F1.6-internal-test-environment-deployment/feature.md) |
 | E2 | Epic | Clinical Data, Interoperability and Workspace | In progress | [E2](work-items/E2-clinical-data-interoperability-and-workspace/epic.md) |
 | F2.1 | Feature | Canonical clinical graph and revision model | Done | [F2.1](work-items/E2-clinical-data-interoperability-and-workspace/F2.1-canonical-clinical-graph-and-revision-model/feature.md) |
-| F2.2 | Feature | DICOM folder and remote import | Review | [F2.2](work-items/E2-clinical-data-interoperability-and-workspace/F2.2-dicom-folder-and-remote-import/feature.md) |
+| F2.2 | Feature | DICOM folder and remote import | Done | [F2.2](work-items/E2-clinical-data-interoperability-and-workspace/F2.2-dicom-folder-and-remote-import/feature.md) |
 | F2.3 | Feature | Custom API and external integration contracts | Ready | [F2.3](work-items/E2-clinical-data-interoperability-and-workspace/F2.3-custom-api-and-external-integration-contracts/feature.md) |
 | F2.4 | Feature | Object explorer and multi-dataset navigation | Ready | [F2.4](work-items/E2-clinical-data-interoperability-and-workspace/F2.4-object-explorer-and-multi-dataset-navigation/feature.md) |
 | F2.5 | Feature | Workspace persistence and crash recovery | Ready | [F2.5](work-items/E2-clinical-data-interoperability-and-workspace/F2.5-workspace-persistence-and-crash-recovery/feature.md) |

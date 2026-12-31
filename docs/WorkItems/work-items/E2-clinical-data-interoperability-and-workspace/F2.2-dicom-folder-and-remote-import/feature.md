@@ -1,6 +1,6 @@
 # Feature F2.2: DICOM folder and remote import
 
-**Status:** Review  
+**Status:** Done  
 **Epic:** E2  
 **Requirements:** TPS-FR-012,039,138-146  
 **Architecture baseline:** v0.3, proposed  
@@ -36,8 +36,16 @@ Deliver the capability **DICOM folder and remote import** through the implementa
 - Feature-level integration and negative-path tests pass.
 - Requirements, risk controls and architecture/interface traceability reviewed.
 
+## Feature review record (2026-12-31)
+
+Owner accepted the feature Done with the three pending items adjudicated to the safest option:
+
+1. **Import permission** — confirmed as implemented: only `plan.import` (planner + physicist), no admin grant. This matches the repository invariant that admin never holds clinical permissions; no change required.
+2. **Large-batch (>2000 instances) segmented asynchronous orchestration** — Deferred with accepted rationale: the current synchronous staged pipeline is validated within the implemented threshold and extending it now would add job/queue infrastructure beyond the feature scope. Reactivation trigger: real import volume in the test environment exceeds the threshold or import timeouts are observed, or durable orchestration lands in F4.2 (whichever first).
+3. **RT series not registered as canonical ImageSeries objects** (imaging anchors only) — accepted reviewed exception, Deferred: the clinical-safety red lines (incomplete references are flagged and non-releasable) still hold with anchors only, so no immediate integrity gap. Reactivation trigger: F2.4 object explorer needs series-level navigation, or RT workflows require series-level canonical references (must be closed before F2.4 Done).
+
 ## Reviewer and approval
 
-- Owner: TBD
-- Engineering/clinical reviewers: TBD
-- Approval record: TBD
+- Owner: @ssuperliang — accepted Done 2026-12-31 (see feature review record above)
+- Engineering/clinical reviewers: QA + architecture pre-merge review performed on F2.1 shared foundations reused here
+- Approval record: owner adjudication 2026-12-31 — "三个待确认项按最稳妥的来，标 Done"
