@@ -41,10 +41,24 @@ public sealed class ClinicalRevisionService
     {
         ArgumentNullException.ThrowIfNull(actor);
         ArgumentNullException.ThrowIfNull(provenance);
+        await using var context = await _contextFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
+        return await CreateDraftOnContextAsync(actor, objectId, contentHash, provenance, idempotencyKey, context, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Caller-context overload (T2.2.4 staged import): draft creation on the caller's context.</summary>
+    public async Task<RevisionCreationResult> CreateDraftOnContextAsync(
+        ClinicalActor actor,
+        Guid objectId,
+        string contentHash,
+        IReadOnlyList<RevisionProvenanceDraft> provenance,
+        string? idempotencyKey,
+        RadPlanDbContext context,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(actor);
+        ArgumentNullException.ThrowIfNull(provenance);
         var normalizedHash = ClinicalRevisionRules.RequireContentHash(contentHash, nameof(contentHash));
         var now = _timeProvider.GetUtcNow();
-
-        await using var context = await _contextFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
 
         if (!string.IsNullOrWhiteSpace(idempotencyKey))
         {

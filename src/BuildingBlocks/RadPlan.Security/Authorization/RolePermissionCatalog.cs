@@ -27,6 +27,7 @@ public static class RolePermissionCatalog
                 PermissionKeys.StructureEdit,
                 PermissionKeys.PlanRead,
                 PermissionKeys.PlanEdit,
+                PermissionKeys.PlanImport,
             ],
             [RadPlanRoleKeys.Physicist] =
             [
@@ -34,6 +35,7 @@ public static class RolePermissionCatalog
                 PermissionKeys.PatientRead,
                 PermissionKeys.StructureRead,
                 PermissionKeys.PlanRead,
+                PermissionKeys.PlanImport,
                 PermissionKeys.DoseRead,
                 PermissionKeys.DoseCompute,
                 PermissionKeys.MachineManage,

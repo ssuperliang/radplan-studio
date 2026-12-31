@@ -22,6 +22,7 @@ public static class PermissionCatalog
         new(PermissionKeys.PlanEdit, "clinical", "Create and edit plans and prescriptions before approval."),
         new(PermissionKeys.PlanReview, "clinical", "Review plans and record review findings."),
         new(PermissionKeys.PlanApprove, "clinical", "Approve or reject plans for clinical use."),
+        new(PermissionKeys.PlanImport, "clinical", "Stage, resolve, preview and publish DICOM imports into the clinical graph (F2.2 T2.2.4)."),
         new(PermissionKeys.DoseRead, "clinical", "View calculated dose results."),
         new(PermissionKeys.DoseCompute, "clinical", "Request and validate dose calculations."),
         new(PermissionKeys.MachineManage, "clinical", "Manage machine models and commissioning data."),

@@ -39,11 +39,25 @@ public sealed class ClinicalGraphService
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(actor);
+        await using var context = await _contextFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
+        return await RegisterObjectOnContextAsync(actor, patientId, kind, logicalName, dicomUid, courseId, context, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Caller-context overload (T2.2.4 staged import): object registration on the caller's context.</summary>
+    public async Task<ObjectRegistrationResult> RegisterObjectOnContextAsync(
+        ClinicalActor actor,
+        Guid patientId,
+        ClinicalObjectKind kind,
+        string? logicalName,
+        string? dicomUid,
+        Guid? courseId,
+        RadPlanDbContext context,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(actor);
         var normalizedUid = ClinicalReferenceRules.NormalizeDicomUid(dicomUid);
         var normalizedName = ClinicalReferenceRules.NormalizeLogicalName(logicalName);
         var now = _timeProvider.GetUtcNow();
-
-        await using var context = await _contextFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
 
         if (normalizedUid is not null)
         {
@@ -109,9 +123,22 @@ public sealed class ClinicalGraphService
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(actor);
-        var now = _timeProvider.GetUtcNow();
-
         await using var context = await _contextFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
+        return await AddReferenceOnContextAsync(actor, sourceObjectId, targetObjectId, relationType, role, context, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Caller-context overload (T2.2.4 staged import): reference edge creation on the caller's context.</summary>
+    public async Task<ReferenceCreationResult> AddReferenceOnContextAsync(
+        ClinicalActor actor,
+        Guid sourceObjectId,
+        Guid targetObjectId,
+        ClinicalReferenceType relationType,
+        ClinicalReferenceRole role,
+        RadPlanDbContext context,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(actor);
+        var now = _timeProvider.GetUtcNow();
 
         var source = await context.ClinicalObjects.FindAsync(new object[] { sourceObjectId }, cancellationToken).ConfigureAwait(false)
             ?? throw new InvalidOperationException($"Source object {sourceObjectId} does not exist.");
@@ -186,8 +213,26 @@ public sealed class ClinicalGraphService
                 "A validation decision must be 'validated' or 'invalid'; 'unresolved' is the initial state, not a decision.");
         }
 
-        var now = _timeProvider.GetUtcNow();
         await using var context = await _contextFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
+        return await ValidateReferenceOnContextAsync(actor, referenceId, validationState, context, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Caller-context overload (T2.2.4 staged import): reference validation on the caller's context.</summary>
+    public async Task<ReferenceValidationResult> ValidateReferenceOnContextAsync(
+        ClinicalActor actor,
+        Guid referenceId,
+        ClinicalReferenceValidationState validationState,
+        RadPlanDbContext context,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(actor);
+        if (validationState == ClinicalReferenceValidationState.Unresolved)
+        {
+            throw new InvalidOperationException(
+                "A validation decision must be 'validated' or 'invalid'; 'unresolved' is the initial state, not a decision.");
+        }
+
+        var now = _timeProvider.GetUtcNow();
 
         var reference = await context.ClinicalObjectReferences
             .FindAsync(new object[] { referenceId }, cancellationToken).ConfigureAwait(false)

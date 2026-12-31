@@ -19,6 +19,7 @@ public static class PermissionKeys
     public const string PlanEdit = "plan.edit";
     public const string PlanReview = "plan.review";
     public const string PlanApprove = "plan.approve";
+    public const string PlanImport = "plan.import";
 
     public const string DoseRead = "dose.read";
     public const string DoseCompute = "dose.compute";
@@ -40,6 +41,7 @@ public static class PermissionKeys
         PlanEdit,
         PlanReview,
         PlanApprove,
+        PlanImport,
         DoseRead,
         DoseCompute,
         MachineManage,

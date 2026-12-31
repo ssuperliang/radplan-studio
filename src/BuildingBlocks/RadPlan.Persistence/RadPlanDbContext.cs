@@ -1,4 +1,6 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
+using System.Text.Json;
 using RadPlan.Contracts.Persistence;
 using RadPlan.Persistence.Clinical;
 
@@ -11,6 +13,7 @@ namespace RadPlan.Persistence;
 /// </summary>
 public sealed class RadPlanDbContext : DbContext
 {
+    private static readonly JsonSerializerOptions StagingJsonOptions = new(JsonSerializerDefaults.Web);
     public RadPlanDbContext(DbContextOptions<RadPlanDbContext> options)
         : base(options)
     {
@@ -54,6 +57,12 @@ public sealed class RadPlanDbContext : DbContext
     public DbSet<ClinicalDependencyRecord> ClinicalDependencies => Set<ClinicalDependencyRecord>();
 
     public DbSet<ClinicalEditLeaseRecord> ClinicalEditLeases => Set<ClinicalEditLeaseRecord>();
+
+    // Staged import pipeline (F2.2 T2.2.4). Quarantine area in the imaging schema: batches and
+    // per-instance staging rows ahead of any canonical clinical mutation.
+    public DbSet<ImportBatchRecord> ImportBatches => Set<ImportBatchRecord>();
+
+    public DbSet<StagedInstanceRecord> StagedInstances => Set<StagedInstanceRecord>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -159,6 +168,7 @@ public sealed class RadPlanDbContext : DbContext
         ConfigureClinicalRevisions(modelBuilder);
         ConfigureClinicalDependencies(modelBuilder);
         ConfigureClinicalEditLeases(modelBuilder);
+        ConfigureImportStaging(modelBuilder);
     }
 
     /// <summary>Patient/course identity and reconciliation tables (F2.1 T2.1.1, patient schema).</summary>
@@ -418,6 +428,78 @@ public sealed class RadPlanDbContext : DbContext
                 .WithMany()
                 .HasForeignKey(record => record.ObjectId)
                 .OnDelete(DeleteBehavior.Cascade);
+        });
+    }
+
+    /// <summary>Staged import quarantine area (F2.2 T2.2.4, imaging schema).</summary>
+    private static void ConfigureImportStaging(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<ImportBatchRecord>(entity =>
+        {
+            entity.ToTable("import_batches", ModuleSchemas.Imaging);
+            entity.HasKey(record => record.BatchId);
+            entity.Property(record => record.BatchId).HasColumnName("batch_id");
+            entity.Property(record => record.SourceKind).HasColumnName("source_kind").HasMaxLength(32).IsRequired();
+            entity.Property(record => record.SourceLabel).HasColumnName("source_label").HasMaxLength(256);
+            entity.Property(record => record.Status).HasColumnName("status").HasConversion<string>().HasMaxLength(32).IsRequired();
+            entity.Property(record => record.PublishIdempotencyKey).HasColumnName("publish_idempotency_key").HasMaxLength(128);
+            entity.Property(record => record.PublishedAt).HasColumnName("published_at");
+            entity.Property(record => record.CreatedByIdentity).HasColumnName("created_by_identity").HasMaxLength(768).IsRequired();
+            entity.Property(record => record.CreatedAt).HasColumnName("created_at").IsRequired();
+            entity.Property(record => record.UpdatedAt).HasColumnName("updated_at").IsRequired();
+            entity.HasIndex(record => record.PublishIdempotencyKey).IsUnique().HasFilter("publish_idempotency_key IS NOT NULL");
+            entity.HasIndex(record => record.Status);
+            entity.HasMany(record => record.Instances)
+                .WithOne()
+                .HasForeignKey(instance => instance.BatchId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<StagedInstanceRecord>(entity =>
+        {
+            entity.ToTable("staged_instances", ModuleSchemas.Imaging);
+            entity.HasKey(record => record.StagedInstanceId);
+            entity.Property(record => record.StagedInstanceId).HasColumnName("staged_instance_id");
+            entity.Property(record => record.BatchId).HasColumnName("batch_id");
+            entity.Property(record => record.SourceKind).HasColumnName("source_kind").HasMaxLength(32).IsRequired();
+            entity.Property(record => record.SourceLocation).HasColumnName("source_location").HasMaxLength(512);
+            entity.Property(record => record.StudyInstanceUid).HasColumnName("study_instance_uid").HasMaxLength(64);
+            entity.Property(record => record.SeriesInstanceUid).HasColumnName("series_instance_uid").HasMaxLength(64);
+            entity.Property(record => record.SopInstanceUid).HasColumnName("sop_instance_uid").HasMaxLength(64);
+            entity.Property(record => record.SopClassUid).HasColumnName("sop_class_uid").HasMaxLength(64);
+            entity.Property(record => record.Modality).HasColumnName("modality").HasMaxLength(16);
+            entity.Property(record => record.TransferSyntaxUid).HasColumnName("transfer_syntax_uid").HasMaxLength(64);
+            entity.Property(record => record.FrameOfReferenceUid).HasColumnName("frame_of_reference_uid").HasMaxLength(64);
+            entity.Property(record => record.PatientIdentifier).HasColumnName("patient_identifier").HasMaxLength(64).IsRequired();
+            entity.Property(record => record.PatientIdentifierIssuer).HasColumnName("patient_identifier_issuer").HasMaxLength(64).IsRequired(false).HasDefaultValue(string.Empty);
+            entity.Property(record => record.PatientName).HasColumnName("patient_name").HasMaxLength(192);
+            entity.Property(record => record.PatientBirthDate).HasColumnName("patient_birth_date").HasMaxLength(32);
+            entity.Property(record => record.PatientSex).HasColumnName("patient_sex").HasMaxLength(8);
+            entity.Property(record => record.InstanceNumber).HasColumnName("instance_number").HasMaxLength(32);
+            entity.Property(record => record.ReferencedSopInstanceUids).HasColumnName("referenced_sop_instance_uids");
+            entity.Property(record => record.ByteLength).HasColumnName("byte_length").IsRequired();
+            entity.Property(record => record.ChecksumSha256).HasColumnName("checksum_sha256").HasMaxLength(64).IsFixedLength().IsRequired();
+            entity.Property(record => record.ObjectState).HasColumnName("object_state").HasConversion<string>().HasMaxLength(32).IsRequired();
+            entity.Property(record => record.MatchedPatientId).HasColumnName("matched_patient_id");
+            entity.Property(record => record.Diagnostics)
+                .HasColumnName("diagnostics")
+                .HasConversion(
+                    diagnostics => JsonSerializer.Serialize(diagnostics, StagingJsonOptions),
+                    json => string.IsNullOrWhiteSpace(json)
+                        ? new List<StagedDiagnostic>()
+                        : JsonSerializer.Deserialize<List<StagedDiagnostic>>(json, StagingJsonOptions) ?? new List<StagedDiagnostic>(),
+                    new ValueComparer<List<StagedDiagnostic>>(
+                        (left, right) => left!.SequenceEqual(right!),
+                        diagnostics => diagnostics.Aggregate(0, (hash, diagnostic) => hash ^ diagnostic.GetHashCode()),
+                        diagnostics => diagnostics.ToList()));
+            entity.Property(record => record.CreatedAt).HasColumnName("created_at").IsRequired();
+            entity.Property(record => record.UpdatedAt).HasColumnName("updated_at").IsRequired();
+            // An exact re-submit (same UID, same content) inside one batch dedupes; a UID
+            // collision (same UID, differing bytes) is allowed to exist as its own flagged row.
+            entity.HasIndex(record => new { record.BatchId, record.SopInstanceUid, record.ChecksumSha256 }).IsUnique()
+                .HasFilter("sop_instance_uid IS NOT NULL");
+            entity.HasIndex(record => new { record.BatchId, record.ObjectState });
+            entity.HasIndex(record => record.SopInstanceUid);
         });
     }
 }

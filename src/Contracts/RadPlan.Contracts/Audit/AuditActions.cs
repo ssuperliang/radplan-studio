@@ -62,6 +62,18 @@ public static class AuditActions
     /// <summary>An operator ran the idempotent stale-state reconciliation sweep (review fix F7).</summary>
     public const string ClinicalStaleStateReconciled = "clinical.stale_state_reconciled";
 
+    /// <summary>DICOM instances were staged into an import batch (F2.2 T2.2.4; target is the batch id).</summary>
+    public const string ImportStaged = "import.staged";
+
+    /// <summary>A staged import batch was resolved (identity + reference evaluation, F2.2 T2.2.4).</summary>
+    public const string ImportResolutionRun = "import.resolution_run";
+
+    /// <summary>A staged import batch was published into the canonical graph atomically (F2.2 T2.2.4).</summary>
+    public const string ImportPublished = "import.published";
+
+    /// <summary>A staged import publish was refused because flagged instances remain non-releasable (F2.2 T2.2.4 red line).</summary>
+    public const string ImportPublishRefused = "import.publish_refused";
+
     /// <summary>Every action slug in the taxonomy, for validation and documentation.</summary>
     public static IReadOnlyList<string> All { get; } =
     [
@@ -83,6 +95,10 @@ public static class AuditActions
         ClinicalEditLeaseDenied,
         ClinicalPlanMigrationRecorded,
         ClinicalStaleStateReconciled,
+        ImportStaged,
+        ImportResolutionRun,
+        ImportPublished,
+        ImportPublishRefused,
     ];
 
     /// <summary>Returns true when the slug is a known taxonomy member.</summary>

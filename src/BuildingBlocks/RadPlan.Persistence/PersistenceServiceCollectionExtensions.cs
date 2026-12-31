@@ -53,6 +53,11 @@ public static class PersistenceServiceCollectionExtensions
         services.TryAddSingleton<DependencyInvalidationService>();
         services.TryAddSingleton<ClinicalEditLeaseService>();
         services.TryAddSingleton<PlanCompatibilityService>();
+
+        // Staged import pipeline (F2.2 T2.2.4): quarantine → parse → identity → references →
+        // preview → atomic publish. Stateless over the context factory, same as the F2.1 services.
+        services.TryAddSingleton<ImportStagingService>();
+        services.TryAddSingleton<ImportPublishService>();
         return services;
     }
 }

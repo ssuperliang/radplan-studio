@@ -29,6 +29,7 @@
     <ProjectReference Include="..\..\src\BuildingBlocks\RadPlan.Artifacts\RadPlan.Artifacts.csproj" />
     <ProjectReference Include="..\..\src\BuildingBlocks\RadPlan.Security\RadPlan.Security.csproj" />
     <ProjectReference Include="..\..\src\Contracts\RadPlan.Contracts\RadPlan.Contracts.csproj" />
+    <ProjectReference Include="..\..\connectors\dicom-common\RadPlan.Connectors.DicomCommon.csproj" />
   </ItemGroup>
 
 </Project>

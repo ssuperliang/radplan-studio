@@ -38,11 +38,26 @@ public sealed class PatientIdentityService
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(actor);
+        await using var context = await _contextFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
+        return await RegisterPatientOnContextAsync(actor, issuer, identifier, displayLabel, context, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Caller-context overload (T2.2.4 staged import): runs the registration on the caller's
+    /// context so a multi-service clinical mutation can commit atomically in one transaction.
+    /// </summary>
+    public async Task<PatientRegistrationResult> RegisterPatientOnContextAsync(
+        ClinicalActor actor,
+        string issuer,
+        string identifier,
+        string? displayLabel,
+        RadPlanDbContext context,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(actor);
         var normalizedIdentifier = PatientIdentityRules.NormalizeIdentifier(identifier);
         var normalizedIssuer = PatientIdentityRules.NormalizeIssuer(issuer);
         var now = _timeProvider.GetUtcNow();
-
-        await using var context = await _contextFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
 
         // An open conflict makes the identity ambiguous regardless of any existing binding:
         // registering must never silently resolve or duplicate an identity under reconciliation.
@@ -199,6 +214,18 @@ public sealed class PatientIdentityService
         var normalizedIssuer = PatientIdentityRules.NormalizeIssuer(issuer);
 
         await using var context = await _contextFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
+        return await ResolveIdentityOnContextAsync(issuer, identifier, context, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Caller-context overload (T2.2.4 staged import): identity lookup on the caller's context.</summary>
+    public async Task<IdentityLookupResult> ResolveIdentityOnContextAsync(
+        string issuer,
+        string identifier,
+        RadPlanDbContext context,
+        CancellationToken cancellationToken = default)
+    {
+        var normalizedIdentifier = PatientIdentityRules.NormalizeIdentifier(identifier);
+        var normalizedIssuer = PatientIdentityRules.NormalizeIssuer(issuer);
 
         var bound = await context.PatientIdentifiers
             .AsNoTracking()
@@ -494,10 +521,23 @@ public sealed class PatientIdentityService
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(actor);
+        await using var context = await _contextFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
+        return await CreateStudyOnContextAsync(actor, patientId, studyInstanceUid, studyDate, description, context, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Caller-context overload (T2.2.4 staged import): study anchor upsert on the caller's context.</summary>
+    public async Task<StudyRegistrationResult> CreateStudyOnContextAsync(
+        ClinicalActor actor,
+        Guid patientId,
+        string studyInstanceUid,
+        DateTimeOffset? studyDate,
+        string? description,
+        RadPlanDbContext context,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(actor);
         var normalizedUid = RequireDicomUid(studyInstanceUid, nameof(studyInstanceUid));
         var now = _timeProvider.GetUtcNow();
-
-        await using var context = await _contextFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
 
         var existing = await context.Studies
             .SingleOrDefaultAsync(row => row.StudyInstanceUid == normalizedUid, cancellationToken).ConfigureAwait(false);
@@ -544,11 +584,24 @@ public sealed class PatientIdentityService
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(actor);
+        await using var context = await _contextFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
+        return await CreateSeriesOnContextAsync(actor, studyId, seriesInstanceUid, modality, frameOfReferenceUid, context, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Caller-context overload (T2.2.4 staged import): series anchor upsert on the caller's context.</summary>
+    public async Task<SeriesRegistrationResult> CreateSeriesOnContextAsync(
+        ClinicalActor actor,
+        Guid studyId,
+        string seriesInstanceUid,
+        string modality,
+        string? frameOfReferenceUid,
+        RadPlanDbContext context,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(actor);
         var normalizedUid = RequireDicomUid(seriesInstanceUid, nameof(seriesInstanceUid));
         var normalizedModality = RequireModality(modality);
         var now = _timeProvider.GetUtcNow();
-
-        await using var context = await _contextFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
 
         var existing = await context.Series
             .SingleOrDefaultAsync(row => row.SeriesInstanceUid == normalizedUid, cancellationToken).ConfigureAwait(false);

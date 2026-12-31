@@ -8,6 +8,9 @@ namespace RadPlan.Connectors.DicomFolder.Tests;
 /// issuer) into logs or structured-log message templates. The guard scans connector source files
 /// for log-call lines and message-template string literals that reference PHI fields. PHI is
 /// permitted only inside the parser's typed <c>DicomInstanceHeader</c> extraction (never logged).
+/// The staged import pipeline (T2.2.4) is covered by the same guard: staging rules/services and
+/// the import endpoints handle PHI (patient identifier/name/birth date/sex) and must log counts
+/// and opaque GUIDs only.
 /// </summary>
 public sealed partial class PhiLogGuardTests
 {
@@ -18,17 +21,39 @@ public sealed partial class PhiLogGuardTests
         "PatientId",
         "PatientBirthDate",
         "PatientSex",
+        "PatientIdentifier",
         "IssuerOfPatientID",
         "IssuerOfPatientId",
+    ];
+
+    private static readonly string[] PipelineDirectories =
+    [
+        "src/BuildingBlocks/RadPlan.Persistence/Clinical/Staging",
+        "apps/server/Import",
     ];
 
     [Fact]
     public void Connector_log_calls_and_templates_never_reference_phi_fields()
     {
-        var connectorsDir = Path.Combine(FindRepositoryRoot(), "connectors");
-        var violations = new List<string>();
+        var violations = ScanDirectory(Path.Combine(FindRepositoryRoot(), "connectors"));
+        Assert.True(violations.Count == 0, string.Join(Environment.NewLine, violations));
+    }
 
-        foreach (var file in Directory.EnumerateFiles(connectorsDir, "*.cs", SearchOption.AllDirectories))
+    [Fact]
+    public void Staged_import_pipeline_log_calls_and_templates_never_reference_phi_fields()
+    {
+        var root = FindRepositoryRoot();
+        var violations = PipelineDirectories
+            .Select(directory => Path.Combine(root, directory.Replace('/', Path.DirectorySeparatorChar)))
+            .SelectMany(ScanDirectory)
+            .ToList();
+        Assert.True(violations.Count == 0, string.Join(Environment.NewLine, violations));
+    }
+
+    private static List<string> ScanDirectory(string directory)
+    {
+        var violations = new List<string>();
+        foreach (var file in Directory.EnumerateFiles(directory, "*.cs", SearchOption.AllDirectories))
         {
             var lineNumber = 0;
             foreach (var line in File.ReadLines(file))
@@ -50,7 +75,7 @@ public sealed partial class PhiLogGuardTests
             }
         }
 
-        Assert.True(violations.Count == 0, string.Join(Environment.NewLine, violations));
+        return violations;
     }
 
     private static bool IsLogCall(string line) =>

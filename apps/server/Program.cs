@@ -13,6 +13,7 @@ using RadPlan.Server.Clinical;
 using RadPlan.Server.Configuration;
 using RadPlan.Server.Diagnostics;
 using RadPlan.Server.Health;
+using RadPlan.Server.Import;
 using RadPlan.Server.Logging;
 using RadPlan.Server.Telemetry;
 using RadPlan.Server.OpenApi;
@@ -181,6 +182,7 @@ if (telemetryOptions.Prometheus.Enabled)
 }
 app.MapArtifactEndpoints();
 app.MapClinicalEndpoints();
+app.MapImportEndpoints();
 
 app.Run();
 

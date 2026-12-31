@@ -35,6 +35,9 @@ public static class RadPlanErrorCodes
 
     /// <summary>Approval refused because the revision manifest still reports unsupported plan features (F2.1 T2.1.6).</summary>
     public const string UnsupportedFeaturesPending = "unsupported_features_pending";
+
+    /// <summary>Staged import publish refused: flagged instances (unresolved references, conflicts, quarantine) remain non-releasable (F2.2 T2.2.4 red line).</summary>
+    public const string ImportPublishRefused = "import_publish_refused";
     public const string UnsupportedMediaType = "unsupported_media_type";
     public const string RateLimited = "rate_limited";
     public const string InternalError = "internal_error";

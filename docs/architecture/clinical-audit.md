@@ -88,6 +88,10 @@ successor.
 | `clinical.edit_lease_denied` | Write/acquisition refused because another actor holds an unexpired lease, 423 (no mutation happened) |
 | `clinical.plan_migration_recorded` | Historical plan revision migrated into a new draft revision (`POST .../compatibility/migration`, F2.1 T2.1.6; payload carries source revision, unsupported-feature count and idempotent-replay flag) |
 | `clinical.stale_state_reconciled` | Admin-triggered stale-state reconcile sweep (`POST /api/v1/diagnostics/operations/stale-reconcile`, F2.1 review F7; payload carries `newly_stale`, `restored_current`, `waves` counters — opaque, no clinical content) |
+| `import.staged` | DICOM instances staged into an import batch (`POST /api/v1/import/staging`, F2.2 T2.2.4; payload carries `staged`/`duplicates_absorbed`/`collisions` counts and the source kind — never any identifier) |
+| `import.resolution_run` | Identity matching + reference resolution ran for an import batch (`POST .../batches/{id}/resolution`; payload carries the resolved count and the batch status) |
+| `import.published` | Staged import batch published into the canonical graph atomically (`POST .../batches/{id}/publish`; payload carries the object count, the idempotent-replay flag and the key-presence flag) |
+| `import.publish_refused` | Publish refused because flagged instances remain non-releasable, 409 (red line; no mutation happened; payload carries the refusal count) |
 
 New event sources add slugs to `AuditActions` and a row to this table; `AppendAsync` rejects
 unknown slugs (fail closed). Configuration/capability changes are deployment-controlled: the
