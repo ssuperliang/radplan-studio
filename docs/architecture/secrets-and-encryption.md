@@ -27,13 +27,13 @@ Missing, empty, unreadable or malformed references fail with `SecretResolutionEx
 
 ## Certificate loading and expiry checks
 
-`ICertificateService` loads a PKCS#12 certificate from `Certificates:CertificateFile` using a password resolved from `Certificates:PasswordReference` (a secret reference). `LoadCertificate()` fails closed (`CertificateException` with stable codes) when the certificate is not configured, the file is missing/unreadable, the password secret is unavailable, the PFX cannot be loaded, no private key is present, or the certificate is expired. `Check(certificate)` reports subject, thumbprint, validity window, `DaysUntilExpiry` and `ExpiresSoon` within `Certificates:ExpiryWarningDays` (0–365, default 30). Error messages never include the password.
+`ICertificateService` loads a PKCS#12 certificate from `Certificates:CertificateFile` using a password resolved from `Certificates:PasswordReference` (a secret reference). `LoadCertificate()` fails closed (`CertificateException` with stable codes) when the certificate is not configured, the file is missing/unreadable, the password secret is unavailable, the PFX cannot be loaded, no private key is present, or the certificate is expired. `Check(certificate)` reports subject, thumbprint, validity window, `DaysUntilExpiry` and `ExpiresSoon` within `Certificates:ExpiryWarningDays` (0–365, default 30). Error messages never include the password. The expiry window is validated at startup (`CertificateOptionsValidator`, `ValidateOnStart`), and an out-of-range value fails the host with an actionable message.
 
 ## Artifact access tokens and download endpoint
 
 Artifacts are downloaded with **both** the user's authenticated session and a short-lived, user- and object-scoped token. Permissions: `artifact.read` (planner, physicist, physician; not admin).
 
-1. `POST /api/v1/artifacts/{sha256}/access-tokens` — requires authentication and `artifact.read`; returns `ArtifactAccessGrant { token, sha256, expiresAt }`. Tokens are `v1.<payload>.<signature>` (HMAC-SHA256 over the payload with a key resolved from `ArtifactAccess:SigningKeyReference`, minimum 32 bytes; payload binds subject user id, normalized artifact hash, expiry and token id). Lifetime is `ArtifactAccess:TokenLifetimeSeconds` (1–300, default 60). Invalid hashes return `400 validation_failed`; missing key configuration returns `503 service_unavailable` (fail closed); inactive users are denied.
+1. `POST /api/v1/artifacts/{sha256}/access-tokens` — requires authentication and `artifact.read`; returns `ArtifactAccessGrant { token, sha256, expiresAt }`. Tokens are `v1.<payload>.<signature>` (HMAC-SHA256 over the payload with a key resolved from `ArtifactAccess:SigningKeyReference`, minimum 32 bytes; payload binds subject user id, normalized artifact hash, expiry and token id). Lifetime is `ArtifactAccess:TokenLifetimeSeconds` (1–300, default 60). Invalid hashes return `400 validation_failed`; missing key configuration returns `503 service_unavailable` (fail closed); inactive users are denied. `ArtifactAccessOptionsValidator` (`ValidateOnStart`) rejects an empty signing-key reference or an out-of-range lifetime at startup.
 2. `GET /api/v1/artifacts/{sha256}` — requires authentication, `artifact.read`, and header `X-RadPlan-Artifact-Token`. Validation checks signature (constant-time), payload shape, subject = current user (`403 forbidden` on mismatch), artifact hash = requested hash (`403 forbidden` on mismatch), and expiry (`401 unauthorized`, actionable detail to request a new token). Missing/malformed/tampered tokens return `401 unauthorized`. Unknown artifacts return `404 artifact_not_found`; corrupt/quarantined artifacts return `409 artifact_integrity_failed` (the store verifies bytes and quarantines before serving).
 3. The response streams verified bytes as `application/octet-stream` with `Content-Disposition` absent, `Cache-Control: no-store`, `Pragma: no-cache` and `X-Content-Type-Options: nosniff`.
 
@@ -51,9 +51,9 @@ Artifacts are downloaded with **both** the user's authenticated session and a sh
 | `Encryption:Keys:<keyId>` | — | Secret reference to a base64 32-byte key; keep old keys during rotation. |
 | `Certificates:CertificateFile` | empty | PFX path; empty means certificate loading unavailable. |
 | `Certificates:PasswordReference` | — | Optional secret reference for the PFX password. |
-| `Certificates:ExpiryWarningDays` | `30` | 0–365. |
-| `ArtifactAccess:SigningKeyReference` | `env:RADPLAN_ARTIFACT_ACCESS_KEY` | Secret reference for the HMAC signing key (≥32 bytes). |
-| `ArtifactAccess:TokenLifetimeSeconds` | `60` | 1–300. |
+| `Certificates:ExpiryWarningDays` | `30` | 0–365; validated at startup. |
+| `ArtifactAccess:SigningKeyReference` | `env:RADPLAN_ARTIFACT_ACCESS_KEY` | Secret reference for the HMAC signing key (≥32 bytes); empty rejected at startup. |
+| `ArtifactAccess:TokenLifetimeSeconds` | `60` | 1–300; validated at startup. |
 
 ## Tests
 
@@ -61,7 +61,8 @@ Artifacts are downloaded with **both** the user's authenticated session and a sh
 - [FieldEncryptionServiceTests](../../tests/integration/RadPlan.Security.Tests/FieldEncryptionServiceTests.cs): AES-GCM round trip, context binding, tamper/malformed/unknown-key rejection, rotation with legacy decryption, invalid/unavailable configuration fail-closed.
 - [CertificateServiceTests](../../tests/integration/RadPlan.Security.Tests/CertificateServiceTests.cs): valid PFX loading with secret password, expiry/expiring-soon checks, missing/wrong password/unconfigured failures.
 - [ArtifactAccessTokenServiceTests](../../tests/integration/RadPlan.Security.Tests/ArtifactAccessTokenServiceTests.cs): issue/validate, clock-driven expiry, tamper, subject/artifact mismatch, malformed/missing, unavailable/short key, invalid hash/lifetime.
-- [SecretAndArtifactHostTests](../../tests/integration/RadPlan.Server.Tests/SecretAndArtifactHostTests.cs): no-store/nosniff headers on API and error responses, secret-file key resolution, planner token issuance + download bytes/headers, admin `403 forbidden`, missing/tampered/mismatched tokens, `artifact_not_found`, invalid hash `400`, missing signing key `503`.
-- `OpenApiContractTests`: artifact routes, `X-RadPlan-Artifact-Token` header parameter and `ArtifactAccessGrant` schema conformance.
+- [SecretAndArtifactHostTests](../../tests/integration/RadPlan.Server.Tests/SecretAndArtifactHostTests.cs): no-store/nosniff headers on API and error responses, secret-file key resolution, planner token issuance + download bytes/headers, admin `403 forbidden`, missing/tampered/mismatched tokens, `artifact_not_found`, invalid hash `400`, missing signing key `503`, and startup rejection of invalid `ArtifactAccess`/`Certificates` options.
+- [SecurityOptionsValidatorTests](../../tests/integration/RadPlan.Security.Tests/SecurityOptionsValidatorTests.cs): artifact access reference/lifetime and certificate expiry-window validation rules.
+- `OpenApiContractTests`: artifact routes, `X-RadPlan-Artifact-Token` header parameter, `ArtifactAccessGrant` schema conformance and `bearerAuth` security declarations.
 
 **Release gates (not claimed here):** HSM/KMS custody instead of mounted encryption keys, site TLS certificate provisioning/renewal automation, key-rotation drills against production data volumes, external penetration test, and retention-approved PHI cache/export policy.

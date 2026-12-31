@@ -187,6 +187,20 @@ public sealed class SecretAndArtifactHostTests : IDisposable
         Assert.Equal("service_unavailable", json.RootElement.GetProperty("code").GetString());
     }
 
+    [Theory]
+    [InlineData("ArtifactAccess:TokenLifetimeSeconds", "0", "ArtifactAccess:TokenLifetimeSeconds")]
+    [InlineData("ArtifactAccess:SigningKeyReference", " ", "ArtifactAccess:SigningKeyReference")]
+    [InlineData("Certificates:ExpiryWarningDays", "366", "Certificates:ExpiryWarningDays")]
+    public void Startup_rejects_invalid_security_options_with_actionable_message(string key, string value, string expectedMessage)
+    {
+        using var factory = TestAuthentication.CreateFactory(
+            extraConfiguration: new Dictionary<string, string?> { [key] = value });
+
+        var exception = Assert.ThrowsAny<Exception>(() => factory.CreateClient());
+
+        Assert.Contains(expectedMessage, exception.ToString(), StringComparison.Ordinal);
+    }
+
     private WebApplicationFactory<Program> CreateFactory(string connectionString) =>
         TestAuthentication.CreateFactory(
             connectionString: connectionString,

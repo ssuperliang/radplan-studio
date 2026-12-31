@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.OpenApi;
 using Microsoft.OpenApi;
 
@@ -6,13 +7,17 @@ namespace RadPlan.Server.OpenApi;
 
 /// <summary>
 /// Deterministic document-level customization for the versioned HTTP contract. Adds the shared
-/// <c>Problem</c> envelope, the <c>EntityId</c> format and reusable pagination parameters so that
-/// generated clients receive the same standardized building blocks as the server.
+/// <c>Problem</c> envelope, the <c>EntityId</c> format, reusable pagination parameters and the
+/// bearer authentication scheme so that generated clients receive the same standardized building
+/// blocks as the server.
 /// </summary>
 internal static class RadPlanOpenApiDocument
 {
     public const string DocumentName = "v1";
     public const string ApiVersion = "1.0.0";
+
+    /// <summary>Component name of the JWT bearer security scheme declared in the contract.</summary>
+    public const string BearerSchemeName = "bearerAuth";
 
     public static Task TransformAsync(
         OpenApiDocument document,
@@ -37,6 +42,17 @@ internal static class RadPlanOpenApiDocument
         components.Schemas["EntityId"] = CreateEntityIdSchema();
         components.Parameters["Limit"] = CreateLimitParameter();
         components.Parameters["Cursor"] = CreateCursorParameter();
+
+        // Authentication is part of the contract: every endpoint except the anonymous bootstrap
+        // surface requires an OIDC/JWT bearer token (secure-by-default fallback policy).
+        components.SecuritySchemes ??= new Dictionary<string, IOpenApiSecurityScheme>();
+        components.SecuritySchemes[BearerSchemeName] = new OpenApiSecurityScheme
+        {
+            Type = SecuritySchemeType.Http,
+            Scheme = "bearer",
+            BearerFormat = "JWT",
+            Description = "OIDC/JWT access token sent as `Authorization: Bearer <token>`. Required on every endpoint that does not declare an empty `security` list.",
+        };
 
         // Endpoints declaring .ProducesProblem() initially reference the framework's weaker
         // ProblemDetails schema (no code/traceId). Point every problem+json response at the
@@ -70,6 +86,33 @@ internal static class RadPlanOpenApiDocument
 
         components.Schemas.Remove("ProblemDetails");
 
+        return Task.CompletedTask;
+    }
+
+    /// <summary>
+    /// Records the authentication requirement on each operation from the endpoint's own metadata:
+    /// endpoints that opt out with <c>AllowAnonymous</c> declare an empty <c>security</c> list,
+    /// every other operation requires the bearer scheme. The contract therefore mirrors the
+    /// host's secure-by-default authorization instead of duplicating a path allowlist.
+    /// </summary>
+    public static Task AddOperationSecurityAsync(
+        OpenApiOperation operation,
+        OpenApiOperationTransformerContext context,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(operation);
+        ArgumentNullException.ThrowIfNull(context);
+
+        var isAnonymous = context.Description.ActionDescriptor.EndpointMetadata.OfType<IAllowAnonymous>().Any();
+        operation.Security = isAnonymous
+            ? []
+            :
+            [
+                new OpenApiSecurityRequirement
+                {
+                    [new OpenApiSecuritySchemeReference(BearerSchemeName, context.Document)] = [],
+                },
+            ];
         return Task.CompletedTask;
     }
 

@@ -34,6 +34,13 @@ public sealed class FileSystemArtifactStoreTests : IDisposable
         Assert.Equal($"sha256/{expectedHash}/content", descriptor.StorageKey);
         var storedPath = Path.Combine(_root, "sha256", expectedHash, "content");
         Assert.True(File.Exists(storedPath));
+        if (!OperatingSystem.IsWindows())
+        {
+            var mode = File.GetUnixFileMode(storedPath);
+            Assert.Equal(
+                (UnixFileMode)0,
+                mode & (UnixFileMode.UserWrite | UnixFileMode.GroupWrite | UnixFileMode.OtherWrite));
+        }
         Assert.False(File.Exists(Path.Combine(_root, "staging", staged.StagingId)));
 
         await using var stream = await _store.OpenReadAsync(expectedHash);
@@ -81,7 +88,7 @@ public sealed class FileSystemArtifactStoreTests : IDisposable
         var staged = await _store.StageAsync(new MemoryStream(content));
         await _store.PublishAsync(staged, "text/plain");
         var storedPath = Path.Combine(_root, "sha256", staged.Sha256, "content");
-        await File.WriteAllBytesAsync(storedPath, Encoding.UTF8.GetBytes("corrupt bytes"));
+        await OverwriteStoredContentAsync(storedPath, "corrupt bytes");
 
         var exception = await Assert.ThrowsAsync<ArtifactIntegrityException>(() => _store.OpenReadAsync(staged.Sha256));
 
@@ -103,7 +110,7 @@ public sealed class FileSystemArtifactStoreTests : IDisposable
         Assert.False(File.Exists(Path.Combine(_root, "staging", second.StagingId)));
 
         var storedPath = Path.Combine(_root, "sha256", firstPublished.Sha256, "content");
-        await File.WriteAllBytesAsync(storedPath, Encoding.UTF8.GetBytes("corrupted"));
+        await OverwriteStoredContentAsync(storedPath, "corrupted");
         var repair = await _store.StageAsync(new MemoryStream(content));
         var repaired = await _store.PublishAsync(repair, "text/plain");
 
@@ -142,5 +149,23 @@ public sealed class FileSystemArtifactStoreTests : IDisposable
         {
             // best effort test cleanup
         }
+    }
+
+    /// <summary>
+    /// Published content is intentionally read-only, so a test simulating on-disk corruption has to
+    /// make the file writable first (equivalent to an external process with filesystem access).
+    /// </summary>
+    private static async Task OverwriteStoredContentAsync(string path, string replacement)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            File.SetAttributes(path, FileAttributes.Normal);
+        }
+        else
+        {
+            File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+        }
+
+        await File.WriteAllBytesAsync(path, Encoding.UTF8.GetBytes(replacement));
     }
 }

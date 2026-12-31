@@ -23,6 +23,7 @@ Large clinical objects (original DICOM instances, volumes, dose grids, meshes, c
 | Corrupt existing content does not block a valid republish | `PublishAsync` verifies existing destination bytes; corrupt destination is moved to quarantine/removed before the verified staged bytes replace it. |
 | Publication is idempotent | Publishing identical content returns the same hash; existing valid bytes are reused and staging is discarded. |
 | Metadata only exists for published content | `ArtifactService.PublishAsync` stages/publishes first, then upserts `platform.artifacts` (`state=published`). Failed publication leaves no metadata and no addressable object. |
+| Published files are read-only on disk | `FileSystemArtifactStore` marks published content read-only (`0440` on Unix, `ReadOnly` attribute on Windows) as defense in depth; integrity is still verified on every open and corruption is quarantined. Tests simulating on-disk corruption restore write permission first, mirroring an external process with filesystem access. |
 
 `platform.artifacts` columns: `sha256` (PK, 64 hex), `byte_length`, `media_type`, `storage_key`, `state` (`published` | `quarantined`), `created_at`. Schema version `1.1.0`; migration `AddArtifactMetadata` is additive and rolls back to the initial platform schema without affecting other data.
 

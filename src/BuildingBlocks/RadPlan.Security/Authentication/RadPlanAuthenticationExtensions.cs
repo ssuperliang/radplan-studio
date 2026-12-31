@@ -60,10 +60,16 @@ public static class RadPlanAuthenticationExtensions
             ServiceDescriptor.Singleton<IValidateOptions<FieldEncryptionOptions>, FieldEncryptionOptionsValidator>());
         services.TryAddSingleton<IFieldEncryption, FieldEncryptionService>();
         services.AddOptions<CertificateOptions>()
-            .Bind(configuration.GetSection(CertificateOptions.SectionName));
+            .Bind(configuration.GetSection(CertificateOptions.SectionName))
+            .ValidateOnStart();
+        services.TryAddEnumerable(
+            ServiceDescriptor.Singleton<IValidateOptions<CertificateOptions>, CertificateOptionsValidator>());
         services.TryAddSingleton<ICertificateService, CertificateService>();
         services.AddOptions<ArtifactAccessOptions>()
-            .Bind(configuration.GetSection(ArtifactAccessOptions.SectionName));
+            .Bind(configuration.GetSection(ArtifactAccessOptions.SectionName))
+            .ValidateOnStart();
+        services.TryAddEnumerable(
+            ServiceDescriptor.Singleton<IValidateOptions<ArtifactAccessOptions>, ArtifactAccessOptionsValidator>());
         services.TryAddSingleton<IArtifactAccessTokenService, ArtifactAccessTokenService>();
 
         services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer();

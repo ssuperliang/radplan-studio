@@ -87,6 +87,62 @@ public sealed class OpenApiContractTests : IClassFixture<WebApplicationFactory<P
     }
 
     [Fact]
+    public async Task OpenApi_declares_bearer_security_on_protected_operations_and_none_on_bootstrap_surface()
+    {
+        var document = await LoadSnapshotAsync();
+
+        var schemes = document["components"]!["securitySchemes"]!.AsObject();
+        var bearer = schemes["bearerAuth"]!;
+        Assert.Equal("http", bearer["type"]?.GetValue<string>());
+        Assert.Equal("bearer", bearer["scheme"]?.GetValue<string>());
+        Assert.Equal("JWT", bearer["bearerFormat"]?.GetValue<string>());
+
+        var anonymousRoutes = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "/health/live",
+            "/health/ready",
+            "/api/v1/version",
+            "/api/v1/capabilities",
+            "/api/v1/capabilities/{capabilityKey}",
+        };
+        var protectedRoutes = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "/api/v1/system/schema",
+            "/api/v1/session",
+            "/api/v1/artifacts/{sha256}",
+            "/api/v1/artifacts/{sha256}/access-tokens",
+        };
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+
+        foreach (var path in document["paths"]!.AsObject())
+        {
+            foreach (var operation in path.Value!.AsObject())
+            {
+                var security = operation.Value!["security"] as JsonArray;
+                Assert.NotNull(security);
+
+                if (anonymousRoutes.Contains(path.Key))
+                {
+                    Assert.Empty(security!);
+                    seen.Add(path.Key);
+                }
+                else if (protectedRoutes.Contains(path.Key))
+                {
+                    var requirement = Assert.Single(security!);
+                    Assert.NotNull(requirement!["bearerAuth"]);
+                    seen.Add(path.Key);
+                }
+                else
+                {
+                    Assert.Fail($"Route {path.Key} is not classified as anonymous or bearer-protected in this test.");
+                }
+            }
+        }
+
+        Assert.Equal(anonymousRoutes.Concat(protectedRoutes).Order(StringComparer.Ordinal), seen.Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
     public async Task Problem_schema_matches_shared_problem_document_properties()
     {
         var document = await LoadSnapshotAsync();

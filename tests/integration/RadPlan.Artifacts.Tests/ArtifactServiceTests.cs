@@ -40,6 +40,14 @@ public sealed class ArtifactServiceTests : IDisposable
         }
 
         var storedPath = Path.Combine(_root, "sha256", document.Sha256, "content");
+        if (OperatingSystem.IsWindows())
+        {
+            File.SetAttributes(storedPath, FileAttributes.Normal);
+        }
+        else
+        {
+            File.SetUnixFileMode(storedPath, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+        }
         await File.WriteAllBytesAsync(storedPath, Encoding.UTF8.GetBytes("corrupted"));
 
         await Assert.ThrowsAsync<ArtifactIntegrityException>(() => service.OpenReadAsync(document.Sha256));

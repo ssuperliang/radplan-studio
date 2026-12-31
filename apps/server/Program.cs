@@ -40,7 +40,10 @@ builder.Services.AddProblemDetails(options =>
 // Versioned OpenAPI contract (v1). The server owns generation; the committed snapshot lives in
 // src/Contracts/openapi/radplan-api-v1.json and feeds TypeScript client generation.
 builder.Services.AddOpenApi(RadPlanOpenApiDocument.DocumentName, options =>
-    options.AddDocumentTransformer(RadPlanOpenApiDocument.TransformAsync));
+{
+    options.AddDocumentTransformer(RadPlanOpenApiDocument.TransformAsync);
+    options.AddOperationTransformer(RadPlanOpenApiDocument.AddOperationSecurityAsync);
+});
 
 // PostgreSQL persistence foundation (F1.3). Registration is optional at boot so contract-only
 // hosts and development shells work without a database; deployments set Persistence:ConnectionString.

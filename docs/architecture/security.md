@@ -41,8 +41,7 @@ display name.
   migration `20261231021541_AddUsersAndRoles`), unique on `(issuer, subject)`.
 - Known role claims are normalized to the four contract role keys in `RadPlanRoleKeys`
   (`planner`, `physicist`, `physician`, `admin`); unknown role values are ignored (fail closed).
-- On each login the display name, role set and `last_seen_at` are updated in place; no duplicate
-  account is created.
+- On login the display name and role set are updated in place only when they actually changed; no duplicate account is created. `last_seen_at` is persisted at most once per `UserProvisioner.LastSeenWriteInterval` (5 minutes), so routine API traffic does not cause a row update and lock on every request. Concurrent first requests for the same identity are safe: a unique `(issuer, subject)` violation from a racing insert is caught, the existing account is reloaded and the request proceeds.
 - A disabled account (`is_active = false`) fails authentication with `401 unauthorized` and an
   actionable "account is disabled" detail.
 - If persistence is not configured or the user store is unreachable, the request is rejected
@@ -62,6 +61,8 @@ The provisioned account and token expiry are exposed to handlers through `ICurre
 | `GET /health/live`, `GET /health/ready`, `GET /api/v1/version`, `GET /api/v1/capabilities`, `GET /api/v1/capabilities/{key}`, `GET /openapi/v1.json` | Anonymous (`.AllowAnonymous()`) | Probes and client bootstrap data must work before a user signs in. New endpoints are authenticated by default and must opt out explicitly. |
 
 All `/api` responses (including errors and authentication challenges) carry `Cache-Control: no-store`, `Pragma: no-cache` and `X-Content-Type-Options: nosniff` via `UseNoStoreApiCachePolicy()`, registered before authentication, so PHI-bearing payloads are never cached by browsers or proxies.
+
+The OpenAPI v1 document declares the `bearerAuth` HTTP bearer/JWT security scheme and records security per operation from endpoint metadata: `.AllowAnonymous()` bootstrap operations declare an empty `security` list, every other operation requires `bearerAuth`. This mirrors the host's secure-by-default authorization without a hand-maintained path allowlist.
 
 ### Authorization pipeline rules
 
@@ -117,13 +118,14 @@ review.
 
 - [AuthenticationOptionsValidatorTests](../../tests/integration/RadPlan.Security.Tests/AuthenticationOptionsValidatorTests.cs) — development mode rejected in Production, HTTPS authority, signing-key length, valid configurations, role catalog normalization.
 - [AuthenticationRegistrationTests](../../tests/integration/RadPlan.Security.Tests/AuthenticationRegistrationTests.cs) — JwtBearer options for both modes (authority discovery, symmetric key, issuer/audience/lifetime/clock skew, events).
-- [UserProvisionerTests](../../tests/integration/RadPlan.Security.Tests/UserProvisionerTests.cs) — JIT provisioning/update keyed by issuer+subject, unknown-role ignore, disabled account rejection (PostgreSQL; skipped without `RADPLAN_TEST_POSTGRES`).
+- [UserProvisionerTests](../../tests/integration/RadPlan.Security.Tests/UserProvisionerTests.cs) — JIT provisioning/update keyed by issuer+subject, unknown-role ignore, disabled account rejection, write throttling/no-op saves and concurrent first-request convergence (PostgreSQL; skipped without `RADPLAN_TEST_POSTGRES`).
+- [SecurityOptionsValidatorTests](../../tests/integration/RadPlan.Security.Tests/SecurityOptionsValidatorTests.cs) — startup validation of artifact access and certificate options.
 - Authorization tests in [RolePermissionCatalogTests](../../tests/integration/RadPlan.Security.Tests/RolePermissionCatalogTests.cs) and [ClinicalAuthorizationTests](../../tests/integration/RadPlan.Security.Tests/ClinicalAuthorizationTests.cs) — see [authorization](authorization.md).
 - [SecretResolverTests](../../tests/integration/RadPlan.Security.Tests/SecretResolverTests.cs), [FieldEncryptionServiceTests](../../tests/integration/RadPlan.Security.Tests/FieldEncryptionServiceTests.cs), [CertificateServiceTests](../../tests/integration/RadPlan.Security.Tests/CertificateServiceTests.cs) and [ArtifactAccessTokenServiceTests](../../tests/integration/RadPlan.Security.Tests/ArtifactAccessTokenServiceTests.cs) — see [secrets and encryption](secrets-and-encryption.md).
 - [AuthenticationHostTests](../../tests/integration/RadPlan.Server.Tests/AuthenticationHostTests.cs) — unauthenticated `401` problem, valid token provisions and returns session with role permissions, second login updates in place, expired token `session_expired`, disabled/invalid-signature denial, anonymous bootstrap vs protected schema endpoint.
 - [AuthorizationHostTests](../../tests/integration/RadPlan.Server.Tests/AuthorizationHostTests.cs) — permission-gated schema endpoint: planner `403 forbidden` with `permission`, admin `200`, scoped grant does not elevate a platform permission.
-- [SecretAndArtifactHostTests](../../tests/integration/RadPlan.Server.Tests/SecretAndArtifactHostTests.cs) — no-store/nosniff headers on API and error responses, artifact token issuance/download round trip with a file-based signing key, admin `403`, missing/tampered/mismatched token, unknown/invalid artifacts and missing signing key `503`.
-- Contract tests assert `SessionInfo`, `ArtifactAccessGrant` and the session/schema/artifact routes in the OpenAPI snapshot and verify live response conformance (including the `X-RadPlan-Artifact-Token` header parameter).
+- [SecretAndArtifactHostTests](../../tests/integration/RadPlan.Server.Tests/SecretAndArtifactHostTests.cs) — no-store/nosniff headers on API and error responses, artifact token issuance/download round trip with a file-based signing key, admin `403`, missing/tampered/mismatched token, unknown/invalid artifacts, missing signing key `503` and startup rejection of invalid security options.
+- Contract tests assert `SessionInfo`, `ArtifactAccessGrant` and the session/schema/artifact routes in the OpenAPI snapshot, verify the `bearerAuth` scheme and per-operation `security` (anonymous bootstrap vs protected), and verify live response conformance (including the `X-RadPlan-Artifact-Token` header parameter).
 
 Test tokens use the `Development` mode key `radplan-test-signing-key-0123456789abcdef` and are
 constructed in `TestAuthentication` (duplicated in the Server and Contract test projects because no

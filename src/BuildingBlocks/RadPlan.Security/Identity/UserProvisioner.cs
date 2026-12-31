@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using Npgsql;
 using RadPlan.Contracts.Security;
 using RadPlan.Persistence;
 using RadPlan.Security.Authentication;
@@ -18,10 +19,18 @@ public interface IUserProvisioner
 /// <summary>
 /// Just-in-time user provisioning keyed by <c>(issuer, subject)</c>. Known role claims are mapped to
 /// the stable role catalog; unknown roles are ignored (fail closed). Disabled accounts are never
-/// admitted. Identity claims are updated from the token on each authenticated request.
+/// admitted. Identity claims are updated from the token on each authenticated request, but the
+/// account is only written when something actually changed: <c>last_seen_at</c> is persisted at
+/// most once per <see cref="LastSeenWriteInterval"/> so routine API traffic does not cause a row
+/// update (and its lock) on every request. Concurrent first requests for the same identity are
+/// safe: if another request provisioned the account between our read and insert, the unique
+/// <c>(issuer, subject)</c> violation is caught and the account is reloaded and updated.
 /// </summary>
 public sealed class UserProvisioner : IUserProvisioner
 {
+    /// <summary>Minimum interval between persisted <c>last_seen_at</c> updates for a user.</summary>
+    public static readonly TimeSpan LastSeenWriteInterval = TimeSpan.FromMinutes(5);
+
     private readonly IServiceProvider _services;
     private readonly IOptions<RadPlanAuthenticationOptions> _options;
     private readonly TimeProvider _timeProvider;
@@ -75,56 +84,91 @@ public sealed class UserProvisioner : IUserProvisioner
                 "Persistence is not configured. Set Persistence:ConnectionString before admitting authenticated users.");
         }
 
-        await using var context = await factory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
-        var now = _timeProvider.GetUtcNow();
-        var user = await context.Users
-            .Include(item => item.Roles)
-            .FirstOrDefaultAsync(item => item.Issuer == issuer && item.Subject == subject, cancellationToken)
-            .ConfigureAwait(false);
+        // One retry is enough: the unique violation means a concurrent request committed the
+        // account, so the second iteration always finds and updates the existing row.
+        for (var attempt = 0; ; attempt++)
+        {
+            await using var context = await factory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
+            var now = _timeProvider.GetUtcNow();
+            var user = await context.Users
+                .Include(item => item.Roles)
+                .FirstOrDefaultAsync(item => item.Issuer == issuer && item.Subject == subject, cancellationToken)
+                .ConfigureAwait(false);
 
-        if (user is null)
-        {
-            user = new UserRecord
+            if (user is null)
             {
-                UserId = Guid.NewGuid(),
-                Issuer = issuer,
-                Subject = subject,
-                DisplayName = displayName,
-                IsActive = true,
-                CreatedAt = now,
-                UpdatedAt = now,
-                LastSeenAt = now,
-                Roles = roles.Select(role => new UserRoleRecord { Role = role }).ToList(),
-            };
-            context.Users.Add(user);
-        }
-        else
-        {
+                user = new UserRecord
+                {
+                    UserId = Guid.NewGuid(),
+                    Issuer = issuer,
+                    Subject = subject,
+                    DisplayName = displayName,
+                    IsActive = true,
+                    CreatedAt = now,
+                    UpdatedAt = now,
+                    LastSeenAt = now,
+                    Roles = roles.Select(role => new UserRoleRecord { Role = role }).ToList(),
+                };
+                context.Users.Add(user);
+                try
+                {
+                    await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+                }
+                catch (DbUpdateException exception) when (attempt == 0 && IsUniqueViolation(exception))
+                {
+                    // Another concurrent first request provisioned the same identity first; the
+                    // database is the arbiter. Reload and update that account on the next pass.
+                    continue;
+                }
+
+                return new UserProvisionResult(ToAccount(user), null);
+            }
+
             if (!user.IsActive)
             {
                 _logger.LogWarning("Rejected authentication for disabled user {UserId}", user.UserId);
                 return new UserProvisionResult(null, "user_disabled");
             }
 
-            user.DisplayName = displayName;
-            user.UpdatedAt = now;
-            user.LastSeenAt = now;
+            var changed = false;
+            if (!string.Equals(user.DisplayName, displayName, StringComparison.Ordinal))
+            {
+                user.DisplayName = displayName;
+                changed = true;
+            }
+
             var currentRoles = user.Roles.Select(role => role.Role).OrderBy(role => role, StringComparer.Ordinal).ToList();
             if (!currentRoles.SequenceEqual(roles, StringComparer.Ordinal))
             {
                 context.UserRoles.RemoveRange(user.Roles);
                 user.Roles = roles.Select(role => new UserRoleRecord { UserId = user.UserId, Role = role }).ToList();
+                changed = true;
             }
-        }
 
-        await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        var account = new UserAccount(
-            user.UserId,
-            user.Issuer,
-            user.Subject,
-            user.DisplayName,
-            user.Roles.Select(role => role.Role).OrderBy(role => role, StringComparer.Ordinal).ToList(),
-            user.IsActive);
-        return new UserProvisionResult(account, null);
+            if (now - user.LastSeenAt >= LastSeenWriteInterval)
+            {
+                user.LastSeenAt = now;
+                changed = true;
+            }
+
+            if (changed)
+            {
+                user.UpdatedAt = now;
+                await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+            }
+
+            return new UserProvisionResult(ToAccount(user), null);
+        }
     }
+
+    private static UserAccount ToAccount(UserRecord user) => new(
+        user.UserId,
+        user.Issuer,
+        user.Subject,
+        user.DisplayName,
+        user.Roles.Select(role => role.Role).OrderBy(role => role, StringComparer.Ordinal).ToList(),
+        user.IsActive);
+
+    private static bool IsUniqueViolation(DbUpdateException exception) =>
+        exception.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation };
 }
