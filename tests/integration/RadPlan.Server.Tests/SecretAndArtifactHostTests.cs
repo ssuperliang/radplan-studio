@@ -4,10 +4,15 @@ using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.FileProviders;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Options;
 using RadPlan.Artifacts;
 using RadPlan.Contracts.Artifacts;
 using RadPlan.Persistence;
+using RadPlan.Security.Authentication;
 using Xunit;
 
 namespace RadPlan.Server.Tests;
@@ -193,12 +198,45 @@ public sealed class SecretAndArtifactHostTests : IDisposable
     [InlineData("Certificates:ExpiryWarningDays", "366", "Certificates:ExpiryWarningDays")]
     public void Startup_rejects_invalid_security_options_with_actionable_message(string key, string value, string expectedMessage)
     {
-        using var factory = TestAuthentication.CreateFactory(
-            extraConfiguration: new Dictionary<string, string?> { [key] = value });
+        // ValidateOnStart surfaces option validation failures through IStartupValidator while the
+        // host is starting. Driving the failure through WebApplicationFactory.CreateClient() races
+        // with host disposal and can observe an ObjectDisposedException instead of the actionable
+        // validation message. Exercise the production security registration and startup validator
+        // directly (same approach as ServerHostTests.Invalid_server_version_configuration_fails_startup).
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Authentication:Mode"] = "Development",
+                ["Authentication:SigningKey"] = TestAuthentication.SigningKey,
+                ["Authentication:DevelopmentIssuer"] = TestAuthentication.Issuer,
+                ["Authentication:Audience"] = TestAuthentication.Audience,
+                ["Authentication:RoleClaimType"] = "role",
+                [key] = value,
+            })
+            .Build();
 
-        var exception = Assert.ThrowsAny<Exception>(() => factory.CreateClient());
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddRadPlanSecurity(configuration, new TestHostEnvironment());
 
-        Assert.Contains(expectedMessage, exception.ToString(), StringComparison.Ordinal);
+        using var provider = services.BuildServiceProvider();
+        var validator = provider.GetRequiredService<IStartupValidator>();
+
+        var exception = Record.Exception(validator.Validate);
+
+        Assert.NotNull(exception);
+        Assert.Contains(expectedMessage, exception!.ToString(), StringComparison.Ordinal);
+    }
+
+    private sealed class TestHostEnvironment : IHostEnvironment
+    {
+        public string EnvironmentName { get; set; } = Environments.Development;
+
+        public string ApplicationName { get; set; } = "RadPlan.Server.Tests";
+
+        public string ContentRootPath { get; set; } = AppContext.BaseDirectory;
+
+        public IFileProvider ContentRootFileProvider { get; set; } = new NullFileProvider();
     }
 
     private WebApplicationFactory<Program> CreateFactory(string connectionString) =>
