@@ -1,13 +1,14 @@
 {
   "schemaVersion": 1,
   "description": "Change-impact suite selection for TPS-FR-186. Every rule maps changed repository paths to required test suites; unknown paths fall back to the full required suite set (fail-safe).",
-  "alwaysSuites": ["security"],
-  "fullSuites": ["dotnet", "contracts", "workspace", "security"],
+  "alwaysSuites": ["security", "datasets"],
+  "fullSuites": ["dotnet", "contracts", "workspace", "security", "datasets"],
   "suites": {
     "dotnet": ["dotnet-build", "dotnet-tests"],
     "contracts": ["openapi-drift"],
     "workspace": ["workspace-install", "workspace-build", "workspace-typecheck", "workspace-tests"],
     "security": ["vulnerability-scan"],
+    "datasets": ["dataset-governance"],
     "clinical-regression": ["clinical-regression"],
     "performance": ["performance-tests"],
     "ui-e2e": ["ui-e2e"]
@@ -68,7 +69,7 @@
     {
       "id": "clinical-regression-fixtures",
       "patterns": ["tests/clinical-regression/**"],
-      "suites": ["clinical-regression"]
+      "suites": ["datasets"]
     },
     {
       "id": "performance-fixtures",

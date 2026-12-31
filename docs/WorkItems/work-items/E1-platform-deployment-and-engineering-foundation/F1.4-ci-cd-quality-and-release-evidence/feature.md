@@ -1,7 +1,7 @@
 # Feature F1.4: CI/CD, quality and release evidence
 
 **Status:** In progress  
-**Progress:** T1.4.1–T1.4.2 Review — CI/release-candidate workflows, build metadata, server container image and reproducibility checks implemented; required gate catalog, impact selection, skip guard and vulnerability scans implemented and wired into both workflows; T1.4.3–T1.4.5 Ready  
+**Progress:** T1.4.1–T1.4.2 Review — CI/release-candidate workflows, build metadata, server container image and reproducibility checks implemented; required gate catalog, impact selection, skip guard and vulnerability scans implemented and wired into both workflows; dataset governance, validator and synthetic fixtures implemented; T1.4.3/T1.4.5 Ready  
 **Epic:** E1  
 **Requirements:** TPS-FR-165,182,186  
 **Architecture baseline:** v0.3, proposed  

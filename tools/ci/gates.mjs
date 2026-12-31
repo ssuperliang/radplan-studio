@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { validateClinicalDatasetRepository } from "./datasets.mjs";
 
 /**
  * Required gate catalog. Gate ids are stable machine-readable names; suite names map to gates
@@ -61,6 +62,12 @@ export const GATE_CATALOG = [
     id: "vulnerability-scan",
     suite: "security",
     description: "Scan NuGet and npm dependencies; fail on high/critical findings or scanner failure",
+    available: true,
+  },
+  {
+    id: "dataset-governance",
+    suite: "datasets",
+    description: "Validate clinical dataset manifests, index immutability, checksums and synthetic PHI-free fixtures",
     available: true,
   },
   {
@@ -709,6 +716,31 @@ async function runGate(gateId, context) {
       }
 
       return { status: "passed", ...extra };
+    }
+
+    case "dataset-governance": {
+      try {
+        const result = validateClinicalDatasetRepository({ root: context.root });
+        return {
+          status: "passed",
+          command: "dataset governance validation",
+          details: {
+            datasetCount: result.datasetCount,
+            datasets: result.datasets.map((dataset) => ({
+              datasetId: dataset.datasetId,
+              version: dataset.version,
+              digest: dataset.digest,
+              toleranceStatus: dataset.toleranceStatus,
+              releaseEligible: dataset.releaseEligible,
+            })),
+          },
+        };
+      } catch (error) {
+        return failedResult(
+          { command: "dataset governance validation", details: { outputTail: outputTail(error.message) } },
+          error.message,
+        );
+      }
     }
 
     default:

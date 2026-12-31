@@ -1,6 +1,6 @@
 # CI/CD, Quality Gates and Release Evidence
 
-**Status:** Pipeline baseline implemented by T1.4.1 (2026-12-31, in review); required gates, change-impact selection, skip guard and vulnerability scans implemented by T1.4.2 (2026-12-31, in review); release artifacts, dataset governance and controlled promotion are extended by T1.4.3–T1.4.5.  
+**Status:** Pipeline baseline implemented by T1.4.1 (2026-12-31, in review); required gates, change-impact selection, skip guard and vulnerability scans implemented by T1.4.2 (2026-12-31, in review); dataset governance, synthetic fixtures and registry validation implemented by T1.4.4 (2026-12-31, in review); release artifacts and controlled promotion are extended by T1.4.3/T1.4.5.  
 **Requirements:** AR-007; TPS-FR-165, 182, 186  
 **Decision:** [ADR-010](../adr/ADR-010-validated-release-pipeline.md) (accepted for F1.4)  
 **Related:** [feature entry review](../WorkItems/work-items/E1-platform-deployment-and-engineering-foundation/F1.4-ci-cd-quality-and-release-evidence/entry-review.md) · [versioning and upgrades](versioning-and-upgrades.md) · [installation packaging](../../deployment/desktop-installers/README.md) · [container deployments](../../deployment/containers/README.md)
@@ -57,6 +57,7 @@ Implemented by `tools/ci/gates.mjs` (Node, no external dependencies); both CI an
 | `workspace-typecheck` | `workspace` | `pnpm typecheck`. |
 | `workspace-tests` | `workspace` | `pnpm test`; parses node:test TAP and Vitest summaries. Fails on non-zero exit, unparseable output, or reported failures. |
 | `vulnerability-scan` | `security` | `dotnet list RadPlanStudio.slnx package --vulnerable --include-transitive` and `pnpm audit --json`. Fails on any NuGet high/critical/unknown finding, npm high/critical count, scanner non-zero exit or malformed scanner output; credentials are not persisted and output tails contain no tokens. |
+| `dataset-governance` | `datasets` | Validates `tests/clinical-regression/dataset-index.json`, every dataset manifest, on-disk checksums/sizes, unlisted files, version immutability and synthetic/PHI-free rules via `tools/ci/datasets.mjs`; fails with actionable diagnostics (see [test dataset governance](../engineering/test-dataset-governance.md)). |
 | `skip-guard` | `quality` | Derived gate, always selected. When `CI` or `RADPLAN_TEST_POSTGRES` is set, any skipped test in a selected test gate, or a selected test gate whose summary cannot be parsed, fails the run. Locally without those variables skipped tests are allowed and recorded. |
 | `clinical-regression` | `clinical-regression` | `not_available` — clinical engines and approved golden datasets arrive with F2/F4 (dataset governance by T1.4.4). |
 | `performance-tests` | `performance` | `not_available` — performance budgets arrive with F4/F5. |
@@ -68,7 +69,7 @@ Dependencies are pulled in automatically: selecting `dotnet-tests` or `openapi-d
 
 `selectGates` maps changed repository paths to suites through declarative rules (schema version 1):
 
-- `alwaysSuites` (`security`) run for every change set; `fullSuites` (`dotnet`, `contracts`, `workspace`, `security`) run for explicit `--all` and fail-safe fallbacks.
+- `alwaysSuites` (`security`, `datasets`) run for every change set; `fullSuites` (`dotnet`, `contracts`, `workspace`, `security`, `datasets`) run for explicit `--all` and fail-safe fallbacks.
 - Suites map to gate ids; rules match path globs in order (all matching rules contribute):
   - contracts/OpenAPI (`src/Contracts/**`) → `dotnet`, `contracts`, `workspace`
   - .NET sources, tests, build props and solution files → `dotnet`, `contracts`
@@ -76,7 +77,7 @@ Dependencies are pulled in automatically: selecting `dotnet-tests` or `openapi-d
   - workflows and deployment files → `dotnet`, `contracts`, `workspace`
   - documentation (`docs/**`, `README.md`, root Markdown/config) → no extra suite beyond `alwaysSuites`
   - native and connector paths → `dotnet`, `clinical-regression` (unavailable → fails)
-  - `tests/clinical-regression/**` → `clinical-regression`; `tests/performance/**` → `performance`; `tests/end-to-end/**` → `ui-e2e`
+  - `tests/clinical-regression/**` → `datasets` (governance validation; the unavailable `clinical-regression` suite joins this rule when F2/F4 deliver clinical regression tests); `tests/performance/**` → `performance`; `tests/end-to-end/**` → `ui-e2e`
 - Unknown paths, or a missing/empty changed-file list, select `fullSuites` (`mode: unknown-path-fallback` or `all`) so new directories cannot bypass the merge gate.
 - The map is validated on load: unknown suites, empty suites/rules, invalid schema and unreadable JSON throw (fail closed).
 - Local reproduction:
@@ -107,15 +108,16 @@ Every run writes schema version 1 atomically (also on failure; the `gates` array
     "changedFiles": ["apps/web/src/App.tsx"],
     "matchedRules": ["workspace"],
     "unmatchedFiles": [],
-    "selectedSuites": ["workspace", "security"],
-    "selectedGates": ["workspace-install", "workspace-build", "workspace-typecheck", "workspace-tests", "vulnerability-scan", "skip-guard"],
+    "selectedSuites": ["workspace", "security", "datasets"],
+    "selectedGates": ["workspace-install", "workspace-build", "workspace-typecheck", "workspace-tests", "vulnerability-scan", "dataset-governance", "skip-guard"],
     "selectedUnavailableGates": []
   },
   "overall": "passed",
   "failureReasons": [],
   "gates": [
     { "id": "dotnet-build", "suite": "dotnet", "selected": false, "status": "skipped", "reason": "Not selected by the change-impact map for this change set" },
-    { "id": "workspace-build", "suite": "workspace", "selected": true, "status": "passed", "command": "pnpm build", "durationMs": 1234 }
+    { "id": "workspace-build", "suite": "workspace", "selected": true, "status": "passed", "command": "pnpm build", "durationMs": 1234 },
+    { "id": "dataset-governance", "suite": "datasets", "selected": true, "status": "passed", "command": "dataset governance validation", "details": { "datasetCount": 2 } }
   ]
 }
 ```
@@ -200,6 +202,10 @@ The script writes nothing and exits non-zero on invalid arguments, missing artif
 
 Registry push and production OCI image signing require release credentials and are release gates; T1.4.3 attaches SBOM/checksum evidence and a signing hook.
 
+## Clinical dataset governance
+
+[`docs/engineering/test-dataset-governance.md`](../engineering/test-dataset-governance.md) defines dataset lifecycle, roles, storage/PHI rules, the versioned manifest schema, digest/immutability rules, expected-outcome/tolerance approval rules and registry index. `tools/ci/datasets.mjs` validates the repository end to end (`validate`, `references`); `tools/ci/generate-clinical-fixtures.mjs` deterministically generates the synthetic PHI-free fixtures under [`tests/clinical-regression/`](../../tests/clinical-regression/README.md). The `dataset-governance` gate runs on every change set, and the release candidate writes `dataset-references.json` (id/version/digest/eligibility) for the T1.4.3 release manifest. Real golden datasets and clinically approved tolerances remain release gates owned by F2/F4 and clinical validation.
+
 ## Explicit placeholders and future jobs
 
 Jobs whose sources do not exist yet are recorded as `not_available` with an explicit reason in `build-metadata.json`; they are never reported as executed:
@@ -208,7 +214,7 @@ Jobs whose sources do not exist yet are recorded as `not_available` with an expl
 |---|---|---|
 | `native` | `not_available` — no native engine sources yet | F3/F4 |
 | `connectors` | `not_available` — directory placeholders only | F2.2/F2.3 |
-| `clinical-regression` | `not_available` — gate registration and impact-map routing exist (T1.4.2); dataset governance/synthetic fixtures arrive with T1.4.4; engines/golden datasets with F2/F4 | F1.4, F2, F4 |
+| `clinical-regression` | `not_available` — gate registration and impact-map routing exist (T1.4.2); dataset governance/synthetic fixtures and registry validation are done by the executable `dataset-governance` gate (T1.4.4); clinical engines/approved golden datasets arrive with F2/F4 | F1.4, F2, F4 |
 | `desktop-windows` / `desktop-macos` | `not_available` unless `package_desktop=true` and self-hosted release agents run | Release agents |
 
 When a later feature adds a job, it registers the job in the workflow, adds its artifact entries and updates this table in the same change. A required job that is missing or failed fails the candidate; it is never silently skipped.
@@ -217,14 +223,15 @@ When a later feature adds a job, it registers the job in the workflow, adds its 
 
 - Windows Authenticode signing, macOS signing/notarization/stapling and fresh-VM install on self-hosted release agents.
 - Production signing keys, HSM/KMS custody, container registry push and production OCI image signing.
-- SBOM/provenance/checksum/release manifest and signing hooks (T1.4.3); dataset governance/synthetic fixtures and validation (T1.4.4); controlled promotion and site qualification records (T1.4.5).
+- SBOM/provenance/checksum/release manifest and signing hooks (T1.4.3); controlled promotion and site qualification records (T1.4.5). Dataset governance, registry index and synthetic fixtures are implemented in T1.4.4 (see [test dataset governance](../engineering/test-dataset-governance.md)).
 - Approved golden clinical datasets/tolerances (F2/F4), site acceptance/periodic checks (F5.5) and independent penetration/supply-chain audit (F5.4).
 - Branch-protection settings themselves: the required check names are documented above, but enabling them is repository administration owned by the repository owner.
 
 ## Tests and evidence
 
 - `tools/ci/tests/build-metadata.test.mjs` — file/tree digest independent recomputation; creation-order/path independence; metadata schema/validation; invalid input rejection; CLI success and fail-closed paths; digest CLI; symlink rejection.
-- `tools/ci/tests/gates.test.mjs` — impact-map validation and selection for docs, contracts, public API, workspace, native/connector, unknown-path fallback and `--all`; invalid map fail-closed; .NET/node/Vitest/audit parser fixtures; full gate run with generic + unavailable gates and input digests; malformed summary rejection; OpenAPI drift (mismatch and snapshot failure) leaves the schema restored; skip guard enforced vs local; unparseable test output fails; vulnerability blocking and malformed scanner failure; build failure diagnostics; CLI `select`.
+- `tools/ci/tests/gates.test.mjs` (15 tests) — impact-map validation and selection for docs, contracts, public API, workspace, native/connector, dataset fixtures, unknown-path fallback and `--all`; invalid map fail-closed; .NET/node/Vitest/audit parser fixtures; full gate run with generic + unavailable gates and input digests; malformed summary rejection; dataset-governance tamper failure; OpenAPI drift (mismatch and snapshot failure) leaves the schema restored; skip guard enforced vs local; unparseable test output fails; vulnerability blocking and malformed scanner failure; build failure diagnostics; CLI `select`.
+- `tools/ci/tests/datasets.test.mjs` (7 tests) — deterministic fixture generation/check, independent digest oracle, manifest/index/immutability/eligibility negative paths and fail-closed CLI; see [test dataset governance](../engineering/test-dataset-governance.md).
 - `tools/ci/tests/pipeline-config.test.mjs` — CI/release workflow job presence, shared gate-runner invocation and gate-summary upload, triggers, read-only permissions, placeholder declarations, desktop job gating/secrets, Dockerfile multi-stage/non-root/secret-free invariants and smoke script assertions.
-- `pnpm --filter @radplan/ci-tools test` runs all three suites as part of `pnpm test` in CI.
-- Local verification (2026-12-31): tool tests pass (26 tests); `bash -n deployment/containers/smoke-test.sh` passes; web build and server publish tree digests match across two builds; the runtime stage started non-root and passed the `/health/live` smoke using the published host artifact. A full `docker build` of the SDK build stage requires more Docker disk than this Linux workspace provides and is executed by CI (`ci.yml` `container` job).
+- `pnpm --filter @radplan/ci-tools test` runs all four suites as part of `pnpm test` in CI.
+- Local verification (2026-12-31): tool tests pass (34 tests); `bash -n deployment/containers/smoke-test.sh` passes; web build and server publish tree digests match across two builds; the runtime stage started non-root and passed the `/health/live` smoke using the published host artifact. A full `docker build` of the SDK build stage requires more Docker disk than this Linux workspace provides and is executed by CI (`ci.yml` `container` job).

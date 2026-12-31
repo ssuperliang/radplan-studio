@@ -1,0 +1,37 @@
+{
+  "schemaVersion": 1,
+  "datasets": [
+    {
+      "datasetId": "synthetic-phantom-grid",
+      "version": "1.0.0",
+      "kind": "geometry",
+      "manifest": "tests/clinical-regression/datasets/synthetic-phantom-grid/1.0.0/manifest.json",
+      "status": "active",
+      "classification": "synthetic",
+      "containsPatientData": false,
+      "toleranceStatus": "pending_approval",
+      "releaseEligible": false,
+      "digest": {
+        "sha256": "d49dca8fa45982831b04423dd52009f0752b0c2076c504520c598307684b1b75",
+        "size": 235,
+        "files": 1
+      }
+    },
+    {
+      "datasetId": "synthetic-qa-array",
+      "version": "1.0.0",
+      "kind": "qa",
+      "manifest": "tests/clinical-regression/datasets/synthetic-qa-array/1.0.0/manifest.json",
+      "status": "active",
+      "classification": "synthetic",
+      "containsPatientData": false,
+      "toleranceStatus": "none",
+      "releaseEligible": false,
+      "digest": {
+        "sha256": "f3b07f9e37f75955bc872493479c6750f20a632f4dc8f7e203d3e664fcead4f0",
+        "size": 321,
+        "files": 1
+      }
+    }
+  ]
+}

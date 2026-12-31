@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -31,6 +31,7 @@ function makeTempRoot(schemaContent = "// schema\n") {
   writeFileSync(join(root, "tests/test-impact-map.json"), '{"fixture":true}\n');
   writeFileSync(join(root, "global.json"), '{"sdk":{"version":"10.0.100"}}\n');
   writeFileSync(join(root, "pnpm-lock.yaml"), "lockfileVersion: '9.0'\n");
+  cpSync(join(repositoryRoot, "tests/clinical-regression"), join(root, "tests/clinical-regression"), { recursive: true });
   return root;
 }
 
@@ -112,24 +113,24 @@ test("impact map is valid and change-impact selection follows TPS-FR-186", () =>
 
   const docs = selectGates({ impactMap, changedFiles: ["docs/architecture/release-pipeline.md", "README.md"] });
   assert.equal(docs.mode, "changed-files");
-  assert.deepEqual(docs.selectedSuites, ["security"]);
-  assert.deepEqual(docs.selectedGates, ["vulnerability-scan", "skip-guard"]);
+  assert.deepEqual(docs.selectedSuites, ["security", "datasets"]);
+  assert.deepEqual(docs.selectedGates, ["vulnerability-scan", "dataset-governance", "skip-guard"]);
 
   const dotnet = selectGates({ impactMap, changedFiles: ["src/BuildingBlocks/RadPlan.Security/Foo.cs"] });
-  assert.deepEqual(dotnet.selectedSuites, ["dotnet", "contracts", "security"]);
+  assert.deepEqual(dotnet.selectedSuites, ["dotnet", "contracts", "security", "datasets"]);
   assert.ok(dotnet.selectedGates.includes("dotnet-build"));
   assert.ok(dotnet.selectedGates.includes("dotnet-tests"));
   assert.ok(dotnet.selectedGates.includes("openapi-drift"));
   assert.ok(!dotnet.selectedGates.includes("workspace-tests"));
 
   const contracts = selectGates({ impactMap, changedFiles: ["src/Contracts/openapi/radplan-api-v1.json"] });
-  assert.deepEqual(contracts.selectedSuites, ["dotnet", "contracts", "workspace", "security"]);
+  assert.deepEqual(contracts.selectedSuites, ["dotnet", "contracts", "workspace", "security", "datasets"]);
   assert.ok(contracts.selectedGates.includes("workspace-tests"));
   assert.ok(contracts.selectedGates.includes("openapi-drift"));
 
   const workspace = selectGates({ impactMap, changedFiles: ["apps\\web\\src\\App.tsx"] });
   assert.deepEqual(workspace.changedFiles, ["apps/web/src/App.tsx"]);
-  assert.deepEqual(workspace.selectedSuites, ["workspace", "security"]);
+  assert.deepEqual(workspace.selectedSuites, ["workspace", "security", "datasets"]);
   assert.ok(workspace.selectedGates.includes("workspace-install"));
   assert.ok(workspace.selectedGates.includes("workspace-build"));
   assert.ok(!workspace.selectedGates.includes("dotnet-build"));
@@ -137,15 +138,15 @@ test("impact map is valid and change-impact selection follows TPS-FR-186", () =>
   const unknown = selectGates({ impactMap, changedFiles: ["mystery/unknown.xyz"] });
   assert.equal(unknown.mode, "unknown-path-fallback");
   assert.deepEqual(unknown.unmatchedFiles, ["mystery/unknown.xyz"]);
-  assert.deepEqual(unknown.selectedSuites, ["dotnet", "contracts", "workspace", "security"]);
+  assert.deepEqual(unknown.selectedSuites, ["dotnet", "contracts", "workspace", "security", "datasets"]);
   assert.deepEqual(unknown.selectedUnavailableGates, []);
 
   const full = selectGates({ impactMap, changedFiles: [] });
   assert.equal(full.mode, "all");
-  assert.deepEqual(full.selectedSuites, ["dotnet", "contracts", "workspace", "security"]);
+  assert.deepEqual(full.selectedSuites, ["dotnet", "contracts", "workspace", "security", "datasets"]);
 
   const clinical = selectGates({ impactMap, changedFiles: ["native/dose/kernel.cpp"] });
-  assert.deepEqual(clinical.selectedSuites, ["dotnet", "security", "clinical-regression"]);
+  assert.deepEqual(clinical.selectedSuites, ["dotnet", "security", "datasets", "clinical-regression"]);
   assert.deepEqual(clinical.selectedUnavailableGates, ["clinical-regression"]);
 
   const union = selectGates({
@@ -154,7 +155,15 @@ test("impact map is valid and change-impact selection follows TPS-FR-186", () =>
   });
   assert.equal(union.mode, "unknown-path-fallback");
   assert.deepEqual(union.unmatchedFiles, ["mystery/unknown.xyz"]);
-  assert.deepEqual(union.selectedSuites, ["dotnet", "contracts", "workspace", "security"]);
+  assert.deepEqual(union.selectedSuites, ["dotnet", "contracts", "workspace", "security", "datasets"]);
+
+  const fixtures = selectGates({
+    impactMap,
+    changedFiles: ["tests/clinical-regression/datasets/synthetic-phantom-grid/1.0.0/manifest.json"],
+  });
+  assert.deepEqual(fixtures.selectedSuites, ["security", "datasets"]);
+  assert.ok(fixtures.selectedGates.includes("dataset-governance"));
+  assert.deepEqual(fixtures.selectedUnavailableGates, []);
 });
 
 test("invalid impact maps fail closed", () => {
@@ -271,6 +280,7 @@ test("runGates executes selected gates, writes a validated summary and passes wh
       "workspace-typecheck",
       "workspace-tests",
       "vulnerability-scan",
+      "dataset-governance",
       "skip-guard",
     ]) {
       assert.equal(gates[id].status, "passed", `${id} should pass`);
@@ -281,6 +291,14 @@ test("runGates executes selected gates, writes a validated summary and passes wh
     assert.deepEqual(gates["workspace-tests"].tests, { total: 50, passed: 50, failed: 0, skipped: 0 });
     assert.equal(gates["skip-guard"].details.enforced, true);
     assert.equal(gates["skip-guard"].details.skippedTests, 0);
+    assert.equal(gates["dataset-governance"].details.datasetCount, 2);
+    assert.deepEqual(
+      gates["dataset-governance"].details.datasets.map((dataset) => [dataset.datasetId, dataset.releaseEligible]),
+      [
+        ["synthetic-phantom-grid", false],
+        ["synthetic-qa-array", false],
+      ],
+    );
 
     for (const id of ["clinical-regression", "performance-tests", "ui-e2e"]) {
       assert.equal(gates[id].status, "not_available");
@@ -322,6 +340,26 @@ test("gate summary validation rejects malformed evidence", async () => {
       gate.id === "dotnet-build" ? { ...gate, selected: true, status: "failed" } : gate,
     );
     assert.throws(() => validateGateSummary(inconsistent), /overall is passed/);
+  } finally {
+    rmSync(temp, { recursive: true, force: true });
+  }
+});
+
+test("dataset-governance gate fails closed when a fixture does not match its manifest", async () => {
+  const temp = makeTempRoot();
+  try {
+    const fixturePath = join(
+      temp,
+      "tests/clinical-regression/datasets/synthetic-phantom-grid/1.0.0/data/phantom-grid.json",
+    );
+    writeFileSync(fixturePath, readFileSync(fixturePath, "utf8").replace("SYNTHETIC-NON-CLINICAL-GRID", "TAMPERED"));
+    const { result } = await runWithTestRoot({ root: temp, changedFiles: ["docs/architecture/release-pipeline.md"] });
+    assert.equal(result.exitCode, 1);
+    const gate = result.summary.gates.find((entry) => entry.id === "dataset-governance");
+    assert.equal(gate.status, "failed");
+    assert.equal(gate.selected, true);
+    assert.match(gate.reason, /checksum mismatch/);
+    assert.ok(result.summary.failureReasons.some((reason) => reason.startsWith("dataset-governance:")));
   } finally {
     rmSync(temp, { recursive: true, force: true });
   }

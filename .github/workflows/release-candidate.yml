@@ -94,6 +94,9 @@ jobs:
       - name: Run required gates
         run: node tools/ci/gates.mjs run --all --output artifacts/gate-summary.json
 
+      - name: Write dataset references
+        run: node tools/ci/datasets.mjs references --output artifacts/dataset-references.json
+
       - name: Publish server artifacts
         run: |
           dotnet publish apps/server/RadPlan.Server.csproj -c Release --no-build -o artifacts/server-publish /p:UseAppHost=false
@@ -115,6 +118,7 @@ jobs:
             artifacts/server-publish
             artifacts/web-dist
             artifacts/gate-summary.json
+            artifacts/dataset-references.json
           if-no-files-found: error
           retention-days: 7
 
@@ -276,5 +280,6 @@ jobs:
           path: |
             build-metadata.json
             downloaded/gate-summary.json
+            downloaded/dataset-references.json
           if-no-files-found: error
           retention-days: 7

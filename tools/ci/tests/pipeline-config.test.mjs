@@ -46,6 +46,8 @@ test("release-candidate workflow runs on tags and manual dispatch with explicit 
   assert.match(releaseWorkflow, /node tools\/ci\/gates\.mjs run --all --output artifacts\/gate-summary\.json/);
   assert.match(releaseWorkflow, /artifacts\/gate-summary\.json/);
   assert.match(releaseWorkflow, /downloaded\/gate-summary\.json/);
+  assert.match(releaseWorkflow, /node tools\/ci\/datasets\.mjs references --output artifacts\/dataset-references\.json/);
+  assert.match(releaseWorkflow, /downloaded\/dataset-references\.json/);
   assert.match(releaseWorkflow, /runs-on: \[self-hosted, windows, release-agent\]/);
   assert.match(releaseWorkflow, /runs-on: \[self-hosted, macos, release-agent\]/);
   assert.match(releaseWorkflow, /node tools\/ci\/build-metadata\.mjs/);

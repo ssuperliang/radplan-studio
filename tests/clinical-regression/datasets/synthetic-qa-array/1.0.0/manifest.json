@@ -1,0 +1,37 @@
+{
+  "schemaVersion": 1,
+  "datasetId": "synthetic-qa-array",
+  "version": "1.0.0",
+  "title": "Synthetic 4x4 QA array",
+  "description": "Self-generated synthetic QA array fixture used to validate dataset governance for qa-kind datasets. Not clinical data; contains no patient information.",
+  "kind": "qa",
+  "classification": "synthetic",
+  "containsPatientData": false,
+  "provenance": {
+    "source": "self-generated",
+    "origin": "tools/ci/generate-clinical-fixtures.mjs",
+    "createdAt": "2026-12-31T00:00:00.000Z",
+    "license": "CC0-1.0",
+    "consent": "not-applicable-no-patient-data"
+  },
+  "storage": {
+    "type": "repository",
+    "path": "tests/clinical-regression/datasets/synthetic-qa-array/1.0.0/data"
+  },
+  "files": [
+    {
+      "path": "qa-array.json",
+      "size": 321,
+      "sha256": "52a0c11a27dab50b38a31aa5c17b81b8b2ca5d3386fec21d7a663d4826428ba3"
+    }
+  ],
+  "expectedOutcomes": [
+    {
+      "id": "EO-QA-01",
+      "description": "Synthetic QA array contains 16 deterministic entries",
+      "expected": "rows=4, columns=4, entries=16",
+      "status": "synthetic"
+    }
+  ],
+  "tolerances": []
+}

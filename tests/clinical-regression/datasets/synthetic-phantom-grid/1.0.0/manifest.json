@@ -1,0 +1,51 @@
+{
+  "schemaVersion": 1,
+  "datasetId": "synthetic-phantom-grid",
+  "version": "1.0.0",
+  "title": "Synthetic 8x8 phantom grid",
+  "description": "Self-generated synthetic grid fixture used to validate dataset governance, checksums and index immutability. Not clinical data; contains no patient information.",
+  "kind": "geometry",
+  "classification": "synthetic",
+  "containsPatientData": false,
+  "provenance": {
+    "source": "self-generated",
+    "origin": "tools/ci/generate-clinical-fixtures.mjs",
+    "createdAt": "2026-12-31T00:00:00.000Z",
+    "license": "CC0-1.0",
+    "consent": "not-applicable-no-patient-data"
+  },
+  "storage": {
+    "type": "repository",
+    "path": "tests/clinical-regression/datasets/synthetic-phantom-grid/1.0.0/data"
+  },
+  "files": [
+    {
+      "path": "phantom-grid.json",
+      "size": 235,
+      "sha256": "79ec56f228e99d6933da3b9a1d14c89dc839a54da21c9ea90e0355f1ac22ad36"
+    }
+  ],
+  "expectedOutcomes": [
+    {
+      "id": "EO-GRID-01",
+      "description": "Synthetic grid declares 8 columns and 8 rows",
+      "expected": "columns=8, rows=8",
+      "status": "synthetic"
+    },
+    {
+      "id": "EO-GRID-02",
+      "description": "Synthetic grid origin is 0,0 with 1 mm spacing",
+      "expected": "originMm=[0,0], spacingMm=[1,1]",
+      "status": "synthetic"
+    }
+  ],
+  "tolerances": [
+    {
+      "id": "TOL-SYN-01",
+      "metric": "phantom grid extent",
+      "description": "Placeholder only: clinical numerical tolerances are owned by F4.3/F4.5 and are not approved here.",
+      "status": "pending_approval",
+      "approvingDocument": null
+    }
+  ]
+}

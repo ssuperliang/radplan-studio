@@ -1,0 +1,16 @@
+{
+  "kind": "synthetic-geometry-grid",
+  "nonClinical": true,
+  "containsPatientData": false,
+  "label": "SYNTHETIC-NON-CLINICAL-GRID",
+  "columns": 8,
+  "rows": 8,
+  "spacingMm": [
+    1,
+    1
+  ],
+  "originMm": [
+    0,
+    0
+  ]
+}
