@@ -329,7 +329,7 @@ Pipeline: formatting and static checks → .NET/native/React builds → unit and
 | ADR-007 | Immutable clinical revisions and dependency graph | Proposed |
 | ADR-008 | Durable workspace and job recovery | Proposed |
 | ADR-009 | Structured logs + separate clinical audit | Proposed |
-| ADR-010 | Monorepo and validated release pipeline | Proposed |
+| ADR-010 | Monorepo and validated release pipeline | Accepted for F1.4 — see [ADR-010](adr/ADR-010-validated-release-pipeline.md) |
 | **ADR-011** | **One-click signed desktop packaging and managed first run** | **Proposed** |
 | **ADR-012** | **Unified source adapters for folder/DIMSE/DICOMweb/custom API** | **Proposed** |
 | **ADR-013** | **Typed clinical reference graph, not strict RTSS/plan hierarchy** | **Proposed** |
