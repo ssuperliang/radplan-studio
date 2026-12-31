@@ -158,6 +158,77 @@ namespace RadPlan.Persistence.Migrations
                     b.ToTable("audit_events", "audit");
                 });
 
+            modelBuilder.Entity("RadPlan.Persistence.Clinical.ClinicalDependencyRecord", b =>
+                {
+                    b.Property<Guid>("DependencyId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("dependency_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("DependentRevisionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("dependent_revision_id");
+
+                    b.Property<string>("ExpectedContentHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character(64)")
+                        .HasColumnName("expected_content_hash")
+                        .IsFixedLength();
+
+                    b.Property<DateTimeOffset?>("InvalidatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("invalidated_at");
+
+                    b.Property<Guid?>("InvalidatedByRevisionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("invalidated_by_revision_id");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("kind");
+
+                    b.Property<string>("StaleReason")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("stale_reason");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("status");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid>("UpstreamObjectId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("upstream_object_id");
+
+                    b.Property<Guid>("UpstreamRevisionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("upstream_revision_id");
+
+                    b.HasKey("DependencyId");
+
+                    b.HasIndex("UpstreamRevisionId");
+
+                    b.HasIndex("UpstreamObjectId", "Status");
+
+                    b.HasIndex("DependentRevisionId", "Kind", "UpstreamObjectId")
+                        .IsUnique();
+
+                    b.ToTable("object_dependencies", "patient");
+                });
+
             modelBuilder.Entity("RadPlan.Persistence.Clinical.ClinicalObjectRecord", b =>
                 {
                     b.Property<Guid>("ObjectId")
@@ -809,6 +880,15 @@ namespace RadPlan.Persistence.Migrations
                     b.HasIndex("UserId", "Permission");
 
                     b.ToTable("user_scopes", "platform");
+                });
+
+            modelBuilder.Entity("RadPlan.Persistence.Clinical.ClinicalDependencyRecord", b =>
+                {
+                    b.HasOne("RadPlan.Persistence.Clinical.ClinicalRevisionRecord", null)
+                        .WithMany()
+                        .HasForeignKey("DependentRevisionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("RadPlan.Persistence.Clinical.ClinicalObjectRecord", b =>

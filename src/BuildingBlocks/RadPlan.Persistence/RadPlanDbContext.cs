@@ -51,6 +51,8 @@ public sealed class RadPlanDbContext : DbContext
 
     public DbSet<RevisionProvenanceRecord> RevisionProvenance => Set<RevisionProvenanceRecord>();
 
+    public DbSet<ClinicalDependencyRecord> ClinicalDependencies => Set<ClinicalDependencyRecord>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         ArgumentNullException.ThrowIfNull(modelBuilder);
@@ -153,6 +155,7 @@ public sealed class RadPlanDbContext : DbContext
         ConfigureClinicalIdentity(modelBuilder);
         ConfigureClinicalObjectGraph(modelBuilder);
         ConfigureClinicalRevisions(modelBuilder);
+        ConfigureClinicalDependencies(modelBuilder);
     }
 
     /// <summary>Patient/course identity and reconciliation tables (F2.1 T2.1.1, patient schema).</summary>
@@ -357,6 +360,35 @@ public sealed class RadPlanDbContext : DbContext
             entity.HasOne<ClinicalRevisionRecord>()
                 .WithMany()
                 .HasForeignKey(record => record.RevisionId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+    }
+
+    /// <summary>Dependency tracking and stale-result invalidation (F2.1 T2.1.4, patient schema, ADR-007).</summary>
+    private static void ConfigureClinicalDependencies(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<ClinicalDependencyRecord>(entity =>
+        {
+            entity.ToTable("object_dependencies", ModuleSchemas.Patient);
+            entity.HasKey(record => record.DependencyId);
+            entity.Property(record => record.DependencyId).HasColumnName("dependency_id");
+            entity.Property(record => record.DependentRevisionId).HasColumnName("dependent_revision_id");
+            entity.Property(record => record.UpstreamObjectId).HasColumnName("upstream_object_id");
+            entity.Property(record => record.UpstreamRevisionId).HasColumnName("upstream_revision_id");
+            entity.Property(record => record.Kind).HasColumnName("kind").HasConversion<string>().HasMaxLength(32).IsRequired();
+            entity.Property(record => record.ExpectedContentHash).HasColumnName("expected_content_hash").HasMaxLength(64).IsFixedLength().IsRequired();
+            entity.Property(record => record.Status).HasColumnName("status").HasConversion<string>().HasMaxLength(32).IsRequired();
+            entity.Property(record => record.StaleReason).HasColumnName("stale_reason").HasConversion<string>().HasMaxLength(32);
+            entity.Property(record => record.InvalidatedAt).HasColumnName("invalidated_at");
+            entity.Property(record => record.InvalidatedByRevisionId).HasColumnName("invalidated_by_revision_id");
+            entity.Property(record => record.CreatedAt).HasColumnName("created_at").IsRequired();
+            entity.Property(record => record.UpdatedAt).HasColumnName("updated_at").IsRequired();
+            entity.HasIndex(record => new { record.DependentRevisionId, record.Kind, record.UpstreamObjectId }).IsUnique();
+            entity.HasIndex(record => new { record.UpstreamObjectId, record.Status });
+            entity.HasIndex(record => record.UpstreamRevisionId);
+            entity.HasOne<ClinicalRevisionRecord>()
+                .WithMany()
+                .HasForeignKey(record => record.DependentRevisionId)
                 .OnDelete(DeleteBehavior.Cascade);
         });
     }
