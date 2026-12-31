@@ -48,7 +48,11 @@ public static class TelemetrySetup
                 .AddService(
                     serviceName: string.IsNullOrWhiteSpace(serviceName) ? "RadPlan.Server" : serviceName,
                     serviceVersion: string.IsNullOrWhiteSpace(serviceVersion) ? null : serviceVersion))
-            .WithTracing((serviceProvider, tracing) =>
+            // The hosting package's WithTracing/WithMetrics only accept Action<TBuilder>; the
+            // provider is built at host start (after ValidateOnStart), so the nested
+            // builder.Configure((IServiceProvider, TBuilder)) callbacks run at that point with
+            // the host's service provider — keeping the single IOptions-based options source.
+            .WithTracing(tracing => tracing.Configure((serviceProvider, builder) =>
             {
                 var options = serviceProvider.GetRequiredService<IOptions<TelemetryOptions>>().Value;
                 if (!options.TracesEnabled)
@@ -58,22 +62,22 @@ public static class TelemetrySetup
 
                 if (options.AspNetCoreInstrumentation)
                 {
-                    tracing.AddAspNetCoreInstrumentation();
+                    builder.AddAspNetCoreInstrumentation();
                 }
 
                 if (options.HttpClientInstrumentation)
                 {
-                    tracing.AddHttpClientInstrumentation();
+                    builder.AddHttpClientInstrumentation();
                 }
 
-                tracing.AddSource(RadPlanTelemetry.ActivitySourceName);
+                builder.AddSource(RadPlanTelemetry.ActivitySourceName);
 
                 if (options.Otlp.Enabled)
                 {
-                    tracing.AddOtlpExporter(exporter => ConfigureOtlp(options.Otlp, exporter));
+                    builder.AddOtlpExporter(exporter => ConfigureOtlp(options.Otlp, exporter));
                 }
-            })
-            .WithMetrics((serviceProvider, metrics) =>
+            }))
+            .WithMetrics(metrics => metrics.Configure((serviceProvider, builder) =>
             {
                 var options = serviceProvider.GetRequiredService<IOptions<TelemetryOptions>>().Value;
                 if (!options.MetricsEnabled)
@@ -83,22 +87,22 @@ public static class TelemetrySetup
 
                 if (options.AspNetCoreInstrumentation)
                 {
-                    metrics.AddAspNetCoreInstrumentation();
+                    builder.AddAspNetCoreInstrumentation();
                 }
 
                 if (options.HttpClientInstrumentation)
                 {
-                    metrics.AddHttpClientInstrumentation();
+                    builder.AddHttpClientInstrumentation();
                 }
 
                 foreach (var meterName in MeterNames)
                 {
-                    metrics.AddMeter(meterName);
+                    builder.AddMeter(meterName);
                 }
 
                 if (options.Otlp.Enabled)
                 {
-                    metrics.AddOtlpExporter(exporter => ConfigureOtlp(options.Otlp, exporter));
+                    builder.AddOtlpExporter(exporter => ConfigureOtlp(options.Otlp, exporter));
                 }
 
                 // Prometheus scrape endpoint (T1.5.4): serves /metrics with the collected metrics
@@ -106,9 +110,9 @@ public static class TelemetrySetup
                 // Enabled; Program.cs maps the endpoint.
                 if (options.Prometheus.Enabled)
                 {
-                    metrics.AddPrometheusExporter();
+                    builder.AddPrometheusExporter();
                 }
-            });
+            }));
 
         return services;
     }
