@@ -159,6 +159,9 @@ jobs:
           set -euo pipefail
           IMAGE_REF="radplan-server:${VERSION}"
           BASE_IMAGE="mcr.microsoft.com/dotnet/aspnet:10.0"
+          # BuildKit keeps pulled base images in its build cache, not the local image store, so
+          # resolve the base image digest explicitly before the image name is used as evidence.
+          docker pull --quiet "$BASE_IMAGE" >/dev/null
           IMAGE_DIGEST="$(docker image inspect --format '{{.Id}}' "$IMAGE_REF")"
           BASE_IMAGE_DIGEST="$(docker image inspect --format '{{.Id}}' "$BASE_IMAGE")"
           node deployment/release/container-evidence.mjs \

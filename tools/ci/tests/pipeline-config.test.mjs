@@ -59,6 +59,7 @@ test("release-candidate workflow runs on tags and manual dispatch with explicit 
   assert.match(releaseWorkflow, /node deployment\/release\/container-evidence\.mjs/);
   assert.match(releaseWorkflow, /--image-digest "\$IMAGE_DIGEST"/);
   assert.match(releaseWorkflow, /--base-image-digest "\$BASE_IMAGE_DIGEST"/);
+  assert.match(releaseWorkflow, /docker pull --quiet "\$BASE_IMAGE"/);
   assert.match(releaseWorkflow, /docker image inspect --format '\{\{\.Id\}\}'/);
   assert.match(releaseWorkflow, /--container-evidence downloaded\/container-evidence\.json/);
   assert.match(releaseWorkflow, /artifacts\/nuget-packages\.json/);
