@@ -18,4 +18,5 @@
 - Status: Ready / In progress / Review / Done; Blocked / Deferred allowed for tracking.
 - Each task includes scope/non-goals, dependencies, constraints, acceptance, tests/oracle, evidence and approval.
 - Requirement references are feature-level starting points; refine exact TPS-FR revision and risk links before implementation.
+- **Before starting any feature**, complete a feature entry review (`entry-review.md` in the feature folder) that checks the current design and completed work against the feature's goals and records any design, requirement or task changes. The feature stays `Ready` until the review is committed; the first task may start only after it. See [feature entry review](../engineering/feature-entry-review.md) and the [template](templates/entry-review.template.md).
 - Keep the CSV and file status synchronized; do not infer progress from folder existence.

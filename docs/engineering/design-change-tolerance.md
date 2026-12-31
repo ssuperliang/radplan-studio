@@ -42,6 +42,10 @@ A design decision is provisional until it is explicitly baselined for a release.
 - **Persistence and identity** — provider schemas and auth integration (F1.3) are hidden behind module interfaces; migrations are additive unless explicitly re-baselined.
 - **Capability catalog** — keys and evaluation rules may grow with commissioned modalities and workflows; the registry evaluates a documented catalog rather than hard-coded flags.
 
+## Feature entry review
+
+Every feature starts with an explicit [feature entry review](feature-entry-review.md): the current design and completed work are compared against the feature's goals, and design, requirement or task changes are decided and applied **before** the first implementation task. The resulting changes follow the rules above; the review record (`entry-review.md` in the feature folder) is committed with every affected tracker and design document.
+
 ## Review triggers
 
 A change requires explicit reviewer attention when it touches: module dependency direction, the OpenAPI snapshot or shared contract types, capability gating or authorization, clinical data provenance/immutability, or anything already baselined for a release. Cosmetic UI and internal refactoring changes still follow rules 2 and 8 where contracts are touched, but do not need an ADR.

@@ -3,7 +3,7 @@
 **Baseline:** backlog v1.0 / architecture v0.3  
 **Status vocabulary:** Ready, In progress, Review, Done, Blocked, Deferred.  
 **Initial state:** All work items Ready; no implementation completion is claimed.  
-**Last updated:** 2026-12-31 — F1.2 Review: T1.2.1–T1.2.5 implemented, awaiting feature review; F1.1 Done.
+**Last updated:** 2026-12-31 — feature entry review convention added; F1.2 Review: T1.2.1–T1.2.5 implemented, awaiting feature review; F1.1 Done.
 
 ## Rollup
 
@@ -59,3 +59,4 @@ All 130 tasks are tracked individually in [STATUS.csv](STATUS.csv), including pa
 3. Mark a feature Done only after all child tasks are Done and feature integration evidence is accepted.
 4. Mark an epic Done only after all features are Done and epic exit evidence is accepted.
 5. A task in Review requires test evidence and reviewer; blocked/deferred items require a rationale.
+6. Before the first task of a feature starts, complete and commit its feature entry review (`entry-review.md`); the feature stays `Ready` until the review is recorded, and any resulting design, requirement or task edits precede implementation. See [feature entry review](../engineering/feature-entry-review.md).

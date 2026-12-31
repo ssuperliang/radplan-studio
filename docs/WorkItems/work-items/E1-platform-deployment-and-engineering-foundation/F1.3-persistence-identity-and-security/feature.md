@@ -21,6 +21,10 @@ Deliver the capability **Persistence, identity and security** through the implem
 - Risks: clinical data integrity, interoperability semantics, numerical reproducibility, security, and regression impacts as applicable.
 - Resolve exact cross-feature blockers during refinement; record them in the status register.
 
+## Feature entry review
+
+- **Pending** — required before T1.3.1 starts. Record findings and any design, requirement or task changes in `entry-review.md` per the [feature entry review](../../../../engineering/feature-entry-review.md) convention.
+
 ## Tasks (5)
 
 - [T1.3.1: Provision PostgreSQL and migrations](T1.3.1-provision-postgresql-and-migrations.md)
