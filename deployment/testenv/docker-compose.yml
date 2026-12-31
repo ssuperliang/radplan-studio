@@ -1,0 +1,69 @@
+# Internal test environment stack for RadPlan Studio (F1.6).
+#
+# INTERNAL TEST ENVIRONMENT ONLY: this stack hosts synthetic/de-identified data and must
+# never be used for clinical data (PHI) or as a clinical release channel — see the F1.6
+# entry review and docs/security/threat-model.md (T-20). Controlled clinical site releases
+# follow deployment/release/promote.mjs instead.
+#
+# All environment-specific values (image reference, database credentials, authentication and
+# artifact-access signing keys) are injected from the .env file next to this compose file
+# (template: .env.example). Required secrets use ${VAR:?} fail-closed expansion so the stack
+# refuses to start unconfigured. The deployed image reference (RADPLAN_SERVER_IMAGE) is set
+# by deployment/testenv/deploy.sh, not by hand.
+#
+# Validate locally: RADPLAN_SERVER_IMAGE=radplan-server:local RADPLAN_DB_PASSWORD=... \
+#   RADPLAN_AUTH_SIGNING_KEY=... RADPLAN_ARTIFACT_ACCESS_KEY=... \
+#   docker compose -f deployment/testenv/docker-compose.yml config
+
+name: radplan-testenv
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${RADPLAN_DB_USER:-radplan}
+      POSTGRES_PASSWORD: ${RADPLAN_DB_PASSWORD:?RADPLAN_DB_PASSWORD is required in .env}
+      POSTGRES_DB: ${RADPLAN_DB_NAME:-radplan_testenv}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${RADPLAN_DB_USER:-radplan} -d ${RADPLAN_DB_NAME:-radplan_testenv}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    # Deliberately no published ports: PostgreSQL is reachable only from the server
+    # container on the compose-internal network, never from the host or the internet.
+
+  server:
+    image: ${RADPLAN_SERVER_IMAGE:?RADPLAN_SERVER_IMAGE is set by deploy.sh or in .env}
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      # Non-production environment is required for Development authentication mode; the
+      # F1.3 startup validator rejects Development mode when the environment is Production.
+      ASPNETCORE_ENVIRONMENT: Development
+      Authentication__Mode: Development
+      Authentication__Audience: radplan-api
+      Authentication__SigningKey: ${RADPLAN_AUTH_SIGNING_KEY:?RADPLAN_AUTH_SIGNING_KEY is required in .env}
+      Authentication__DevelopmentIssuer: http://localhost:${RADPLAN_SERVER_PORT:-8080}
+      # Pooling=false is required by the persistence validator when migrations run on startup.
+      Persistence__ConnectionString: "Host=postgres;Port=5432;Database=${RADPLAN_DB_NAME:-radplan_testenv};Username=${RADPLAN_DB_USER:-radplan};Password=${RADPLAN_DB_PASSWORD};Pooling=false"
+      Persistence__ApplyMigrationsOnStartup: "true"
+      ArtifactAccess__SigningKeyReference: env:RADPLAN_ARTIFACT_ACCESS_KEY
+      RADPLAN_ARTIFACT_ACCESS_KEY: ${RADPLAN_ARTIFACT_ACCESS_KEY:?RADPLAN_ARTIFACT_ACCESS_KEY is required in .env}
+    ports:
+      # Default binding is loopback-only; access remote testers over an SSH tunnel or a
+      # TLS reverse proxy instead of exposing the raw HTTP port publicly.
+      - "${RADPLAN_SERVER_BIND:-127.0.0.1}:${RADPLAN_SERVER_PORT:-8080}:8080"
+    volumes:
+      - server-artifacts:/app/data/artifacts
+    # No container-level healthcheck for the server: the .NET runtime image intentionally
+    # ships no curl/wget, and the authoritative health gate is deployment/testenv/deploy.sh,
+    # which polls /health/ready from the host (requires curl on the host).
+
+volumes:
+  postgres-data:
+  server-artifacts:

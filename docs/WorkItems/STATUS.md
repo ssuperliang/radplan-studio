@@ -3,15 +3,15 @@
 **Baseline:** backlog v1.0 / architecture v0.3  
 **Status vocabulary:** Ready, In progress, Review, Done, Blocked, Deferred.  
 **Initial state:** All work items Ready; no implementation completion is claimed.  
-**Last updated:** 2026-12-31 — F1.5 In progress: T1.5.1–T1.5.5 Review; F1.4 Done: T1.4.1–T1.4.5 Done; F1.1–F1.4 Done.
+**Last updated:** 2026-12-31 — F1.6 In progress: entry review accepted, T1.6.1–T1.6.3 In progress (internal test environment deployment); F1.5 In progress: T1.5.1–T1.5.5 Review; F1.4 Done: T1.4.1–T1.4.5 Done; F1.1–F1.4 Done.
 
 ## Rollup
 
 | Type | Total | Ready | In progress | Review | Done | Blocked | Deferred |
 |---|---:|---:|---:|---:|---:|---:|---:|
 | Epic | 5 | 4 | 1 | 0 | 0 | 0 | 0 |
-| Feature | 25 | 20 | 1 | 0 | 4 | 0 | 0 |
-| Task | 130 | 105 | 0 | 5 | 20 | 0 | 0 |
+| Feature | 26 | 20 | 2 | 0 | 4 | 0 | 0 |
+| Task | 133 | 105 | 3 | 5 | 20 | 0 | 0 |
 
 ## All epics and features
 
@@ -23,6 +23,7 @@
 | F1.3 | Feature | Persistence, identity and security | Done | [F1.3](work-items/E1-platform-deployment-and-engineering-foundation/F1.3-persistence-identity-and-security/feature.md) |
 | F1.4 | Feature | CI/CD, quality and release evidence | Done | [F1.4](work-items/E1-platform-deployment-and-engineering-foundation/F1.4-ci-cd-quality-and-release-evidence/feature.md) |
 | F1.5 | Feature | Observability, audit and operations | In progress | [F1.5](work-items/E1-platform-deployment-and-engineering-foundation/F1.5-observability-audit-and-operations/feature.md) |
+| F1.6 | Feature | Internal test environment deployment | In progress | [F1.6](work-items/E1-platform-deployment-and-engineering-foundation/F1.6-internal-test-environment-deployment/feature.md) |
 | E2 | Epic | Clinical Data, Interoperability and Workspace | Ready | [E2](work-items/E2-clinical-data-interoperability-and-workspace/epic.md) |
 | F2.1 | Feature | Canonical clinical graph and revision model | Ready | [F2.1](work-items/E2-clinical-data-interoperability-and-workspace/F2.1-canonical-clinical-graph-and-revision-model/feature.md) |
 | F2.2 | Feature | DICOM folder and remote import | Ready | [F2.2](work-items/E2-clinical-data-interoperability-and-workspace/F2.2-dicom-folder-and-remote-import/feature.md) |
@@ -50,7 +51,7 @@
 
 ## Task status inventory
 
-All 130 tasks are tracked individually in [STATUS.csv](STATUS.csv), including parent epic/feature, file path, requirement references, owner, updated date and blockers. Update the CSV as the **canonical tracker**, then regenerate this Markdown rollup to avoid divergence.
+All 133 tasks are tracked individually in [STATUS.csv](STATUS.csv), including parent epic/feature, file path, requirement references, owner, updated date and blockers. Update the CSV as the **canonical tracker**, then regenerate this Markdown rollup to avoid divergence.
 
 ## Status maintenance
 

@@ -1,0 +1,208 @@
+# Internal test environment deployment for RadPlan Studio (F1.6).
+#
+# *** INTERNAL TEST ENVIRONMENT ONLY — NOT A CLINICAL RELEASE CHANNEL. ***
+# This pipeline deploys the server container to a single cloud VM used for internal testing
+# with synthetic/de-identified data (no PHI). It is an explicit, bounded exemption from the
+# controlled clinical release pipeline (docs/engineering/controlled-deployment.md): it holds
+# no registry or clinical release credentials, performs no promotion transitions
+# (deployment/release/promote.mjs), and deploys only to the host identified by the TESTENV_*
+# secrets. It must never be reused for clinical/site deployments — see the F1.6 entry review
+# and docs/security/threat-model.md (T-20).
+#
+# Triggers after a successful CI run on main (workflow_run) or manually (workflow_dispatch);
+# no push trigger, so this pipeline never races the CI merge gate and always deploys a
+# CI-verified commit. When the TESTENV_* secrets are not configured, the guard job skips
+# deployment with an explanatory summary and the run stays green — an unprovisioned test
+# host must never make merges to main red.
+#
+# Flow: build image from the CI-gated Dockerfile (tag = short commit SHA + latest-testenv)
+# → docker save | gzip → scp (image archive + compose file + deploy.sh) → SSH deploy.sh
+# (health-gated, automatic rollback to the previous good tag) → job summary evidence.
+name: Deploy test environment
+
+on:
+  workflow_run:
+    workflows: [CI]
+    branches: [main]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-testenv
+  cancel-in-progress: false
+
+jobs:
+  guard:
+    name: Deployment guard
+    runs-on: ubuntu-latest
+    outputs:
+      deployable: ${{ steps.evaluate.outputs.deployable }}
+      ref: ${{ steps.evaluate.outputs.ref }}
+    steps:
+      - name: Evaluate test environment guard
+        id: evaluate
+        env:
+          TESTENV_HOST: ${{ secrets.TESTENV_HOST }}
+          TESTENV_USER: ${{ secrets.TESTENV_USER }}
+          TESTENV_SSH_KEY: ${{ secrets.TESTENV_SSH_KEY }}
+        run: |
+          missing=()
+          for name in TESTENV_HOST TESTENV_USER TESTENV_SSH_KEY; do
+            if [[ -z "${!name:-}" ]]; then
+              missing+=("$name")
+            fi
+          done
+
+          if [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" ]]; then
+            echo "ref=${GITHUB_SHA}" >> "$GITHUB_OUTPUT"
+          else
+            echo "ref=${{ github.event.workflow_run.head_sha }}" >> "$GITHUB_OUTPUT"
+          fi
+
+          if (( ${#missing[@]} > 0 )); then
+            echo "deployable=false" >> "$GITHUB_OUTPUT"
+            {
+              echo "## Internal test environment deployment skipped"
+              echo ""
+              echo "Required repository secrets are not configured yet, so there is no test"
+              echo "host to deploy to. This is an expected state before cloud procurement and"
+              echo "does **not** indicate a failure of the triggering commit."
+              echo ""
+              echo "Missing secrets: ${missing[*]}"
+              echo ""
+              echo "Configure them per deployment/testenv/README.md to enable deployment:"
+              echo "- \`TESTENV_HOST\` — public IP/DNS of the test VM"
+              echo "- \`TESTENV_USER\` — least-privilege SSH account"
+              echo "- \`TESTENV_SSH_KEY\` — private key of the dedicated deploy key pair"
+              echo "- optional: \`TESTENV_PORT\`, \`TESTENV_KNOWN_HOSTS\`, \`TESTENV_COMPOSE_DIR\`"
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "Deployment skipped: missing secrets ${missing[*]}"
+          else
+            echo "deployable=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  deploy:
+    name: Build, transfer and deploy
+    needs: guard
+    if: needs.guard.outputs.deployable == 'true'
+    runs-on: ubuntu-latest
+    env:
+      TESTENV_HOST: ${{ secrets.TESTENV_HOST }}
+      TESTENV_PORT: ${{ secrets.TESTENV_PORT || '22' }}
+      TESTENV_USER: ${{ secrets.TESTENV_USER }}
+      TESTENV_COMPOSE_DIR: ${{ vars.TESTENV_COMPOSE_DIR || secrets.TESTENV_COMPOSE_DIR || '/opt/radplan-testenv' }}
+      # Verified commit: the dispatch SHA, or the head SHA of the successful CI run.
+      DEPLOY_REF: ${{ needs.guard.outputs.ref }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.DEPLOY_REF }}
+
+      - name: Set image tags
+        run: |
+          short_sha="${DEPLOY_REF::7}"
+          echo "IMAGE_TAGGED=radplan-server:${short_sha}" >> "$GITHUB_ENV"
+          echo "IMAGE_LATEST=radplan-server:latest-testenv" >> "$GITHUB_ENV"
+          echo "Deploying radplan-server:${short_sha} (commit ${DEPLOY_REF})"
+
+      - name: Build server image
+        run: |
+          docker build \
+            --file deployment/containers/server/Dockerfile \
+            --tag "$IMAGE_TAGGED" \
+            --tag "$IMAGE_LATEST" \
+            .
+
+      - name: Export image archive
+        run: |
+          docker save "$IMAGE_TAGGED" | gzip > "${RUNNER_TEMP}/radplan-server.tar.gz"
+          ls -lh "${RUNNER_TEMP}/radplan-server.tar.gz"
+
+      - name: Prepare SSH key and known hosts
+        env:
+          TESTENV_SSH_KEY: ${{ secrets.TESTENV_SSH_KEY }}
+          TESTENV_KNOWN_HOSTS: ${{ secrets.TESTENV_KNOWN_HOSTS }}
+        run: |
+          umask 077
+          mkdir -p "${RUNNER_TEMP}/ssh"
+          printf '%s\n' "$TESTENV_SSH_KEY" > "${RUNNER_TEMP}/ssh/deploy_key"
+
+          if [[ -n "${TESTENV_KNOWN_HOSTS:-}" ]]; then
+            printf '%s\n' "$TESTENV_KNOWN_HOSTS" > "${RUNNER_TEMP}/ssh/known_hosts"
+          else
+            # Trust-on-first-use fallback: pin the key from this scan. Acceptable for the
+            # ephemeral internal test host only; prefer TESTENV_KNOWN_HOSTS (see README).
+            echo "WARNING: TESTENV_KNOWN_HOSTS is not set; performing trust-on-first-use host key scan"
+            timeout 30 ssh-keyscan -p "$TESTENV_PORT" -H "$TESTENV_HOST" \
+              > "${RUNNER_TEMP}/ssh/known_hosts" 2>/dev/null
+            [[ -s "${RUNNER_TEMP}/ssh/known_hosts" ]] || {
+              echo "ERROR: ssh-keyscan produced no host keys for ${TESTENV_HOST}:${TESTENV_PORT}" >&2
+              exit 1
+            }
+          fi
+
+          ssh_opts=(-i "${RUNNER_TEMP}/ssh/deploy_key"
+            -o UserKnownHostsFile="${RUNNER_TEMP}/ssh/known_hosts"
+            -o StrictHostKeyChecking=yes
+            -o BatchMode=yes
+            -o ConnectTimeout=15
+            -o IdentitiesOnly=yes)
+          {
+            echo "SSH_OPTS=${ssh_opts[*]}"
+          } >> "$GITHUB_ENV"
+
+      - name: Copy image and deployment files to test host
+        run: |
+          timeout 900 scp -P "$TESTENV_PORT" $SSH_OPTS \
+            "${RUNNER_TEMP}/radplan-server.tar.gz" \
+            deployment/testenv/docker-compose.yml \
+            deployment/testenv/deploy.sh \
+            "$TESTENV_USER@$TESTENV_HOST:$TESTENV_COMPOSE_DIR/"
+          timeout 120 ssh -p "$TESTENV_PORT" $SSH_OPTS "$TESTENV_USER@$TESTENV_HOST" \
+            "chmod +x '$TESTENV_COMPOSE_DIR/deploy.sh'"
+
+      - name: Deploy and verify health
+        run: |
+          timeout 900 ssh -p "$TESTENV_PORT" $SSH_OPTS "$TESTENV_USER@$TESTENV_HOST" \
+            "cd '$TESTENV_COMPOSE_DIR' && TESTENV_COMPOSE_DIR='$TESTENV_COMPOSE_DIR' ./deploy.sh --tar ./radplan-server.tar.gz && rm -f ./radplan-server.tar.gz"
+
+      - name: Write deployment summary
+        if: success()
+        run: |
+          {
+            echo "## Internal test environment deployment succeeded"
+            echo ""
+            echo "| | |"
+            echo "|---|---|"
+            echo "| Deployed image | \`$IMAGE_TAGGED\` (+ \`$IMAGE_LATEST\`) |"
+            echo "| Commit | \`$DEPLOY_REF\` |"
+            echo "| Host | \`$TESTENV_USER@$TESTENV_HOST:$TESTENV_PORT\` (internal test environment) |"
+            echo "| Health gate | \`/health/ready\` reported \`Healthy\` |"
+            echo "| Rollback | \`./deploy.sh --rollback\` on the host, or the previous tag in \`$TESTENV_COMPOSE_DIR/.deploy-state/previous-tag\` |"
+            echo ""
+            echo "Internal test environment only — synthetic data, no PHI, not a clinical release channel (threat model T-20)."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Rollback guidance
+        if: failure()
+        run: |
+          {
+            echo "## Internal test environment deployment failed"
+            echo ""
+            echo "The deploy script is health-gated: if the new image failed \`/health/ready\`, it"
+            echo "already attempted to redeploy the previous good tag automatically. Check the"
+            echo "job log for \`ROLLBACK\` lines."
+            echo ""
+            echo "Manual recovery:"
+            echo ""
+            echo "1. Inspect the recorded tags on the host:"
+            echo "   \`ssh $TESTENV_USER@$TESTENV_HOST 'cat $TESTENV_COMPOSE_DIR/.deploy-state/current-tag $TESTENV_COMPOSE_DIR/.deploy-state/previous-tag'\`"
+            echo "2. Redeploy the last known-good tag:"
+            echo "   \`ssh $TESTENV_USER@$TESTENV_HOST 'cd $TESTENV_COMPOSE_DIR && ./deploy.sh --rollback'\`"
+            echo "3. Inspect server logs if both tags fail:"
+            echo "   \`ssh $TESTENV_USER@$TESTENV_HOST 'cd $TESTENV_COMPOSE_DIR && docker compose logs server'\`"
+            echo "4. Exit code 2 from deploy.sh means the rollback itself failed — manual intervention required (see deployment/testenv/README.md)."
+          } >> "$GITHUB_STEP_SUMMARY"
