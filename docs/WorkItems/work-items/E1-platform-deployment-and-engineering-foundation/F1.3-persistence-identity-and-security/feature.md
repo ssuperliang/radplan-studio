@@ -3,27 +3,32 @@
 **Status:** Ready  
 **Epic:** E1  
 **Requirements:** TPS-FR-163-164,183-185  
-**Architecture baseline:** v0.3, proposed
+**Architecture baseline:** v0.3, proposed  
+**Entry review:** [entry-review.md](entry-review.md) (2026-12-31, accepted by @ssuperliang)
 
 ## Objective and scope
 
-Deliver the capability **Persistence, identity and security** through the implementation tasks below, maintaining clinical safety and interoperability constraints.
+Establish the platform persistence and security primitives that later clinical features build on: PostgreSQL schema provisioning and migrations with fail-closed version checks, an immutable content-addressed artifact store, enterprise OIDC authentication with user provisioning and session expiry handling, contextual RBAC authorization shared between API and UI, and secrets/encryption/artifact-access/cache controls backed by a documented threat model.
+
+Per the [entry review](entry-review.md), F1.3 creates **platform** schema and tables only; clinical tables belong to F2.1/F2.5. All protected behaviour fails closed, treats patient information as PHI, and leaves external platform qualification (enterprise IdP, HSM/KMS, production TLS termination, site S3/MinIO) as explicit release gates.
 
 ## Deliverables and interfaces
 
-- Deliverables and interface changes are detailed in the linked task files.
-- Review applicable client/backend contracts IF-01–IF-16 and typed clinical data models from architecture v0.3.
-- Provide versioned interfaces, tests, diagnostic events and documentation where applicable.
+- `RadPlan.Persistence` — EF Core/Npgsql context, platform schema and the eight module schemas, migrations with rehearsed rollback, schema compatibility guard, PostgreSQL readiness check, schema status endpoint.
+- `RadPlan.Artifacts` — storage abstraction with filesystem and S3-compatible backends, SHA-256 content-addressed keys, staged atomic publication, corrupt/partial quarantine, artifact metadata.
+- `RadPlan.Security` — OIDC/JWT authentication, user provisioning, `/api/v1/session`, role/permission catalog with site/patient/course scope grants, `RequirePermission` endpoint filter, secret resolver, AES-GCM field encryption, certificate loading checks, short-lived artifact access tokens and no-store PHI cache policy.
+- Shared contracts in `RadPlan.Contracts` and generated TypeScript client helpers (`@radplan/contracts-client`) for session and permission gating; OpenAPI v1 updated additively.
+- Architecture/security docs: `docs/architecture/persistence.md`, `docs/architecture/security.md`, `docs/security/threat-model.md`.
 
 ## Dependencies and risks
 
-- Depends on relevant foundation, canonical clinical data model and approved clinical requirements.
-- Risks: clinical data integrity, interoperability semantics, numerical reproducibility, security, and regression impacts as applicable.
-- Resolve exact cross-feature blockers during refinement; record them in the status register.
+- Depends on F1.1 (host, contracts, capabilities) and F1.2 (shell/connection/version gates).
+- Risks: data integrity and corruption; credential/secret leakage; privilege escalation or role confusion; PHI exposure through caches or artifact URLs; schema drift or failed migrations. Controls and tests are mapped in [entry-review.md](entry-review.md) and the [threat model](../../../../security/threat-model.md).
+- Release gates (not claimed as done here): real enterprise IdP interoperability, HSM/KMS key custody, production TLS certificates/reverse-proxy policy, S3-compatible site qualification, independent penetration test, clinical retention approval.
 
 ## Feature entry review
 
-- **Pending** — required before T1.3.1 starts. Record findings and any design, requirement or task changes in `entry-review.md` per the [feature entry review](../../../../engineering/feature-entry-review.md) convention.
+Completed 2026-12-31 before T1.3.1: see [entry-review.md](entry-review.md). Design, requirement and task decisions are recorded there; no existing ADR is superseded.
 
 ## Tasks (5)
 
@@ -36,8 +41,8 @@ Deliver the capability **Persistence, identity and security** through the implem
 ## Feature acceptance and evidence
 
 - All child tasks Done with evidence links and reviewed exceptions.
-- Feature-level integration and negative-path tests pass.
-- Requirements, risk controls and architecture/interface traceability reviewed.
+- Feature-level integration and negative-path tests pass against PostgreSQL, including migration/rollback, corrupt/partial artifact rejection, unauthorized/expired sessions, role and scope separation, and short-lived/tampered artifact access denial.
+- Requirements, risk controls and architecture/interface traceability reviewed; threat model controls map to passing tests and release gates are explicit.
 
 ## Reviewer and approval
 
