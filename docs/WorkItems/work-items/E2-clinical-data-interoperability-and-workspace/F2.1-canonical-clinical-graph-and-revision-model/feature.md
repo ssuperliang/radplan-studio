@@ -1,6 +1,6 @@
 # Feature F2.1: Canonical clinical graph and revision model
 
-**Status:** In progress  
+**Status:** Review  
 **Entry review:** [entry-review.md](entry-review.md) (2026-12-31) — schema placement, graph-core ownership and migration plan decided there; ADR-007/ADR-013 formalized.  
 **Epic:** E2  
 **Requirements:** TPS-FR-001-011,180-181  
