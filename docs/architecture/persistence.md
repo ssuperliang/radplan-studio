@@ -78,6 +78,10 @@ Without `RADPLAN_TEST_POSTGRES`, PostgreSQL integration tests return early so `d
 
 Validation runs at startup (`ValidateOnStart`): an invalid connection string or out-of-range timeout fails the boot with an actionable message. Migration application is an explicit operation (`ApplyMigrationsAsync`) or a controlled deployment step; not an implicit request-time action.
 
+## Backup and restore
+
+PostgreSQL is backed up as part of the [backup/restore runbook](../engineering/operations-backup-restore.md) (T1.5.5): the application-schema dump and the `audit` schema dump are bundled separately with one consistent restore point, the audit chain head digest (`audit.audit_chain_state.head_digest`) is recorded in the manifest, and restore verification checks every member's SHA-256 before the safe-reactivation gate can be confirmed. When PostgreSQL is unavailable the `postgresql` readiness check fails and the server refuses writes by design (TPS-FR-188); see the runbook for downtime semantics.
+
 ## Testing
 
 - Unit/validation tests in [RadPlan.Persistence.Tests](../../tests/integration/RadPlan.Persistence.Tests/DatabaseSchemaServiceTests.cs) cover unconfigured status, migration apply, schema/version rows, rollback-to-zero and re-apply, rollback to the initial migration restoring `1.0.0` and removing later tables (artifact, user and scope tables), unknown migration detection, invalid rollback targets and configuration validation.

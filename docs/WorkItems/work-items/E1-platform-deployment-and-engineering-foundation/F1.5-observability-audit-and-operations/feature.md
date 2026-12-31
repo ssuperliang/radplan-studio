@@ -1,7 +1,7 @@
 # Feature F1.5: Observability, audit and operations
 
 **Status:** In progress  
-**Progress:** entry review accepted 2026-12-31 (ADR-009 accepted); T1.5.1 Review — Serilog structured JSON logging, correlation/identity enrichers, PHI/secret redaction and fail-closed configuration implemented; T1.5.2–T1.5.5 Ready  
+**Progress:** entry review accepted 2026-12-31 (ADR-009 accepted); T1.5.1–T1.5.5 Review — structured logs, metrics/tracing, tamper-evident audit, operational dashboards and backup/restore tooling implemented; awaiting F1.5 feature review  
 **Epic:** E1  
 **Requirements:** TPS-FR-113,166-167,183,187-188  
 **Architecture baseline:** v0.3, proposed  
