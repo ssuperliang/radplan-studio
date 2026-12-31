@@ -35,6 +35,9 @@ public static class AuditActions
     /// <summary>The host applied and validated its effective configuration at startup (fingerprint only, no secret values).</summary>
     public const string SystemConfigurationApplied = "system.configuration_applied";
 
+    /// <summary>A principal read the operations diagnostics snapshot; access to diagnostics is itself audited.</summary>
+    public const string DiagnosticsRead = "diagnostics.read";
+
     /// <summary>Every action slug in the taxonomy, for validation and documentation.</summary>
     public static IReadOnlyList<string> All { get; } =
     [
@@ -47,6 +50,7 @@ public static class AuditActions
         AuditRead,
         AuditVerify,
         SystemConfigurationApplied,
+        DiagnosticsRead,
     ];
 
     /// <summary>Returns true when the slug is a known taxonomy member.</summary>

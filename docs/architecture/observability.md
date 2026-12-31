@@ -131,11 +131,56 @@ template + status-code attributes) when `Telemetry:AspNetCoreInstrumentation` is
   the same trace ID appears as `TraceId` in log events (T1.5.1) and in ProblemDetails `traceId`,
   so one correlation ID ties response → logs → spans (and, from T1.5.3, audit events).
 
-## Dashboards and alarms (T1.5.4 — planned)
+## Metrics export and operational monitoring (T1.5.4)
 
-Prometheus alert rules and Grafana dashboard provisioning plus an admin-gated operations
-diagnostics endpoint; the dashboard/alarm catalog will be documented here when implemented.
-Queue/GPU/DICOM-transfer sources do not exist yet and will be explicit `not_available` placeholders.
+The server exposes the collected metrics on a Prometheus scrape endpoint (`GET /metrics`,
+anonymous like the health probes; aggregate counters/gauges only — no PHI, no connection values;
+opt-out via `Telemetry:Prometheus:Enabled`). Sample deployment wiring lives in
+`deployment/observability/` (`prometheus/prometheus.yml`, `prometheus/rules-radplan.yml`,
+`grafana/radplan-operations.json`, `grafana/datasource.yml`) — provisioning files are validated by
+CI tests, not deployed by CI.
+
+### Documented instrument catalog (Prometheus scrape names)
+
+| OTel instrument | Prom name | Kind | Unit | Tags |
+|---|---|---|---|---|
+| `http.server.request.duration` (T1.5.2 hosting) | `http_server_request_duration_seconds` | histogram | `s` | `http_response_status_code`, route |
+| `radplan.server.operations` (T1.5.2) | `radplan_server_operations` | counter | `{operation}` | `operation`, `outcome` |
+| `radplan.server.operation.duration` (T1.5.2) | `radplan_server_operation_duration_seconds` | histogram | `s` | `operation`, `outcome` |
+| `radplan.server.readiness` (T1.5.4) | `radplan_server_readiness` | gauge (polled 30 s) | `{check}` | `check` (`self`/`postgresql`/`audit`), `status` |
+| `radplan.artifacts.quarantined` (T1.5.4, meter `RadPlan.Artifacts`) | `radplan_artifacts_quarantined` | counter | `{artifact}` | `reason` |
+| `radplan.audit.chain.verifications` (T1.5.4, meter `RadPlan.Audit`) | `radplan_audit_chain_verifications` | counter | `{verification}` | `outcome` (`ok`/`error`) |
+| `up` | `up` | Prometheus-reserved | — | `job` |
+
+Alert rules reference **only** these names; a rule referencing an unimplemented instrument fails
+the schema tests in `tools/ci/tests/observability.test.mjs` (no dangling alarms).
+
+### Alarm catalog (thresholds are operational starting points, not clinical tolerances)
+
+| Alert | Severity | Signal | Runbook anchor |
+|---|---|---|---|
+| `RadPlanServiceDown` | page | `up == 0` for 2 m | `#radplanservicedown` |
+| `RadPlanReadinessDegraded` | page | `radplan_server_readiness == 0` for 2 m | `#radplanreadinessdegraded` |
+| `RadPlanDatabaseUnreachable` | page | postgresql readiness 0 for 1 m | `#radplandatabaseunreachable` |
+| `RadPlanAuditSchemaDegraded` | page | audit readiness 0 for 1 m | `#radplanauditschemadegraded` |
+| `RadPlanArtifactVerificationFailure` | ticket | quarantine increase in 10 m | `#radplanartifactverificationfailure` |
+| `RadPlanAuditChainVerificationFailed` | page | verification `error` outcome increase | `#radplanauditchainverificationfailed` |
+| `RadPlanElevated5xxRate` | ticket | 5xx share > 5% for 5 m | `#radplanelevated5xxrate` |
+| `RadPlanPlaceholderQueueDepth` | info | inert `not_available` placeholder | `#placeholders` |
+
+Every rule carries `severity` (`page`/`ticket`/`info`), a summary and a runbook link. Queue depth,
+GPU health and DICOM-transfer panels/rules are explicit `not_available` placeholders with a
+documented activation path (F4.2 compute worker, F2.2 DICOM import) — never silently deleted.
+
+### Operations diagnostics endpoint
+
+`GET /api/v1/diagnostics/operations` (authenticated, administration permission
+`system.settings.manage`; requires the admin role) returns one aggregated snapshot: generated
+timestamp, uptime, server version, overall readiness, per-check readiness entries (`name`,
+`status`, `description` — actionable failure reasons) and the schema-compatibility snapshot. The
+payload carries no PHI, no event payloads, no host names beyond the readiness descriptions the
+health checks already produce. Access is itself audited (`diagnostics.read`, fail closed); denied
+attempts are recorded by the authorization audit events (`auth.forbidden`).
 
 ## Explicit release gates not claimed here
 
@@ -168,5 +213,16 @@ Queue/GPU/DICOM-transfer sources do not exist yet and will be explicit `not_avai
   ASP.NET Core root activity sharing its trace ID, no captured activity carries a PHI-pattern
   attribute, and unauthenticated requests are not recorded as first-party operations. Metric
   capture uses a BCL `MeterListener`-based test collector — no network or external exporter.
-- Local verification (2026-12-31): `dotnet test tests/integration/RadPlan.Server.Tests` → 71/71
-  pass; full solution suite passes (196 .NET tests).
+- `tools/ci/tests/observability.test.mjs` (5 tests): Prometheus scrape/rule YAML parses with the
+  `radplan-server` job and `/metrics` path; every alert carries page/ticket/info severity, summary
+  and runbook anchor and references only documented metrics (counter/histogram suffix
+  normalization; no dangling alarms); queue/GPU/DICOM placeholders present with activation paths;
+  Grafana dashboard JSON parses and only queries documented metrics; monitoring files are free of
+  PHI-like keys and credential patterns.
+- `tests/integration/RadPlan.Server.Tests/Diagnostics/DiagnosticsEndpointTests.cs` (3 tests):
+  401/403/200 permission enforcement (`system.settings.manage`), snapshot shape with self-recorded
+  `diagnostics.read` audit event, degraded readiness reporting when the recorded schema version is
+  unknown to the build (overall `Unhealthy`, actionable per-check description, incompatible
+  schema snapshot).
+- Local verification (2026-12-31): `dotnet test tests/integration/RadPlan.Server.Tests` → 84/84
+  pass with `RADPLAN_TEST_POSTGRES`; full solution suite and gate run pass; tool tests 60/60.

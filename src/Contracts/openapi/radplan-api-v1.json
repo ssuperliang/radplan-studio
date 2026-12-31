@@ -377,6 +377,51 @@
         ]
       }
     },
+    "/api/v1/diagnostics/operations": {
+      "get": {
+        "tags": [
+          "Diagnostics"
+        ],
+        "operationId": "GetOperationsDiagnostics",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperationsDiagnostics"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
     "/api/v1/artifacts/{sha256}/access-tokens": {
       "post": {
         "tags": [
@@ -838,6 +883,57 @@
           }
         }
       },
+      "OperationsDiagnostics": {
+        "required": [
+          "generatedAt",
+          "environment",
+          "uptimeSeconds",
+          "serverVersion",
+          "overallReadiness",
+          "readiness",
+          "schema"
+        ],
+        "type": "object",
+        "properties": {
+          "generatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "environment": {
+            "type": "string"
+          },
+          "uptimeSeconds": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int64"
+          },
+          "serverVersion": {
+            "type": "string"
+          },
+          "overallReadiness": {
+            "type": "string"
+          },
+          "readiness": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReadinessItem"
+            }
+          },
+          "schema": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SchemaSnapshot"
+              }
+            ]
+          }
+        }
+      },
       "PageResponseOfAuditEvent": {
         "required": [
           "items",
@@ -910,6 +1006,61 @@
           }
         },
         "description": "RFC 9457 problem response with a stable machine-readable code and a traceId for log/audit correlation."
+      },
+      "ReadinessItem": {
+        "required": [
+          "name",
+          "status",
+          "description"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "description": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "SchemaSnapshot": {
+        "required": [
+          "configured",
+          "reachable",
+          "compatible",
+          "currentVersion",
+          "latestVersion"
+        ],
+        "type": "object",
+        "properties": {
+          "configured": {
+            "type": "boolean"
+          },
+          "reachable": {
+            "type": "boolean"
+          },
+          "compatible": {
+            "type": "boolean"
+          },
+          "currentVersion": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "latestVersion": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
       },
       "SchemaStatus": {
         "required": [
@@ -1102,6 +1253,9 @@
     },
     {
       "name": "Audit"
+    },
+    {
+      "name": "Diagnostics"
     },
     {
       "name": "Artifacts"

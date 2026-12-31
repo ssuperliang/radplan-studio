@@ -10,13 +10,14 @@ using RadPlan.Server.Artifacts;
 using RadPlan.Server.Capabilities;
 using RadPlan.Server.Audit;
 using RadPlan.Server.Configuration;
+using RadPlan.Server.Diagnostics;
 using RadPlan.Server.Health;
 using RadPlan.Server.Logging;
+using RadPlan.Server.Telemetry;
 using RadPlan.Server.OpenApi;
 using RadPlan.Server.Persistence;
 using RadPlan.Server.ProblemDetails;
 using RadPlan.Server.Security;
-using RadPlan.Server.Telemetry;
 using RadPlan.Server.Versioning;
 using Serilog;
 using Serilog.Events;
@@ -103,6 +104,10 @@ builder.Services.AddRadPlanTelemetry(builder.Configuration);
 // fails startup when the audit schema is missing so the trail cannot silently fall behind.
 builder.Services.AddHostedService<ConfigurationAuditEventService>();
 
+// Readiness gauges for Prometheus scraping (T1.5.4): polls the ready-tagged checks every 30 s and
+// exports radplan.server.readiness{check} without ever scraping health checks on demand.
+builder.Services.AddHostedService<HealthMetricsCollector>();
+
 var app = builder.Build();
 
 // Structured request logging with correlation (T1.5.1): every request logs one event carrying the
@@ -157,6 +162,14 @@ app.MapCapabilityEndpoints();
 app.MapSchemaEndpoint();
 app.MapSessionEndpoint();
 app.MapAuditEndpoints();
+app.MapDiagnosticsEndpoints();
+
+// Prometheus scrape endpoint (T1.5.4): aggregate counters/gauges only, no PHI; anonymous like the
+// health probes so operators scrape without credentials, guarded at the network boundary.
+if (app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<TelemetryOptions>>().Value.Prometheus.Enabled)
+{
+    app.MapPrometheusScrapingEndpoint("/metrics").AllowAnonymous();
+}
 app.MapArtifactEndpoints();
 
 app.Run();

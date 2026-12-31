@@ -11,12 +11,21 @@ namespace RadPlan.Server.Telemetry;
 /// <summary>
 /// Registers the OpenTelemetry pipeline (ADR-009 / T1.5.2): ASP.NET Core and HttpClient
 /// instrumentation, the first-party <see cref="RadPlanTelemetry"/> activity source and meter, the
-/// service resource identity and an opt-in OTLP exporter. No collector or external process is
-/// required locally or in CI; tests attach their own <see cref="System.Diagnostics.ActivityListener"/>
-/// and <c>MetricCollector</c> instances without configuration.
+/// audit and artifact meters (T1.5.4), the service resource identity, an opt-in OTLP exporter and
+/// the optional Prometheus exporter behind the /metrics scrape endpoint (T1.5.4). No collector or
+/// external process is required locally or in CI; tests attach their own
+/// <see cref="System.Diagnostics.ActivityListener"/> and metric listeners without configuration.
 /// </summary>
 public static class TelemetrySetup
 {
+    /// <summary>First-party meters included in the exported metric set (documented catalog).</summary>
+    public static readonly IReadOnlyList<string> MeterNames =
+    [
+        RadPlanTelemetry.MeterName,
+        "RadPlan.Artifacts",
+        "RadPlan.Audit",
+    ];
+
     public static IServiceCollection AddRadPlanTelemetry(this IServiceCollection services, IConfiguration configuration)
     {
         services
@@ -78,11 +87,23 @@ public static class TelemetrySetup
                     metrics.AddHttpClientInstrumentation();
                 }
 
-                metrics.AddMeter(RadPlanTelemetry.MeterName);
+                foreach (var meterName in MeterNames)
+                {
+                    metrics.AddMeter(meterName);
+                }
 
                 if (options.Otlp.Enabled)
                 {
                     metrics.AddOtlpExporter(exporter => ConfigureOtlp(options.Otlp, exporter));
+                }
+
+                // Prometheus scrape endpoint (T1.5.4): serves /metrics with the collected metrics
+                // (counters, histograms, observable gauges). Opt-out via Telemetry:Prometheus:
+                // Enabled; Program.cs maps the endpoint (anonymous, like the health probes — the
+                // payload carries aggregate counters only, never PHI).
+                if (options.Prometheus.Enabled)
+                {
+                    metrics.AddPrometheusExporter();
                 }
             });
 

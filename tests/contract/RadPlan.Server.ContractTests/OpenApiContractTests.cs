@@ -113,6 +113,7 @@ public sealed class OpenApiContractTests : IClassFixture<WebApplicationFactory<P
             "/api/v1/artifacts/{sha256}/access-tokens",
             "/api/v1/audit/events",
             "/api/v1/audit/verify",
+            "/api/v1/diagnostics/operations",
         };
         var seen = new HashSet<string>(StringComparer.Ordinal);
 

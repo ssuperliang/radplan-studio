@@ -51,8 +51,15 @@ record over an immutable image digest supplied by the release agent; it holds no
 itself and fails closed when they are absent. Pushing the image, resolving its registry digest and
 OCI signing remain release-agent gates (see [release tooling](../release/README.md)).
 
+## Monitoring wiring (T1.5.4)
+
+The server container exposes `GET /metrics` (Prometheus scrape format, anonymous like the health
+probes; aggregate counters/gauges only — no PHI) and `GET /api/v1/diagnostics/operations` (admin
+permission). Sample Prometheus/Grafana provisioning lives in
+[`deployment/observability`](../observability/prometheus/prometheus.yml); wiring a real collector,
+dashboards and alert routing at a site is an operations task (F5.5), not a container-image concern.
+
 ## Placeholders
 
-`on-prem/` and other orchestration/deployment assets belong to later tasks (T1.4.5 controlled
-deployment, F5.5 operational readiness). Kubernetes is intentionally not required by the
-architecture.
+`on-prem/` and other orchestration/deployment assets belong to later tasks (F5.5 operational
+readiness). Kubernetes is intentionally not required by the architecture.

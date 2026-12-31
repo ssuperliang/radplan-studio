@@ -1,0 +1,9 @@
+# Grafana datasource provisioning for the RadPlan operations dashboard (T1.5.4 sample wiring).
+# No credentials in the repository; operators inject connection values through their own store.
+apiVersion: 1
+datasources:
+  - name: radplan-prometheus
+    type: prometheus
+    access: proxy
+    isDefault: true
+    url: http://prometheus:9090

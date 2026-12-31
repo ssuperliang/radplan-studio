@@ -148,6 +148,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/diagnostics/operations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetOperationsDiagnostics"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/artifacts/{sha256}/access-tokens": {
         parameters: {
             query?: never;
@@ -259,6 +275,17 @@ export interface components {
             /** Format: double */
             totalDurationMilliseconds: number | string;
         };
+        OperationsDiagnostics: {
+            /** Format: date-time */
+            generatedAt: string;
+            environment: string;
+            /** Format: int64 */
+            uptimeSeconds: number | string;
+            serverVersion: string;
+            overallReadiness: string;
+            readiness: components["schemas"]["ReadinessItem"][];
+            schema: null | components["schemas"]["SchemaSnapshot"];
+        };
         PageResponseOfAuditEvent: {
             items: components["schemas"]["AuditEvent"][];
             nextCursor: null | string;
@@ -286,6 +313,18 @@ export interface components {
             errors?: {
                 [key: string]: string[];
             };
+        };
+        ReadinessItem: {
+            name: string;
+            status: string;
+            description: null | string;
+        };
+        SchemaSnapshot: {
+            configured: boolean;
+            reachable: boolean;
+            compatible: boolean;
+            currentVersion: null | string;
+            latestVersion: null | string;
         };
         SchemaStatus: {
             provider: string;
@@ -625,6 +664,44 @@ export interface operations {
             };
             /** @description Service Unavailable */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    GetOperationsDiagnostics: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OperationsDiagnostics"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

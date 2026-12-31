@@ -23,6 +23,9 @@ public sealed class TelemetryOptions
 
     /// <summary>OTLP exporter settings. Disabled by default; no collector is required locally or in CI.</summary>
     public TelemetryOtlpOptions Otlp { get; set; } = new();
+
+    /// <summary>Prometheus scrape endpoint (/metrics) settings (T1.5.4). On by default so operations can scrape aggregates; the payload carries no PHI.</summary>
+    public TelemetryPrometheusOptions Prometheus { get; set; } = new();
 }
 
 public sealed class TelemetryOtlpOptions
@@ -38,4 +41,10 @@ public sealed class TelemetryOtlpOptions
 
     /// <summary>Export timeout in seconds (1–300).</summary>
     public int TimeoutSeconds { get; set; } = 10;
+}
+
+public sealed class TelemetryPrometheusOptions
+{
+    /// <summary>Serve the /metrics Prometheus scrape endpoint.</summary>
+    public bool Enabled { get; set; } = true;
 }

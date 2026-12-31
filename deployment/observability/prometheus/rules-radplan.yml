@@ -1,0 +1,96 @@
+# RadPlan Studio alert rules (T1.5.4). Severities: page (wake someone up), ticket (same-day),
+# info (observe). Thresholds are documented operational starting points, NOT clinical tolerances.
+# Every rule references a metric from the documented instrument catalog
+# (docs/architecture/observability.md) — an alert referencing an unimplemented instrument fails
+# the schema tests in tools/ci/tests/observability.test.mjs (no dangling alarms).
+groups:
+  - name: radplan.availability
+    rules:
+      - alert: RadPlanServiceDown
+        expr: up{job="radplan-server"} == 0
+        for: 2m
+        labels:
+          severity: page
+        annotations:
+          summary: "RadPlan application server is not scraping (up == 0 for 2 minutes)."
+          runbook_url: "https://radplan.example/runbooks/observability#radplanservicedown"
+          description: "The server /metrics endpoint has not responded. Check the container/host status, then /health/live and the operations diagnostics snapshot (GET /api/v1/diagnostics/operations, admin permission)."
+
+      - alert: RadPlanReadinessDegraded
+        expr: radplan_server_readiness == 0
+        for: 2m
+        labels:
+          severity: page
+        annotations:
+          summary: "A ready-tagged health check is degraded or unhealthy ({{ $labels.check }})."
+          runbook_url: "https://radplan.example/runbooks/observability#radplanreadinessdegraded"
+          description: "The {{ $labels.check }} readiness check reports {{ $labels.status }}. Check the readiness endpoint (/health/ready) and the operations diagnostics snapshot for the failing check's description."
+
+      - alert: RadPlanDatabaseUnreachable
+        expr: radplan_server_readiness{check="postgresql"} == 0
+        for: 1m
+        labels:
+          severity: page
+        annotations:
+          summary: "PostgreSQL readiness check reports degraded/unhealthy."
+          runbook_url: "https://radplan.example/runbooks/observability#radplandatabaseunreachable"
+          description: "The postgresql readiness check is failing: the database is unreachable or the schema is incompatible (pending/unknown migrations). The server keeps serving existing sessions but refuses migration-dependent traffic. Check GET /api/v1/system/schema (admin permission) for the compatibility detail."
+
+      - alert: RadPlanAuditSchemaDegraded
+        expr: radplan_server_readiness{check="audit"} == 0
+        for: 1m
+        labels:
+          severity: page
+        annotations:
+          summary: "Audit schema readiness check reports degraded/unhealthy."
+          runbook_url: "https://radplan.example/runbooks/observability#radplanauditschemadegraded"
+          description: "The audit readiness check is failing: audit.audit_events / audit.audit_chain_state are missing or incompatible. The trail fails closed (append/verify/list abort) — do not restart into serving traffic without applying migrations."
+
+  - name: radplan.integrity
+    rules:
+      - alert: RadPlanArtifactVerificationFailure
+        expr: increase(radplan_artifacts_quarantined_total[10m]) > 0
+        labels:
+          severity: ticket
+        annotations:
+          summary: "Artifact integrity verification failed and content was quarantined."
+          runbook_url: "https://radplan.example/runbooks/observability#radplanartifactverificationfailure"
+          description: "At least one stored artifact failed checksum verification and was quarantined in the last 10 minutes (reason={{ $labels.reason }}). Investigate storage corruption or concurrent replacement; quarantined artifacts are never served for clinical use."
+
+      - alert: RadPlanAuditChainVerificationFailed
+        expr: increase(radplan_audit_chain_verifications_total{outcome="error"}[10m]) > 0
+        labels:
+          severity: page
+        annotations:
+          summary: "Audit chain verification reported a broken chain."
+          runbook_url: "https://radplan.example/runbooks/observability#radplanauditchainverificationfailed"
+          description: "GET /api/v1/audit/verify reported verified=false with the first broken sequence. This is a tamper signal: preserve the evidence, escalate per the clinical-audit runbook, and do NOT delete or repair rows."
+
+      - alert: RadPlanElevated5xxRate
+        expr: |
+          (
+            sum(rate(http_server_request_duration_seconds_count{http_response_status_code=~"5.."}[5m]))
+            /
+            clamp_min(sum(rate(http_server_request_duration_seconds_count[5m])), 0.001)
+          ) > 0.05
+        for: 5m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "Elevated 5xx rate (>5% of requests for 5 minutes)."
+          runbook_url: "https://radplan.example/runbooks/observability#radplanelevated5xxrate"
+          description: "More than 5% of API responses are server errors over the 5-minute window (threshold is an operational starting point). Correlate with log events (code + TraceId) and the operations diagnostics snapshot."
+
+  - name: radplan.not_available
+    rules:
+      # Explicit placeholders: these sources do not exist yet and the panels/rules below are
+      # intentionally inert. Activation path: F4.2 compute worker (queue/GPU) and F2.2 DICOM
+      # import (transfer failures) emit the instruments listed in the observability doc catalog.
+      - alert: RadPlanPlaceholderQueueDepth
+        expr: vector(0) == 1
+        labels:
+          severity: info
+        annotations:
+          summary: "Placeholder rule (not_available): queue depth telemetry has no source yet."
+          runbook_url: "https://radplan.example/runbooks/observability#placeholders"
+          description: "Activation path: F4.2 compute worker emits radplan.jobs.queue_depth. Never silently delete; replace when the source exists."

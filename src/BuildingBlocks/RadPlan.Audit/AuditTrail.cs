@@ -229,6 +229,8 @@ public sealed class AuditTrail : IAuditTrail
                 reason = "Chain state row is missing while the trail contains events; the audit metadata was altered.";
             }
 
+            AuditAuditMetrics.RecordVerification(firstBroken is null ? "ok" : "error");
+
             return new AuditVerificationReport(
                 firstBroken is null,
                 count,

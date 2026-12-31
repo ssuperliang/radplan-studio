@@ -123,6 +123,7 @@ public sealed class ArtifactService
     {
         _logger.LogWarning(exception, "Artifact {Sha256} failed integrity verification and was quarantined", hash);
         await _repository.UpdateStateAsync(hash, ArtifactStates.Quarantined, cancellationToken).ConfigureAwait(false);
+        ArtifactMetrics.RecordQuarantine(ArtifactMetrics.ReasonIntegrity);
         await AppendAuditEventAsync(
             AuditActions.ArtifactQuarantined,
             hash,
