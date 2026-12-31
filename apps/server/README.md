@@ -148,6 +148,25 @@ log event is emitted per request (`HTTP {RequestMethod} {RequestPath} responded 
 5xx responses are `Error`, `/health*` probes are `Debug`. Event schema, redaction rules and tests:
 [docs/architecture/observability.md](../../docs/architecture/observability.md).
 
+## Telemetry (T1.5.2)
+
+The host uses **OpenTelemetry** for traces and metrics. In-process telemetry is on by default; the
+OTLP exporter is opt-in and validated at startup (invalid endpoint/protocol/timeout fails boot):
+
+| Key | Required | Default | Notes |
+|---|---|---|---|
+| `Telemetry:TracesEnabled` / `Telemetry:MetricsEnabled` | no | `true` | Master switches for each signal. |
+| `Telemetry:AspNetCoreInstrumentation` / `Telemetry:HttpClientInstrumentation` | no | `true` | Standard hosting/outbound instrumentation. |
+| `Telemetry:Otlp:Enabled` | no | `false` | OTLP export (no collector required locally or in CI). |
+| `Telemetry:Otlp:Endpoint` / `Protocol` / `TimeoutSeconds` | when enabled | — / `grpc` / `10` | Absolute http(s) endpoint; `grpc` or `http/protobuf`; 1–300 s. |
+
+First-party spans and instruments come from `RadPlanTelemetry` (`apps/server/Telemetry/`): one
+activity source + one meter, with `radplan.server.operations` (`{operation}`) and
+`radplan.server.operation.duration` (`s`) tagged by `operation`/`outcome`. Span names and
+attributes are operation slugs and outcome/error codes only — never patient identifiers or payload
+contents. One trace ID ties response → logs → spans. Instrument catalog and conventions:
+[docs/architecture/observability.md](../../docs/architecture/observability.md).
+
 ## Dependency injection
 
 - `IOptions<ServerOptions>` — validated host options.

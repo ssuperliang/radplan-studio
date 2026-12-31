@@ -80,11 +80,56 @@ Log events carry the same stable machine-readable codes as ProblemDetails respon
 [API contract conventions](api-contract-conventions.md)), so an error observed by a client can be
 found in logs by `code` + `TraceId`.
 
-## Telemetry (T1.5.2 — planned)
+## Telemetry (T1.5.2)
 
-OpenTelemetry traces/metrics for API, artifact and persistence operations; instrument catalog and
-attribute rules will be documented here when implemented. Correlation reuses the `TraceId`
-convention above.
+The server uses **OpenTelemetry .NET** for distributed traces and metrics. Tracing and metrics are
+on by default in-process; OTLP export is opt-in behind the `Telemetry` section and validated at
+startup — an enabled exporter with an invalid endpoint/protocol/timeout fails the host instead of
+silently dropping telemetry:
+
+```json
+"Telemetry": {
+  "TracesEnabled": true,
+  "MetricsEnabled": true,
+  "AspNetCoreInstrumentation": true,
+  "HttpClientInstrumentation": true,
+  "Otlp": { "Enabled": false, "Endpoint": "", "Protocol": "grpc", "TimeoutSeconds": 10 }
+}
+```
+
+- **Sources:** one first-party `ActivitySource` and one `Meter`, both named `RadPlan.Server`
+  (`apps/server/Telemetry/RadPlanTelemetry.cs`). ASP.NET Core and HttpClient instrumentation add
+  the standard request-duration metric and outbound dependency spans. No collector or backend ships
+  with the repository; local and CI runs stay hermetic.
+- **Operation instrumentation:** `RadPlanTelemetry.Track`/`TrackAsync` wrap a server operation and
+  record one internal span, one counter increment and one duration-histogram sample with the same
+  `operation`/`outcome` tags. Current operations: `session_read` (`/api/v1/session`),
+  `schema_status` (`/api/v1/system/schema`), `artifact_access_token` and `artifact_download`
+  (`/api/v1/artifacts`). New first-party operations wrap their handler with `Track` and are added
+  to this catalog; renaming an instrument or operation slug is a documented breaking change.
+
+### Instrument catalog
+
+| Instrument | Kind | Unit | Tags |
+|---|---|---|---|
+| `radplan.server.operations` | `Counter<long>` | `{operation}` | `operation`, `outcome` (`ok`/`error`/`cancelled`) |
+| `radplan.server.operation.duration` | `Histogram<double>` | `s` | `operation`, `outcome` |
+
+ASP.NET Core hosting instrumentation also emits `http.server.request.duration` (unit `s`, route
+template + status-code attributes) when `Telemetry:AspNetCoreInstrumentation` is enabled.
+
+### Span and attribute conventions
+
+- Span names are operation slugs or route templates; attributes are limited to `radplan.operation`,
+  `radplan.outcome`, `error.type`, `error.code` (when the exception carries a
+  `RadPlanErrorCodes` value) — plus standard HTTP attributes on request/dependency spans.
+- **No PHI rule:** span names, metric tag values and attributes must never contain patient
+  identifiers, accession numbers, dates of birth, diagnosis text or payload contents. Tests assert
+  captured activities against a PHI-pattern blocklist, and the rule is a review gate for new
+  instrumentation.
+- W3C `traceparent` propagation links the ASP.NET Core root activity to first-party child spans;
+  the same trace ID appears as `TraceId` in log events (T1.5.1) and in ProblemDetails `traceId`,
+  so one correlation ID ties response → logs → spans (and, from T1.5.3, audit events).
 
 ## Dashboards and alarms (T1.5.4 — planned)
 
@@ -114,5 +159,14 @@ Queue/GPU/DICOM-transfer sources do not exist yet and will be explicit `not_avai
 - `xunit.runner.json` disables parallel test collections for this assembly: hosts set the
   process-wide Serilog logger at startup, so concurrent hosts in parallel collections would race
   request-log routing; sequential collection execution keeps host-level log capture deterministic.
-- Local verification (2026-12-31): `dotnet test tests/integration/RadPlan.Server.Tests` → 52/52
-  pass (three consecutive runs); full solution suite passes (177 .NET tests).
+- `tests/integration/RadPlan.Server.Tests/Telemetry/TelemetryTests.cs` (19 tests): telemetry
+  options validation fail-closed negatives (missing/invalid endpoint, unsupported protocol,
+  out-of-range timeout, no enabled signal) and positives; `Track`/`TrackAsync` record span +
+  counter + duration with `ok`/`error`/`cancelled` outcomes and rethrow; error spans carry
+  `error.type`/`error.code` and `ActivityStatusCode.Error`; integration tests assert a session
+  request increments both first-party instruments, the first-party span parents under the
+  ASP.NET Core root activity sharing its trace ID, no captured activity carries a PHI-pattern
+  attribute, and unauthenticated requests are not recorded as first-party operations. Metric
+  capture uses a BCL `MeterListener`-based test collector — no network or external exporter.
+- Local verification (2026-12-31): `dotnet test tests/integration/RadPlan.Server.Tests` → 71/71
+  pass; full solution suite passes (196 .NET tests).

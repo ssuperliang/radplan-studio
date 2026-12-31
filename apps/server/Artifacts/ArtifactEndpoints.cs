@@ -7,6 +7,7 @@ using RadPlan.Contracts.Security;
 using RadPlan.Security.Artifacts;
 using RadPlan.Security.Authorization;
 using RadPlan.Security.Identity;
+using RadPlan.Server.Telemetry;
 
 namespace RadPlan.Server.Artifacts;
 
@@ -80,7 +81,7 @@ public static class ArtifactEndpoints
 
         try
         {
-            return Results.Ok(tokens.Issue(account, sha256));
+            return Results.Ok(RadPlanTelemetry.Track("artifact_access_token", () => tokens.Issue(account, sha256)));
         }
         catch (ArgumentException exception)
         {
@@ -174,7 +175,12 @@ public static class ArtifactEndpoints
 
         try
         {
-            var stream = await artifacts.OpenReadAsync(sha256, httpContext.RequestAborted).ConfigureAwait(false);
+            var stream = await RadPlanTelemetry
+                .TrackAsync(
+                    "artifact_download",
+                    () => artifacts.OpenReadAsync(sha256, httpContext.RequestAborted),
+                    httpContext.RequestAborted)
+                .ConfigureAwait(false);
             httpContext.Response.Headers.CacheControl = "no-store";
             httpContext.Response.Headers.Pragma = "no-cache";
             httpContext.Response.Headers.XContentTypeOptions = "nosniff";

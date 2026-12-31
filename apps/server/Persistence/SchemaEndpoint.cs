@@ -2,6 +2,7 @@ using RadPlan.Contracts.Persistence;
 using RadPlan.Contracts.Security;
 using RadPlan.Persistence;
 using RadPlan.Security.Authorization;
+using RadPlan.Server.Telemetry;
 
 namespace RadPlan.Server.Persistence;
 
@@ -19,7 +20,13 @@ public static class SchemaEndpoint
         endpoints.MapGet(
                 Route,
                 async (DatabaseSchemaService schemaService, CancellationToken cancellationToken) =>
-                    Results.Ok(await schemaService.GetStatusAsync(cancellationToken).ConfigureAwait(false)))
+                    Results.Ok(
+                        await RadPlanTelemetry
+                            .TrackAsync(
+                                "schema_status",
+                                () => schemaService.GetStatusAsync(cancellationToken),
+                                cancellationToken)
+                            .ConfigureAwait(false)))
             .RequirePermission(PermissionKeys.SystemSchemaRead)
             .WithName("GetSchemaStatus")
             .WithTags("System")

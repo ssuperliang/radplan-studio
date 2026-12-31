@@ -14,6 +14,7 @@ using RadPlan.Server.OpenApi;
 using RadPlan.Server.Persistence;
 using RadPlan.Server.ProblemDetails;
 using RadPlan.Server.Security;
+using RadPlan.Server.Telemetry;
 using RadPlan.Server.Versioning;
 using Serilog;
 using Serilog.Events;
@@ -86,6 +87,11 @@ builder.Services.AddHealthChecks()
 // Site capability registry: gates modalities, engines, workflows and interfaces by licence,
 // commissioning and regional authorization (TPS-FR-126/164). Invalid configuration fails startup.
 builder.Services.AddCapabilityRegistry(builder.Configuration);
+
+// OpenTelemetry traces/metrics (T1.5.2, ADR-009): ASP.NET Core/HttpClient instrumentation plus the
+// RadPlan.Server activity source and meter; OTLP export is opt-in and validated at startup. No
+// collector is required for local or CI runs.
+builder.Services.AddRadPlanTelemetry(builder.Configuration);
 
 var app = builder.Build();
 
