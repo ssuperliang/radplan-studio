@@ -25,6 +25,8 @@ public sealed class RadPlanDbContext : DbContext
 
     public DbSet<UserScopeRecord> UserScopes => Set<UserScopeRecord>();
 
+    public DbSet<AuditEventRecord> AuditEvents => Set<AuditEventRecord>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         ArgumentNullException.ThrowIfNull(modelBuilder);
@@ -94,6 +96,34 @@ public sealed class RadPlanDbContext : DbContext
             entity.Property(scope => scope.Permission).HasColumnName("permission").HasMaxLength(128).IsRequired();
             entity.Property(scope => scope.GrantedAt).HasColumnName("granted_at").IsRequired();
             entity.HasIndex(scope => new { scope.UserId, scope.Permission });
+        });
+
+        // Tamper-evident audit trail (T1.5.3): insert-only table owned by RadPlan.Audit. The
+        // identity column allocates sequence numbers inside the append transaction; the append
+        // path serializes writers with a database advisory lock so the digest chain stays linear.
+        // The migration additionally installs a guard trigger rejecting UPDATE/DELETE at the
+        // database level.
+        modelBuilder.Entity<AuditEventRecord>(entity =>
+        {
+            entity.ToTable("audit_events", ModuleSchemas.Audit);
+            entity.Property(record => record.Sequence).HasColumnName("sequence").ValueGeneratedOnAdd();
+            entity.HasKey(record => record.Sequence);
+            entity.Property(record => record.EventId).HasColumnName("event_id").IsRequired();
+            entity.Property(record => record.Timestamp).HasColumnName("timestamp").IsRequired();
+            entity.Property(record => record.ActorIdentity).HasColumnName("actor_identity").HasMaxLength(768).IsRequired();
+            entity.Property(record => record.ActorRole).HasColumnName("actor_role").HasMaxLength(64);
+            entity.Property(record => record.Action).HasColumnName("action").HasMaxLength(128).IsRequired();
+            entity.Property(record => record.TargetObjectId).HasColumnName("target_object_id").HasMaxLength(256);
+            entity.Property(record => record.TargetRevision).HasColumnName("target_revision").HasMaxLength(256);
+            entity.Property(record => record.Outcome).HasColumnName("outcome").HasMaxLength(64).IsRequired();
+            entity.Property(record => record.Justification).HasColumnName("justification").HasMaxLength(512);
+            entity.Property(record => record.CorrelationId).HasColumnName("correlation_id").HasMaxLength(128);
+            entity.Property(record => record.TraceId).HasColumnName("trace_id").HasMaxLength(128);
+            entity.Property(record => record.PayloadDigest).HasColumnName("payload_digest").HasMaxLength(64).IsFixedLength().IsRequired();
+            entity.Property(record => record.PreviousEventDigest).HasColumnName("previous_event_digest").HasMaxLength(64).IsFixedLength();
+            entity.Property(record => record.EventDigest).HasColumnName("event_digest").HasMaxLength(64).IsFixedLength().IsRequired();
+            entity.HasIndex(record => record.Action);
+            entity.HasIndex(record => record.Timestamp);
         });
     }
 }

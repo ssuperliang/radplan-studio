@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>RadPlan.Audit</AssemblyName>
+    <RootNamespace>RadPlan.Audit</RootNamespace>
+    <Description>Tamper-evident clinical audit trail: append-only hash-chained events, verification and permissioned reads (T1.5.3).</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore" Version="10.0.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\Contracts\RadPlan.Contracts\RadPlan.Contracts.csproj" />
+    <ProjectReference Include="..\RadPlan.Persistence\RadPlan.Persistence.csproj" />
+  </ItemGroup>
+
+</Project>

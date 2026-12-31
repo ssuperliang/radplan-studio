@@ -1,6 +1,9 @@
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using RadPlan.Audit;
 using RadPlan.Contracts.Artifacts;
+using RadPlan.Contracts.Audit;
 using RadPlan.Persistence;
 
 namespace RadPlan.Artifacts;
@@ -16,17 +19,20 @@ public sealed class ArtifactService
     private readonly ArtifactRepository _repository;
     private readonly TimeProvider _timeProvider;
     private readonly ILogger<ArtifactService> _logger;
+    private readonly IAuditTrail? _auditTrail;
 
     public ArtifactService(
         IArtifactStore store,
         ArtifactRepository repository,
         TimeProvider timeProvider,
-        ILogger<ArtifactService> logger)
+        ILogger<ArtifactService> logger,
+        IServiceProvider? serviceProvider = null)
     {
         _store = store;
         _repository = repository;
         _timeProvider = timeProvider;
         _logger = logger;
+        _auditTrail = serviceProvider?.GetService<IAuditTrail>();
     }
 
     public async Task<ArtifactDocument> PublishAsync(
@@ -59,6 +65,19 @@ public sealed class ArtifactService
                 StorageKey = descriptor.StorageKey,
                 State = ArtifactStates.Published,
                 CreatedAt = now,
+            },
+            cancellationToken).ConfigureAwait(false);
+
+        // Artifact publication is a security-relevant event (T1.5.3). Fail closed: an audit
+        // failure aborts the publication so the trail cannot fall behind the artifact store.
+        await AppendAuditEventAsync(
+            AuditActions.ArtifactPublished,
+            descriptor.Sha256,
+            "ok",
+            new Dictionary<string, object?>
+            {
+                ["byte_length"] = descriptor.ByteLength,
+                ["media_type"] = descriptor.MediaType,
             },
             cancellationToken).ConfigureAwait(false);
 
@@ -104,5 +123,40 @@ public sealed class ArtifactService
     {
         _logger.LogWarning(exception, "Artifact {Sha256} failed integrity verification and was quarantined", hash);
         await _repository.UpdateStateAsync(hash, ArtifactStates.Quarantined, cancellationToken).ConfigureAwait(false);
+        await AppendAuditEventAsync(
+            AuditActions.ArtifactQuarantined,
+            hash,
+            "quarantined",
+            new Dictionary<string, object?>
+            {
+                ["error"] = exception?.GetType().Name,
+            },
+            cancellationToken).ConfigureAwait(false);
+    }
+
+    // Publication/quarantine are audited with the artifact digest as the opaque target (T1.5.3);
+    // no artifact bytes or clinical payload content are recorded. Fail closed on audit failure.
+    private async Task AppendAuditEventAsync(
+        string action,
+        string sha256,
+        string outcome,
+        IReadOnlyDictionary<string, object?> payload,
+        CancellationToken cancellationToken)
+    {
+        if (_auditTrail is null)
+        {
+            return;
+        }
+
+        await _auditTrail.AppendAsync(
+            new AuditEventDraft
+            {
+                Action = action,
+                ActorIdentity = "system",
+                TargetObjectId = sha256,
+                Outcome = outcome,
+                Payload = payload,
+            },
+            cancellationToken).ConfigureAwait(false);
     }
 }

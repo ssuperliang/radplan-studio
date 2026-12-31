@@ -16,6 +16,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\RadPlan.Audit\RadPlan.Audit.csproj" />
     <ProjectReference Include="..\..\Contracts\RadPlan.Contracts\RadPlan.Contracts.csproj" />
     <ProjectReference Include="..\RadPlan.Persistence\RadPlan.Persistence.csproj" />
   </ItemGroup>

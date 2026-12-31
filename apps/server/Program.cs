@@ -1,12 +1,14 @@
 using Microsoft.Extensions.Options;
 using System.Diagnostics;
 using RadPlan.Artifacts;
+using RadPlan.Audit;
 using RadPlan.Capabilities;
 using RadPlan.Persistence;
 using RadPlan.Security.Authentication;
 using RadPlan.Security.Http;
 using RadPlan.Server.Artifacts;
 using RadPlan.Server.Capabilities;
+using RadPlan.Server.Audit;
 using RadPlan.Server.Configuration;
 using RadPlan.Server.Health;
 using RadPlan.Server.Logging;
@@ -76,6 +78,10 @@ builder.Services.AddPersistence(builder.Configuration);
 // deployments select the S3-compatible backend via Artifacts configuration.
 builder.Services.AddArtifacts(builder.Configuration);
 
+// Tamper-evident clinical audit trail (T1.5.3, ADR-009): append-only hash-chained events with a
+// readiness check; enabled hosts refuse to serve traffic when the audit schema is missing.
+builder.Services.AddAuditTrail(builder.Configuration);
+
 // Enterprise OIDC/JWT authentication, JIT user provisioning and secure-by-default authorization.
 // Bootstrap endpoints (health, version, capabilities, OpenAPI) opt out with AllowAnonymous.
 builder.Services.AddRadPlanSecurity(builder.Configuration, builder.Environment);
@@ -92,6 +98,10 @@ builder.Services.AddCapabilityRegistry(builder.Configuration);
 // RadPlan.Server activity source and meter; OTLP export is opt-in and validated at startup. No
 // collector is required for local or CI runs.
 builder.Services.AddRadPlanTelemetry(builder.Configuration);
+
+// Record the effective-configuration fingerprint as the first audit event of each run (T1.5.3);
+// fails startup when the audit schema is missing so the trail cannot silently fall behind.
+builder.Services.AddHostedService<ConfigurationAuditEventService>();
 
 var app = builder.Build();
 
@@ -146,6 +156,7 @@ app.MapVersionEndpoint();
 app.MapCapabilityEndpoints();
 app.MapSchemaEndpoint();
 app.MapSessionEndpoint();
+app.MapAuditEndpoints();
 app.MapArtifactEndpoints();
 
 app.Run();

@@ -22,5 +22,12 @@ export {
   type SchemaStatus,
   type SessionInfo,
 } from "./permissions.js";
+export {
+  listAuditEvents,
+  verifyAuditTrail,
+  type AuditEvent,
+  type AuditEventPage,
+  type AuditVerificationReport,
+} from "./audit.js";
 export type { ServiceVersion } from "./version.js";
 export { evaluateCompatibility, type CompatibilityCode, type VersionCompatibility } from "./version.js";

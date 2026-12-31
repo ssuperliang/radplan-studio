@@ -11,6 +11,8 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
+using RadPlan.Audit;
+using RadPlan.Contracts.Audit;
 using RadPlan.Contracts.Errors;
 using RadPlan.Security.Artifacts;
 using RadPlan.Security.Authorization;
@@ -196,6 +198,20 @@ public static class RadPlanAuthenticationExtensions
                 Code = code,
                 TraceId = Activity.Current?.Id ?? context.HttpContext.TraceIdentifier,
             };
+
+            // Authentication failures are audited best-effort (T1.5.3): the deny decision is already
+            // made and must reach the caller even if the audit store is degraded; the audit schema
+            // itself fails readiness when missing, so the gap is observable.
+            await TryAppendAuditEventAsync(
+                context.HttpContext,
+                AuditActions.AuthChallengeFailed,
+                "denied",
+                new Dictionary<string, object?>
+                {
+                    ["reason"] = code,
+                },
+                context.HttpContext.RequestAborted).ConfigureAwait(false);
+
             await context.Response.WriteAsync(
                 JsonSerializer.Serialize(problem, ProblemJsonOptions),
                 context.HttpContext.RequestAborted).ConfigureAwait(false);
@@ -217,6 +233,14 @@ public static class RadPlanAuthenticationExtensions
                 Code = RadPlanErrorCodes.Forbidden,
                 TraceId = Activity.Current?.Id ?? context.HttpContext.TraceIdentifier,
             };
+
+            await TryAppendAuditEventAsync(
+                context.HttpContext,
+                AuditActions.AuthForbidden,
+                "denied",
+                new Dictionary<string, object?>(),
+                context.HttpContext.RequestAborted).ConfigureAwait(false);
+
             await context.Response.WriteAsync(
                 JsonSerializer.Serialize(problem, ProblemJsonOptions),
                 context.HttpContext.RequestAborted).ConfigureAwait(false);
@@ -224,4 +248,50 @@ public static class RadPlanAuthenticationExtensions
     };
 
     private static readonly JsonSerializerOptions ProblemJsonOptions = new(JsonSerializerDefaults.Web);
+
+    /// <summary>
+    /// Best-effort audit append for authentication outcomes (T1.5.3). Unlike privileged/clinical
+    /// operations, the deny decision must always reach the caller; an audit-store problem here is
+    /// logged, not propagated. The audit schema health check keeps the gap observable.
+    /// </summary>
+    private static async Task TryAppendAuditEventAsync(
+        HttpContext httpContext,
+        string action,
+        string outcome,
+        IReadOnlyDictionary<string, object?> payload,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            var auditTrail = httpContext.RequestServices.GetService<IAuditTrail>();
+            if (auditTrail is null)
+            {
+                return;
+            }
+
+            await auditTrail.AppendAsync(
+                new AuditEventDraft
+                {
+                    Action = action,
+                    Outcome = outcome,
+                    ActorIdentity = httpContext.User.FindFirst("iss") is { } issuer
+                        && httpContext.User.FindFirst("sub") is { } subject
+                        ? $"{issuer.Value}|{subject.Value}"
+                        : "anonymous",
+                    Payload = payload,
+                    CorrelationId = httpContext.TraceIdentifier,
+                },
+                cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // Client gone: nothing to record.
+        }
+        catch (Exception exception)
+        {
+            var logger = httpContext.RequestServices.GetRequiredService<ILoggerFactory>()
+                .CreateLogger("RadPlan.Security.Authentication");
+            logger.LogError(exception, "Failed to record audit event {Action}", action);
+        }
+    }
 }

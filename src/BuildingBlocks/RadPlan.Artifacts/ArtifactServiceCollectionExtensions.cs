@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
@@ -21,7 +22,12 @@ public static class ArtifactServiceCollectionExtensions
             ServiceDescriptor.Singleton<IValidateOptions<ArtifactStoreOptions>, ArtifactStoreOptionsValidator>());
         services.TryAddSingleton(TimeProvider.System);
         services.TryAddSingleton<ArtifactRepository>();
-        services.TryAddSingleton<ArtifactService>();
+        services.TryAddSingleton(sp => new ArtifactService(
+            sp.GetRequiredService<IArtifactStore>(),
+            sp.GetRequiredService<ArtifactRepository>(),
+            sp.GetRequiredService<TimeProvider>(),
+            sp.GetRequiredService<ILogger<ArtifactService>>(),
+            sp));
 
         var backend = configuration.GetSection(ArtifactStoreOptions.SectionName)["Backend"] ?? "FileSystem";
         if (string.Equals(backend, "S3", StringComparison.OrdinalIgnoreCase))

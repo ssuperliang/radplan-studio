@@ -8,6 +8,14 @@ namespace RadPlan.Contracts.Persistence;
 public static class ModuleSchemas
 {
     public const string Platform = "platform";
+
+    /// <summary>
+    /// Tamper-evident clinical audit trail schema (T1.5.3). Provisioned by its own migration; the
+    /// <c>audit.audit_events</c> table is append-only (guard trigger) and owned by
+    /// <c>RadPlan.Audit</c>.
+    /// </summary>
+    public const string Audit = "audit";
+
     public const string Patient = "patient";
     public const string Imaging = "imaging";
     public const string Structures = "structures";

@@ -4,6 +4,8 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Npgsql;
+using RadPlan.Audit;
+using RadPlan.Contracts.Audit;
 using RadPlan.Contracts.Security;
 using RadPlan.Persistence;
 using RadPlan.Security.Authentication;
@@ -50,6 +52,7 @@ public sealed class UserProvisioner : IUserProvisioner
 
     public async Task<UserProvisionResult> EnsureUserAsync(ClaimsPrincipal principal, CancellationToken cancellationToken = default)
     {
+        var auditTrail = _services.GetService<IAuditTrail>();
         ArgumentNullException.ThrowIfNull(principal);
         var issuer = principal.FindFirst("iss")?.Value?.Trim();
         var subject = principal.FindFirst("sub")?.Value?.Trim();
@@ -121,6 +124,14 @@ public sealed class UserProvisioner : IUserProvisioner
                     continue;
                 }
 
+                await AppendAuditEventAsync(
+                        auditTrail,
+                        AuditActions.UserProvisioned,
+                        user.UserId.ToString("D"),
+                        issuer,
+                        subject,
+                        roles,
+                        cancellationToken).ConfigureAwait(false);
                 return new UserProvisionResult(ToAccount(user), null);
             }
 
@@ -157,8 +168,54 @@ public sealed class UserProvisioner : IUserProvisioner
                 await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
             }
 
+            if (changed)
+            {
+                await AppendAuditEventAsync(
+                    auditTrail,
+                    AuditActions.UserUpdated,
+                    user.UserId.ToString("D"),
+                    issuer,
+                    subject,
+                    roles,
+                    cancellationToken).ConfigureAwait(false);
+            }
+
             return new UserProvisionResult(ToAccount(user), null);
         }
+    }
+
+    // Privileged provisioning actions are audited (T1.5.3). Fail closed: an audit failure aborts
+    // the provisioning request so the trail cannot silently fall behind the user store. Audit is
+    // optional at the service-provider level so hosts without persistence (contract-only) and
+    // existing unit tests keep working; the server always registers the trail when audit is on.
+    private static async Task AppendAuditEventAsync(
+        IAuditTrail? auditTrail,
+        string action,
+        string userId,
+        string issuer,
+        string subject,
+        IReadOnlyList<string> roles,
+        CancellationToken cancellationToken)
+    {
+        if (auditTrail is null)
+        {
+            return;
+        }
+
+        await auditTrail.AppendAsync(
+            new AuditEventDraft
+            {
+                Action = action,
+                ActorIdentity = $"{issuer}|{subject}",
+                TargetObjectId = userId,
+                Outcome = "ok",
+                Payload = new Dictionary<string, object?>
+                {
+                    ["display_name_changed"] = action == AuditActions.UserUpdated,
+                    ["roles"] = roles,
+                },
+            },
+            cancellationToken).ConfigureAwait(false);
     }
 
     private static UserAccount ToAccount(UserRecord user) => new(

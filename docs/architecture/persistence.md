@@ -10,7 +10,7 @@
 PostgreSQL is the authoritative store for transactional clinical metadata, revisions and job state; large immutable artifacts live in object storage (T1.3.2). This foundation owns the **schema contract** and the safe way to change it:
 
 - one PostgreSQL database;
-- nine schemas — `platform` plus the eight module schemas (`patient`, `imaging`, `structures`, `planning`, `dose`, `approval`, `interoperability`, `workspace`) — provisioned by the initial EF Core migration;
+- nine schemas — `platform` plus the eight module schemas (`patient`, `imaging`, `structures`, `planning`, `dose`, `approval`, `interoperability`, `workspace`) — provisioned by the initial EF Core migration, plus the `audit` schema (T1.5.3) provisioned by its own migration;
 - platform tables in `platform`; clinical tables are added only by the feature that owns them (F2.1/F2.5 onward) via additive migrations;
 - EF Core/Npgsql migrations with an application-level schema version table and fail-closed compatibility checks.
 
@@ -22,6 +22,7 @@ Modules never read or write another module's schema directly (architecture §2.1
 - Schema `1.1.0` (`AddArtifactMetadata`, T1.3.2) adds `platform.artifacts` for immutable blob metadata.
 - Schema `1.2.0` (`AddUsersAndRoles`, T1.3.3) adds `platform.users` (unique `(issuer, subject)`, display name, `is_active`, timestamps) and `platform.user_roles` (composite key `(user_id, role)`), backing JIT user provisioning for authentication; see [security](security.md).
 - Schema `1.3.0` (`AddUserScopes`, T1.3.4) adds `platform.user_scopes` (PK `(user_id, scope_type, scope_id, permission)`, index `(user_id, permission)`, cascade FK to `platform.users`) for additive site/patient/course-scoped permission grants; see [authorization](authorization.md).
+- Schema `1.4.0` (`AddAuditEvents`, T1.5.3) adds the `audit` schema: `audit.audit_events` (append-only hash-chained audit trail with a guard trigger rejecting UPDATE/DELETE) and `audit.audit_chain_state` (one-row head digest + event count making head deletion detectable); see [clinical audit](clinical-audit.md).
 - Rolling back to an earlier migration removes only the tables introduced after it (`RollbackToAsync("0")` drops all schemas); the version row records the target migration's version.
 - `SchemaCatalog` (server code) holds the expected `CurrentVersion`, the `MinimumSupportedVersion` and the migration-to-version mapping. Bump them in the same commit as a migration.
 - EF Core's own migration history table tracks applied migrations and is used for pending/unknown detection. Do not edit or delete history rows manually.

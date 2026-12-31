@@ -116,6 +116,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/audit/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ListAuditEvents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/audit/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["VerifyAuditTrail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/artifacts/{sha256}/access-tokens": {
         parameters: {
             query?: never;
@@ -158,6 +190,36 @@ export interface components {
             /** Format: date-time */
             expiresAt: string;
         };
+        AuditEvent: {
+            /** Format: int64 */
+            sequence?: number | string;
+            /** Format: uuid */
+            eventId?: string;
+            /** Format: date-time */
+            timestamp?: string;
+            actorIdentity?: string;
+            actorRole?: null | string;
+            action?: string;
+            targetObjectId?: null | string;
+            targetRevision?: null | string;
+            outcome?: string;
+            justification?: null | string;
+            correlationId?: null | string;
+            traceId?: null | string;
+            payloadDigest?: string;
+            previousEventDigest?: null | string;
+            eventDigest?: string;
+        };
+        AuditVerificationReport: {
+            verified: boolean;
+            /** Format: int64 */
+            eventCount: number | string;
+            /** Format: int64 */
+            firstBrokenSequence: null | number | string;
+            reason: null | string;
+            /** Format: date-time */
+            verifiedAt: string;
+        };
         CapabilityAvailability: {
             key: string;
             displayName: string;
@@ -196,6 +258,10 @@ export interface components {
             checks: components["schemas"]["HealthCheckEntry"][];
             /** Format: double */
             totalDurationMilliseconds: number | string;
+        };
+        PageResponseOfAuditEvent: {
+            items: components["schemas"]["AuditEvent"][];
+            nextCursor: null | string;
         };
         /** @description RFC 9457 problem response with a stable machine-readable code and a traceId for log/audit correlation. */
         Problem: {
@@ -453,6 +519,112 @@ export interface operations {
             };
             /** @description Unauthorized */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    ListAuditEvents: {
+        parameters: {
+            query?: {
+                limit?: number | string;
+                cursor?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageResponseOfAuditEvent"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    VerifyAuditTrail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditVerificationReport"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

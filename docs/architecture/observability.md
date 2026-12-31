@@ -142,7 +142,7 @@ Queue/GPU/DICOM-transfer sources do not exist yet and will be explicit `not_avai
 - Production log/telemetry backends, retention enforcement and long-term archive storage.
 - Network/collection sinks and their credential handling.
 - Real clinical event sources (F2–F4), compute-worker/queue/GPU telemetry (F4.2/F3/F4).
-- Clinical audit trail integrity anchoring (WORM/external hash anchoring) — see
+- The tamper-evident clinical audit trail itself is documented separately — see
   [clinical audit](clinical-audit.md) (T1.5.3).
 
 ## Tests and evidence

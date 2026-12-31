@@ -22,6 +22,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\..\src\BuildingBlocks\RadPlan.Audit\RadPlan.Audit.csproj" />
     <ProjectReference Include="..\..\src\BuildingBlocks\RadPlan.Capabilities\RadPlan.Capabilities.csproj" />
     <ProjectReference Include="..\..\src\BuildingBlocks\RadPlan.Persistence\RadPlan.Persistence.csproj" />
     <ProjectReference Include="..\..\src\BuildingBlocks\RadPlan.Artifacts\RadPlan.Artifacts.csproj" />
