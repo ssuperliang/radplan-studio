@@ -38,7 +38,7 @@ Directories that belong to later work items contain only a `.gitkeep` placeholde
 | .NET SDK selection | `global.json` | Pins the 10.0.1xx feature band; `rollForward: latestFeature` accepts any 10.0.1xx–10.0.9xx SDK. Current build agent: 10.0.405. |
 | .NET build defaults | `Directory.Build.props` | `LangVersion=latest`, nullable + implicit usings on, warnings as errors, deterministic builds. |
 | .NET solution | `RadPlanStudio.slnx` | .NET 10 XML solution. Projects are added under solution folders matching the repository areas (`/src/…`, later `/apps/…`, `/tests/…`). |
-| JavaScript workspace | `pnpm-workspace.yaml`, `package.json`, `pnpm-lock.yaml` | pnpm 12 workspace: `@radplan/contracts-client` (T1.1.4) and `@radplan/web` (shared React shell, T1.2.1). `onlyBuiltDependencies` explicitly approves esbuild. Root scripts fan out with `pnpm -r --if-present <script>`. |
+| JavaScript workspace | `pnpm-workspace.yaml`, `package.json`, `pnpm-lock.yaml` | pnpm 12 workspace: `@radplan/contracts-client` (T1.1.4), `@radplan/web` (shared React shell, T1.2.1) and `@radplan/desktop` (Tauri host prototype, T1.2.2). `onlyBuiltDependencies` explicitly approves esbuild. Root scripts fan out with `pnpm -r --if-present <script>`. |
 | Editor + ignore rules | `.editorconfig`, `.gitignore` | UTF-8/LF, 4-space C#, 2-space YAML/JSON, build/node/IDE output ignored. |
 | Code ownership | `.github/CODEOWNERS` | Every path maps to an owner; enable "Require review from Code Owners" in branch protection to enforce. |
 
@@ -76,6 +76,7 @@ pnpm --filter @radplan/contracts-client generate
   - `tests/contract/RadPlan.Server.ContractTests/RadPlan.Server.ContractTests.csproj` — server OpenAPI document vs committed snapshot, plus live problem/health payload conformance.
 - Contract artifacts: `src/Contracts/openapi/radplan-api-v1.json` (server-generated OpenAPI v1 snapshot) and `src/Contracts/RadPlan.Contracts.Client` (`@radplan/contracts-client`: generated `src/schema.d.ts`, `createRadPlanClient`, `toProblemError`, vitest suite).
 - Frontend app packages: `apps/web` (`@radplan/web`, T1.2.1) — React 19 + TypeScript + Vite shell with task routes, persistent safety context, keyboard/accessibility, en/zh-CN localization, fail-closed capability panel and 11 component/unit tests. See [docs/architecture/client-shell.md](../architecture/client-shell.md).
+- Desktop host: `apps/desktop` (`@radplan/desktop`, T1.2.2) — Tauri 2 connected-client prototype loading the same web `dist/`, least-privilege CSP/IPC, five host-contract tests and a cargo manifest check. Target-OS qualification and fallback decision are in [ADR-023](../adr/ADR-023-desktop-host-prototype.md).
 - Native code, connectors, deployment: directories only.
 
 ## Adding a new area or project
