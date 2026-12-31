@@ -13,14 +13,15 @@ const dockerfile = read("deployment/containers/server/Dockerfile");
 const smokeScript = read("deployment/containers/smoke-test.sh");
 const dockerignore = read(".dockerignore");
 
-test("CI workflow gates .NET, Node, container image and reproducibility", () => {
+test("CI workflow gates merge candidates through the shared gate runner", () => {
   assert.match(ciWorkflow, /^name: CI$/m);
-  assert.match(ciWorkflow, /^  dotnet:$/m);
-  assert.match(ciWorkflow, /^  node:$/m);
+  assert.match(ciWorkflow, /^  quality-gates:$/m);
   assert.match(ciWorkflow, /^  container:$/m);
   assert.match(ciWorkflow, /^  reproducibility:$/m);
-  assert.match(ciWorkflow, /dotnet build --no-restore -warnaserror/);
-  assert.match(ciWorkflow, /pnpm install --frozen-lockfile/);
+  assert.match(ciWorkflow, /node tools\/ci\/gates\.mjs run --changed-files/);
+  assert.match(ciWorkflow, /node tools\/ci\/gates\.mjs run --all --output artifacts\/gate-summary\.json/);
+  assert.match(ciWorkflow, /name: gate-summary/);
+  assert.match(ciWorkflow, /path: artifacts\/gate-summary\.json/);
   assert.match(ciWorkflow, /docker build --file deployment\/containers\/server\/Dockerfile/);
   assert.match(ciWorkflow, /deployment\/containers\/smoke-test\.sh/);
   assert.match(ciWorkflow, /node tools\/ci\/digest\.mjs apps\/web\/dist/);
@@ -42,6 +43,9 @@ test("release-candidate workflow runs on tags and manual dispatch with explicit 
   assert.match(releaseWorkflow, /^  assemble:$/m);
   assert.match(releaseWorkflow, /package-windows\.ps1/);
   assert.match(releaseWorkflow, /package-macos\.sh/);
+  assert.match(releaseWorkflow, /node tools\/ci\/gates\.mjs run --all --output artifacts\/gate-summary\.json/);
+  assert.match(releaseWorkflow, /artifacts\/gate-summary\.json/);
+  assert.match(releaseWorkflow, /downloaded\/gate-summary\.json/);
   assert.match(releaseWorkflow, /runs-on: \[self-hosted, windows, release-agent\]/);
   assert.match(releaseWorkflow, /runs-on: \[self-hosted, macos, release-agent\]/);
   assert.match(releaseWorkflow, /node tools\/ci\/build-metadata\.mjs/);

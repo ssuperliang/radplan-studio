@@ -1,6 +1,6 @@
 # CI/CD, Quality Gates and Release Evidence
 
-**Status:** Pipeline baseline implemented by T1.4.1 (2026-12-31, in review); gates, release artifacts, dataset governance and controlled promotion are extended by T1.4.2–T1.4.5.  
+**Status:** Pipeline baseline implemented by T1.4.1 (2026-12-31, in review); required gates, change-impact selection, skip guard and vulnerability scans implemented by T1.4.2 (2026-12-31, in review); release artifacts, dataset governance and controlled promotion are extended by T1.4.3–T1.4.5.  
 **Requirements:** AR-007; TPS-FR-165, 182, 186  
 **Decision:** [ADR-010](../adr/ADR-010-validated-release-pipeline.md) (accepted for F1.4)  
 **Related:** [feature entry review](../WorkItems/work-items/E1-platform-deployment-and-engineering-foundation/F1.4-ci-cd-quality-and-release-evidence/entry-review.md) · [versioning and upgrades](versioning-and-upgrades.md) · [installation packaging](../../deployment/desktop-installers/README.md) · [container deployments](../../deployment/containers/README.md)
@@ -18,8 +18,8 @@ RadPlan Studio separates **CI verification** from **release candidates** and fro
 
 | Workflow | Trigger | Purpose |
 |---|---|---|
-| [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml) | Push to `main`, pull requests | Merge gate: .NET build/tests with PostgreSQL, Node/TS build/typecheck/tests, server container image build + smoke, reproducible build comparison. |
-| [`.github/workflows/release-candidate.yml`](../../.github/workflows/release-candidate.yml) | Version tag `v*` or manual `workflow_dispatch` on `main` | Builds a release candidate, runs the same checks on Linux, optionally invokes signed desktop packaging on self-hosted release agents, and publishes `build-metadata.json` evidence. |
+| [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml) | Push to `main`, pull requests | Merge gate: required test gates through `tools/ci/gates.mjs` (change-impact selection on pull requests, full suite on `main`), server container image build + smoke, reproducible build comparison. |
+| [`.github/workflows/release-candidate.yml`](../../.github/workflows/release-candidate.yml) | Version tag `v*` or manual `workflow_dispatch` on `main` | Builds a release candidate, runs the same full required gate set on Linux, optionally invokes signed desktop packaging on self-hosted release agents, and publishes `build-metadata.json` plus `gate-summary.json` evidence. |
 
 Both workflows use `permissions: contents: read`, cancel superseded CI runs and do not request write tokens or OIDC release credentials. Release-candidate artifacts and evidence are retained for 7 days; durable release archives belong to T1.4.3/T1.4.5.
 
@@ -27,8 +27,7 @@ Both workflows use `permissions: contents: read`, cancel superseded CI runs and 
 
 | Job | Runner | Checks |
 |---|---|---|
-| `dotnet` | `ubuntu-latest` + PostgreSQL 16 service | Restore, `dotnet build --no-restore -warnaserror`, `dotnet test --no-build` with `RADPLAN_TEST_POSTGRES`. |
-| `node` | `ubuntu-latest` | `pnpm install --frozen-lockfile`, `pnpm build`, `pnpm typecheck`, `pnpm test` (contracts client, web, desktop, CI tooling — including every CI tool test in this repository). |
+| `quality-gates` | `ubuntu-latest` + PostgreSQL 16 service | Runs `node tools/ci/gates.mjs run` (pull requests: `--changed-files`, `main`: `--all`), which evaluates the required gate catalog including .NET build/tests with `RADPLAN_TEST_POSTGRES`, OpenAPI/generated-client drift, workspace install/build/typecheck/tests, NuGet/npm vulnerability scans and the skip guard. Uploads `gate-summary` even on failure. |
 | `container` | `ubuntu-latest` | `docker build` of `deployment/containers/server/Dockerfile`; liveness smoke against `/health/live` through `deployment/containers/smoke-test.sh`. |
 | `reproducibility` | `ubuntu-latest` | Builds the workspace twice and compares deterministic digests of `apps/web/dist`; publishes the server twice and compares deterministic digests of both publish trees. |
 
@@ -36,13 +35,108 @@ Both workflows use `permissions: contents: read`, cancel superseded CI runs and 
 
 | Job | Runner | Behaviour |
 |---|---|---|
-| `candidate` | `ubuntu-latest` + PostgreSQL 16 service | Resolves the candidate version (input → tag without `v` → `0.0.0-sha.<short>`), runs Release build with warnings as errors, full .NET/Node tests, publishes `artifacts/server-publish` and copies `apps/web/dist` to `artifacts/web-dist`, records tool versions, uploads `candidate-artifacts`. |
+| `candidate` | `ubuntu-latest` + PostgreSQL 16 service | Resolves the candidate version (input → tag without `v` → `0.0.0-sha.<short>`), runs the full required gate set via `node tools/ci/gates.mjs run --all` (identical to CI `main`), records tool versions, publishes `artifacts/server-publish`, copies `apps/web/dist` to `artifacts/web-dist` and uploads `candidate-artifacts` including `gate-summary.json`. |
 | `container` | `ubuntu-latest` | Builds the server image and runs the liveness smoke. |
 | `desktop-windows` | `[self-hosted, windows, release-agent]` | Runs only when manual dispatch sets `package_desktop=true`; invokes `deployment/desktop-installers/package-windows.ps1` with signing/secret inputs from repository secrets. The script fails closed when signing configuration is missing. Uploads `desktop-windows`. |
 | `desktop-macos` | `[self-hosted, macos, release-agent]` | Same gating; invokes `package-macos.sh <version> arm64` and uploads `desktop-macos`. |
-| `assemble` | `ubuntu-latest` | Runs when `candidate` succeeded (even if optional jobs failed/skipped). Downloads artifacts and writes `build-metadata.json` with per-job statuses, uploading it as `release-evidence`. |
+| `assemble` | `ubuntu-latest` | Runs when `candidate` succeeded (even if optional jobs failed/skipped). Downloads artifacts and writes `build-metadata.json` with per-job statuses, uploading it together with `gate-summary.json` as `release-evidence`. |
 
 Job results are mapped explicitly into build metadata: `success → executed`, `skipped → not_available` with a reason, `failure/cancelled → failed` with a reason. A skipped or unavailable job can never appear as a successful build.
+
+## Required test gates
+
+Implemented by `tools/ci/gates.mjs` (Node, no external dependencies); both CI and the release-candidate `candidate` job invoke the same runner. Gate ids are stable machine-readable names. `clinical-regression`, `performance-tests` and `ui-e2e` are registered as `not_available` with reasons; selecting such a suite fails the run instead of passing silently.
+
+| Gate id | Suite | Behaviour |
+|---|---|---|
+| `workspace-install` | `workspace` | `pnpm install --frozen-lockfile`. |
+| `dotnet-build` | `dotnet` | `dotnet build RadPlanStudio.slnx -c Release -warnaserror --nologo`. |
+| `dotnet-tests` | `dotnet` | `dotnet test RadPlanStudio.slnx -c Release --no-build -v minimal`; parses `Passed!/Failed!` summaries. Fails on non-zero exit, unparseable summary, or any failed test; skipped tests feed the skip guard. |
+| `openapi-drift` | `contracts` | Runs the OpenAPI snapshot contract test (`OpenApi_document_matches_committed_v1_snapshot`), regenerates the TypeScript client with `pnpm --filter @radplan/contracts-client generate`, compares `src/Contracts/RadPlan.Contracts.Client/src/schema.d.ts`, and always restores the committed file. Drift names the regeneration command and never rewrites the repository. |
+| `workspace-build` | `workspace` | `pnpm build`. |
+| `workspace-typecheck` | `workspace` | `pnpm typecheck`. |
+| `workspace-tests` | `workspace` | `pnpm test`; parses node:test TAP and Vitest summaries. Fails on non-zero exit, unparseable output, or reported failures. |
+| `vulnerability-scan` | `security` | `dotnet list RadPlanStudio.slnx package --vulnerable --include-transitive` and `pnpm audit --json`. Fails on any NuGet high/critical/unknown finding, npm high/critical count, scanner non-zero exit or malformed scanner output; credentials are not persisted and output tails contain no tokens. |
+| `skip-guard` | `quality` | Derived gate, always selected. When `CI` or `RADPLAN_TEST_POSTGRES` is set, any skipped test in a selected test gate, or a selected test gate whose summary cannot be parsed, fails the run. Locally without those variables skipped tests are allowed and recorded. |
+| `clinical-regression` | `clinical-regression` | `not_available` — clinical engines and approved golden datasets arrive with F2/F4 (dataset governance by T1.4.4). |
+| `performance-tests` | `performance` | `not_available` — performance budgets arrive with F4/F5. |
+| `ui-e2e` | `ui-e2e` | `not_available` — UI/desktop automation arrives with F3/F5. |
+
+Dependencies are pulled in automatically: selecting `dotnet-tests` or `openapi-drift` also selects `dotnet-build`, and workspace gates select `workspace-install`. Any failed gate, tool error, unparseable result, selected unavailable suite or skip-guard failure produces a non-zero exit and a `failureReasons` list naming each gate.
+
+### Change-impact selection (`tests/test-impact-map.json`)
+
+`selectGates` maps changed repository paths to suites through declarative rules (schema version 1):
+
+- `alwaysSuites` (`security`) run for every change set; `fullSuites` (`dotnet`, `contracts`, `workspace`, `security`) run for explicit `--all` and fail-safe fallbacks.
+- Suites map to gate ids; rules match path globs in order (all matching rules contribute):
+  - contracts/OpenAPI (`src/Contracts/**`) → `dotnet`, `contracts`, `workspace`
+  - .NET sources, tests, build props and solution files → `dotnet`, `contracts`
+  - web, desktop, generated client, CI tooling and package manifests → `workspace`
+  - workflows and deployment files → `dotnet`, `contracts`, `workspace`
+  - documentation (`docs/**`, `README.md`, root Markdown/config) → no extra suite beyond `alwaysSuites`
+  - native and connector paths → `dotnet`, `clinical-regression` (unavailable → fails)
+  - `tests/clinical-regression/**` → `clinical-regression`; `tests/performance/**` → `performance`; `tests/end-to-end/**` → `ui-e2e`
+- Unknown paths, or a missing/empty changed-file list, select `fullSuites` (`mode: unknown-path-fallback` or `all`) so new directories cannot bypass the merge gate.
+- The map is validated on load: unknown suites, empty suites/rules, invalid schema and unreadable JSON throw (fail closed).
+- Local reproduction:
+
+```bash
+node tools/ci/gates.mjs select --changed-files changed.txt   # prints the selection JSON
+node tools/ci/gates.mjs run --all --output artifacts/gate-summary.json
+node tools/ci/gates.mjs run --changed-files changed.txt --output artifacts/gate-summary.json
+```
+
+### Gate summary (`gate-summary.json`)
+
+Every run writes schema version 1 atomically (also on failure; the `gates` array below is abridged and always contains all catalog gates):
+
+```json
+{
+  "schemaVersion": 1,
+  "application": "RadPlan Studio",
+  "generatedAt": "2026-12-31T00:00:00.000Z",
+  "inputs": [
+    { "path": "tests/test-impact-map.json", "present": true, "size": 2457, "sha256": "…" },
+    { "path": "global.json", "present": true, "size": 111, "sha256": "…" },
+    { "path": "pnpm-lock.yaml", "present": true, "size": 84459, "sha256": "…" }
+  ],
+  "selection": {
+    "mode": "changed-files",
+    "reason": "Suites selected by tests/test-impact-map.json",
+    "changedFiles": ["apps/web/src/App.tsx"],
+    "matchedRules": ["workspace"],
+    "unmatchedFiles": [],
+    "selectedSuites": ["workspace", "security"],
+    "selectedGates": ["workspace-install", "workspace-build", "workspace-typecheck", "workspace-tests", "vulnerability-scan", "skip-guard"],
+    "selectedUnavailableGates": []
+  },
+  "overall": "passed",
+  "failureReasons": [],
+  "gates": [
+    { "id": "dotnet-build", "suite": "dotnet", "selected": false, "status": "skipped", "reason": "Not selected by the change-impact map for this change set" },
+    { "id": "workspace-build", "suite": "workspace", "selected": true, "status": "passed", "command": "pnpm build", "durationMs": 1234 }
+  ]
+}
+```
+
+- Every catalog gate appears exactly once with `status` in `passed | failed | skipped | not_available`; `overall` is `passed` only when no selected gate failed or was unavailable.
+- Failed gates carry `failureReason`, and command-based gates add `exitCode`, `details.outputTail` (tail-capped) and, for test/vulnerability gates, parsed `tests` or `findings` counts.
+- `inputs` records SHA-256 digests and sizes of the impact map and lockfiles actually present at run time (`present: false` when absent), tying the summary to the exact change-selection and dependency closure.
+- `validateGateSummary` rejects missing fields, malformed `inputs`, duplicate or unknown gate ids, inconsistent `overall`/`failureReasons`, and malformed counts. A missing or invalid summary is a failed piece of evidence for T1.4.3.
+- Local runs skip nothing silently: the skip guard is recorded with `enforced` and `skippedTests` so a local summary can never be confused with CI evidence.
+
+### Required checks for branch protection
+
+Repository branch protection on `main` must require these check runs from `.github/workflows/ci.yml` (the stable job ids and workflow display names are shown; configure the check-run names GitHub reports for the workflow):
+
+| Check (job id / name) | Workflow | Purpose |
+|---|---|---|
+| `quality-gates` / `Quality gates` | CI | Required gate catalog, impact-selected on pull requests and full on `main`; uploads `gate-summary`. |
+| `container` / `Server container image` | CI | Server image build + `/health/live` smoke. |
+| `reproducibility` / `Reproducible build check` | CI | Deterministic web bundle and server publish digests. |
+
+The `release-candidate.yml` jobs are release-approval gates, not pull-request checks, and must not be marked as required PR checks. Branch-protection settings remain repository administration owned by the repository owner; the workflow only produces the named checks.
 
 ## Reproducible builds
 
@@ -114,21 +208,23 @@ Jobs whose sources do not exist yet are recorded as `not_available` with an expl
 |---|---|---|
 | `native` | `not_available` — no native engine sources yet | F3/F4 |
 | `connectors` | `not_available` — directory placeholders only | F2.2/F2.3 |
-| `clinical-regression` | `not_available` — governance and suite wiring arrive with T1.4.2/T1.4.4; engines/datasets with F2/F4 | F1.4, F2, F4 |
+| `clinical-regression` | `not_available` — gate registration and impact-map routing exist (T1.4.2); dataset governance/synthetic fixtures arrive with T1.4.4; engines/golden datasets with F2/F4 | F1.4, F2, F4 |
 | `desktop-windows` / `desktop-macos` | `not_available` unless `package_desktop=true` and self-hosted release agents run | Release agents |
 
 When a later feature adds a job, it registers the job in the workflow, adds its artifact entries and updates this table in the same change. A required job that is missing or failed fails the candidate; it is never silently skipped.
 
-## Release gates (not claimed by T1.4.1)
+## Release gates not yet automated
 
 - Windows Authenticode signing, macOS signing/notarization/stapling and fresh-VM install on self-hosted release agents.
 - Production signing keys, HSM/KMS custody, container registry push and production OCI image signing.
-- Full gate catalog, skip guard, vulnerability scans and change-impact selection (T1.4.2); SBOM/provenance/checksum/release manifest and signing hooks (T1.4.3); dataset governance/synthetic fixtures (T1.4.4); controlled promotion and site qualification records (T1.4.5).
+- SBOM/provenance/checksum/release manifest and signing hooks (T1.4.3); dataset governance/synthetic fixtures and validation (T1.4.4); controlled promotion and site qualification records (T1.4.5).
 - Approved golden clinical datasets/tolerances (F2/F4), site acceptance/periodic checks (F5.5) and independent penetration/supply-chain audit (F5.4).
+- Branch-protection settings themselves: the required check names are documented above, but enabling them is repository administration owned by the repository owner.
 
 ## Tests and evidence
 
 - `tools/ci/tests/build-metadata.test.mjs` — file/tree digest independent recomputation; creation-order/path independence; metadata schema/validation; invalid input rejection; CLI success and fail-closed paths; digest CLI; symlink rejection.
-- `tools/ci/tests/pipeline-config.test.mjs` — CI/release workflow job presence, triggers, read-only permissions, placeholder declarations, desktop job gating/secrets, Dockerfile multi-stage/non-root/secret-free invariants and smoke script assertions.
-- `pnpm --filter @radplan/ci-tools test` runs both suites as part of `pnpm test` in CI.
-- Local verification (2026-12-31): tool tests pass; `bash -n deployment/containers/smoke-test.sh` passes; web build and server publish tree digests match across two builds; the runtime stage started non-root and passed the `/health/live` smoke using the published host artifact. A full `docker build` of the SDK build stage requires more Docker disk than this Linux workspace provides and is executed by CI (`ci.yml` `container` job).
+- `tools/ci/tests/gates.test.mjs` — impact-map validation and selection for docs, contracts, public API, workspace, native/connector, unknown-path fallback and `--all`; invalid map fail-closed; .NET/node/Vitest/audit parser fixtures; full gate run with generic + unavailable gates and input digests; malformed summary rejection; OpenAPI drift (mismatch and snapshot failure) leaves the schema restored; skip guard enforced vs local; unparseable test output fails; vulnerability blocking and malformed scanner failure; build failure diagnostics; CLI `select`.
+- `tools/ci/tests/pipeline-config.test.mjs` — CI/release workflow job presence, shared gate-runner invocation and gate-summary upload, triggers, read-only permissions, placeholder declarations, desktop job gating/secrets, Dockerfile multi-stage/non-root/secret-free invariants and smoke script assertions.
+- `pnpm --filter @radplan/ci-tools test` runs all three suites as part of `pnpm test` in CI.
+- Local verification (2026-12-31): tool tests pass (26 tests); `bash -n deployment/containers/smoke-test.sh` passes; web build and server publish tree digests match across two builds; the runtime stage started non-root and passed the `/health/live` smoke using the published host artifact. A full `docker build` of the SDK build stage requires more Docker disk than this Linux workspace provides and is executed by CI (`ci.yml` `container` job).

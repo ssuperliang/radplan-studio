@@ -1,10 +1,13 @@
 # Continuous integration for RadPlan Studio.
 #
-# Gates every push and pull request with the same checks the feature docs claim as evidence:
-# a clean .NET build (warnings are errors), the full .NET test suite, the Node/TypeScript
-# workspace (typecheck + build + tests) across the contracts client, web shell, desktop host
-# and CI tooling, the server container image (build + liveness smoke), and reproducible builds
-# of the web bundle and server publish output. Release-evidence assembly lives in
+# Merge gate for every push to main and pull request. The `quality-gates` job runs the
+# required gate catalog through tools/ci/gates.mjs: change-impact selection for pull requests
+# (tests/test-impact-map.json, full suite fallback for unknown paths), .NET build with
+# warnings-as-errors and PostgreSQL tests, OpenAPI/generated-client drift, workspace
+# install/build/typecheck/tests, dependency vulnerability scans and the skip guard. It always
+# writes `artifacts/gate-summary.json` and fails closed on any failed gate, unexpected skip,
+# unavailable required suite or tool error. The `container` and `reproducibility` jobs add
+# image build/smoke and deterministic-build checks. Release-evidence assembly lives in
 # release-candidate.yml; approach and trust boundaries are in docs/architecture/release-pipeline.md.
 name: CI
 
@@ -21,8 +24,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  dotnet:
-    name: .NET build and tests
+  quality-gates:
+    name: Quality gates
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -42,26 +45,13 @@ jobs:
       RADPLAN_TEST_POSTGRES: Host=localhost;Port=5432;Database=radplan_test;Username=radplan;Password=radplan
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Setup .NET SDK from global.json
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: "10.0.x"
-
-      - name: Restore
-        run: dotnet restore
-
-      - name: Build (warnings are errors)
-        run: dotnet build --no-restore -warnaserror
-
-      - name: Run unit, integration and contract tests
-        run: dotnet test --no-build -v minimal
-
-  node:
-    name: Node/TypeScript build and tests
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v4
@@ -73,19 +63,31 @@ jobs:
           node-version: 22
           cache: pnpm
 
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+      # Pull requests select gates from the changed paths; main always runs the full set.
+      # An empty changed-file list also falls back to the full set inside gates.mjs.
+      - name: Determine changed files
+        if: github.event_name == 'pull_request'
+        run: |
+          git diff --name-only "origin/${{ github.base_ref }}...HEAD" > "${RUNNER_TEMP}/changed-files.txt"
+          echo "Changed files:"
+          cat "${RUNNER_TEMP}/changed-files.txt"
 
-      # Build first: apps/web and apps/desktop typecheck and test against the generated
-      # contracts-client artifacts, so the workspace build must precede typecheck.
-      - name: Build
-        run: pnpm build
+      - name: Run required gates
+        run: |
+          if [ "${GITHUB_EVENT_NAME}" = "pull_request" ]; then
+            node tools/ci/gates.mjs run --changed-files "${RUNNER_TEMP}/changed-files.txt" --output artifacts/gate-summary.json
+          else
+            node tools/ci/gates.mjs run --all --output artifacts/gate-summary.json
+          fi
 
-      - name: Typecheck
-        run: pnpm typecheck
-
-      - name: Run workspace tests
-        run: pnpm test
+      - name: Upload gate summary
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gate-summary
+          path: artifacts/gate-summary.json
+          if-no-files-found: error
+          retention-days: 7
 
   container:
     name: Server container image
