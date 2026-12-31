@@ -3,15 +3,15 @@
 **Baseline:** backlog v1.0 / architecture v0.3  
 **Status vocabulary:** Ready, In progress, Review, Done, Blocked, Deferred.  
 **Initial state:** All work items Ready; no implementation completion is claimed.  
-**Last updated:** 2026-12-31 — F1.4 In progress: T1.4.1–T1.4.5 Review; F1.1–F1.3 Done.
+**Last updated:** 2026-12-31 — F1.4 Done: T1.4.1–T1.4.5 Done; F1.1–F1.4 Done.
 
 ## Rollup
 
 | Type | Total | Ready | In progress | Review | Done | Blocked | Deferred |
 |---|---:|---:|---:|---:|---:|---:|---:|
 | Epic | 5 | 4 | 1 | 0 | 0 | 0 | 0 |
-| Feature | 25 | 21 | 1 | 0 | 3 | 0 | 0 |
-| Task | 130 | 110 | 0 | 5 | 15 | 0 | 0 |
+| Feature | 25 | 21 | 0 | 0 | 4 | 0 | 0 |
+| Task | 130 | 110 | 0 | 0 | 20 | 0 | 0 |
 
 ## All epics and features
 
@@ -21,7 +21,7 @@
 | F1.1 | Feature | Monorepo and modular backend | Done | [F1.1](work-items/E1-platform-deployment-and-engineering-foundation/F1.1-monorepo-and-modular-backend/feature.md) |
 | F1.2 | Feature | Cross-platform client and one-click install | Done | [F1.2](work-items/E1-platform-deployment-and-engineering-foundation/F1.2-cross-platform-client-and-one-click-install/feature.md) |
 | F1.3 | Feature | Persistence, identity and security | Done | [F1.3](work-items/E1-platform-deployment-and-engineering-foundation/F1.3-persistence-identity-and-security/feature.md) |
-| F1.4 | Feature | CI/CD, quality and release evidence | In progress | [F1.4](work-items/E1-platform-deployment-and-engineering-foundation/F1.4-ci-cd-quality-and-release-evidence/feature.md) |
+| F1.4 | Feature | CI/CD, quality and release evidence | Done | [F1.4](work-items/E1-platform-deployment-and-engineering-foundation/F1.4-ci-cd-quality-and-release-evidence/feature.md) |
 | F1.5 | Feature | Observability, audit and operations | Ready | [F1.5](work-items/E1-platform-deployment-and-engineering-foundation/F1.5-observability-audit-and-operations/feature.md) |
 | E2 | Epic | Clinical Data, Interoperability and Workspace | Ready | [E2](work-items/E2-clinical-data-interoperability-and-workspace/epic.md) |
 | F2.1 | Feature | Canonical clinical graph and revision model | Ready | [F2.1](work-items/E2-clinical-data-interoperability-and-workspace/F2.1-canonical-clinical-graph-and-revision-model/feature.md) |

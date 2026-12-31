@@ -1,6 +1,6 @@
 # Clinical Test Dataset Governance
 
-**Status:** Framework, validator, registry index and synthetic PHI-free fixtures implemented by T1.4.4 (2026-12-31, in review). Real golden datasets and approved clinical tolerances remain release gates owned by F2/F4 and clinical validation.  
+**Status:** Framework, validator, registry index and synthetic PHI-free fixtures implemented by T1.4.4 (2026-12-31; F1.4 accepted as Done). Real golden datasets and approved clinical tolerances remain release gates owned by F2/F4 and clinical validation.  
 **Requirements:** TPS-FR-165, 182, 186  
 **Decision:** [ADR-010](../adr/ADR-010-validated-release-pipeline.md) (accepted for F1.4)  
 **Related:** [release pipeline](../architecture/release-pipeline.md) · [feature entry review](../WorkItems/work-items/E1-platform-deployment-and-engineering-foundation/F1.4-ci-cd-quality-and-release-evidence/entry-review.md) · [synthetic fixtures](../../tests/clinical-regression/README.md)

@@ -1,7 +1,7 @@
 # Feature F1.4: CI/CD, quality and release evidence
 
-**Status:** In progress  
-**Progress:** T1.4.1–T1.4.5 Review — CI/release-candidate workflows, build metadata, server container image and reproducibility checks implemented; required gate catalog, impact selection, skip guard and vulnerability scans implemented and wired into both workflows; dataset governance, validator and synthetic fixtures implemented; signed release evidence bundle/SBOMs/provenance/checksums/verifier implemented; controlled promotion state machine, separation of duties, hash-chained ledger, rollback and CI permission boundary implemented; awaiting F1.4 feature review  
+**Status:** Done  
+**Progress:** T1.4.1–T1.4.5 Done — all tasks implemented and accepted 2026-12-31 (CI/release-candidate pipelines, required gates and impact selection, dataset governance, digest-bound signed release evidence, controlled promotion workflow); review fixes merged in `58637f8`, `52f697d`, `f2fa14e`, `d966834`  
 **Epic:** E1  
 **Requirements:** TPS-FR-165,182,186  
 **Architecture baseline:** v0.3, proposed  
@@ -51,12 +51,14 @@ Completed 2026-12-31 before T1.4.1: see [entry-review.md](entry-review.md). ADR-
 
 ## Feature acceptance and evidence
 
-- All child tasks Done with evidence links and reviewed exceptions.
-- Feature-level integration and negative-path tests pass: tampered artifacts/manifests rejected; missing signing configuration fails closed and stays non-releasable; skipped tests fail CI gates; unknown changed paths select the full suite; dataset manifests missing provenance or claiming unapproved tolerances are rejected; promotion rejects skipped stages, self-approval, unsigned activation and tampered records; workflow definitions contain no path for CI to approve or activate.
-- Requirements, risk controls and architecture/interface traceability reviewed: TPS-FR-165/182/186 mapped to tasks and tests; ADR-010 and release-pipeline documentation updated; target-OS signing/notarization, production keys/registries, approved clinical datasets and site acceptance remain explicit release gates.
+- All child tasks Done with evidence links and reviewed exceptions. — T1.4.1–T1.4.5 are Done (approved by @ssuperliang, 2026-12-31); review fixes merged in `58637f8` (deterministic startup-validation test), `52f697d` (counts, assemble self-check and container digest binding), `f2fa14e` (task evidence counts and run records) and `d966834` (base image digest resolution).
+- Feature-level integration and negative-path tests pass: tampered artifacts/manifests rejected; missing signing configuration fails closed and stays non-releasable; skipped tests fail CI gates; unknown changed paths select the full suite; dataset manifests missing provenance or claiming unapproved tolerances are rejected; promotion rejects skipped stages, self-approval, unsigned activation and tampered records; workflow definitions contain no path for CI to approve or activate. — Measured 2026-12-31: `node --test tools/ci/tests/*.test.mjs` 56/56 (build metadata 8, gates 15, datasets 7, release 12, promotion 10, pipeline configuration 4); workspace 139 (CI tools 56, contracts client 19, web 38, desktop 26); .NET 160 with PostgreSQL and 0 skipped. Real runs: `ci.yml` [52905744456](https://github.com/ssuperliang/radplan-studio/actions/runs/52905744456) green on `d966834`; `release-candidate.yml` [52906023903](https://github.com/ssuperliang/radplan-studio/actions/runs/52906023903) succeeded end to end — container image digest recorded and bound into manifest/provenance/SBOM (`pkg:oci/radplan-server@sha256%3A7bad9707…`), the `verify-release.mjs release --json` self-check step passed, and the bundle stayed unsigned with `releaseReady: false`. Negative paths are enumerated in the task files, `docs/architecture/release-pipeline.md`, `deployment/release/README.md` and `docs/engineering/controlled-deployment.md`.
+- Requirements, risk controls and architecture/interface traceability reviewed: TPS-FR-165/182/186 mapped to tasks and tests; ADR-010 and release-pipeline documentation updated; target-OS signing/notarization, production keys/registries, approved clinical datasets and site acceptance remain explicit release gates. — TPS-FR-165/182/186 traced in T1.4.1–T1.4.5; ADR-010, `docs/architecture/release-pipeline.md`, `docs/engineering/test-dataset-governance.md` and `docs/engineering/controlled-deployment.md` updated; the CI permission boundary is asserted by `tools/ci/tests/promotion.test.mjs`; remaining release gates are recorded below and in [entry-review.md](entry-review.md).
+
+**Known limits carried as release gates:** Windows Authenticode/macOS notarization and fresh-VM install on target-OS agents; production signing keys/HSM/KMS custody and public-key rotation; `RADPLAN_RELEASE_PUBLIC_KEY` provisioning for the signed self-check; container registry push and production OCI image signing; approved golden clinical datasets and numerical tolerances (F2/F4); site acceptance/periodic checks and qualification content (F5.5); independent penetration/supply-chain audit (F5.4); branch-protection required-check activation; durable archival of release evidence beyond GitHub artifact retention; and SHA-pinning of GitHub Actions. None are claimed as done.
 
 ## Reviewer and approval
 
-- Owner: TBD
-- Engineering/clinical reviewers: TBD
-- Approval record: TBD
+- Owner: @ssuperliang
+- Engineering/clinical reviewers: @ssuperliang (engineering, 2026-12-31); clinical/physics review deferred to clinical deployment milestones (F4.1/F5.4)
+- Approval record: Accepted as Done on 2026-12-31 with the understanding that architecture, APIs and pipeline details are not final and will evolve; review fixes merged in `58637f8`, `52f697d`, `f2fa14e`, `d966834`. Target-OS signing/notarization, production keys/HSM/KMS and registry push, approved clinical datasets/tolerances, site acceptance (F5.5), independent audit and branch-protection activation remain tracked release gates. See [design change tolerance](../../../../engineering/design-change-tolerance.md).

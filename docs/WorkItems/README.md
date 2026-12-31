@@ -1,7 +1,7 @@
 # Modern TPS Work Items
 
 **Hierarchy:** 5 Epics → 25 Features → 130 Tasks.  
-**Status:** Items start `Ready`; live status and evidence live in `STATUS.csv` (current: F1.1 and T1.1.1–T1.1.5 Done, 2026-12-31).
+**Status:** Items start `Ready`; live status and evidence live in `STATUS.csv` (current: F1.1–F1.4 and T1.1.1–T1.4.5 Done, 2026-12-31).
 
 ## Layout
 

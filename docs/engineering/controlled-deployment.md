@@ -1,6 +1,6 @@
 # Controlled Deployment and Release Promotion
 
-**Status:** Implemented by T1.4.5 (2026-12-31, in review). Tooling and state machine live in
+**Status:** Implemented by T1.4.5 (2026-12-31; F1.4 accepted as Done). Tooling and state machine live in
 `deployment/release/promote.mjs`; tests in `tools/ci/tests/promotion.test.mjs`.
 **Requirements:** TPS-FR-165, TPS-FR-182, TPS-FR-186 — trace links via [ADR-010](../adr/ADR-010-validated-release-pipeline.md) and the [release pipeline](../architecture/release-pipeline.md).
 **Related:** [release pipeline](../architecture/release-pipeline.md) · [release tooling](../../deployment/release/README.md) · [versioning and upgrades](../architecture/versioning-and-upgrades.md) · [test dataset governance](test-dataset-governance.md)
