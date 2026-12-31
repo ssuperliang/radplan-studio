@@ -34,7 +34,7 @@ A successful connection test saves the profile and opens the workspace. A failed
 - Each failed check includes consequence/status, corrective action and, where available, a trace identifier.
 - Requests use an 8-second abort timeout; a timeout is presented as a network/retry condition distinct from certificate guidance.
 
-The connection diagnosis is advisory for site capabilities: blocked capabilities remain blocked and are displayed with their counts after a successful connection. Server/client version compatibility is enforced in T1.2.5.
+The connection diagnosis is advisory for site capabilities: blocked capabilities remain blocked and are displayed with their counts after a successful connection. Server/client version compatibility is enforced in T1.2.5 — see [version compatibility and upgrades](versioning-and-upgrades.md).
 
 ## Boundaries and follow-ups
 

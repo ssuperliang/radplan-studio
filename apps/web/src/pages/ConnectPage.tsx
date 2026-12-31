@@ -4,6 +4,8 @@ import { useConnection, useDemoMode } from "../connection/ConnectionContext";
 import { createProfile, loadStoredProfile, validateProfile } from "../connection/connection-profile";
 import { diagnoseConnection, type ConnectionDiagnosis } from "../connection/diagnostics";
 import { useLocalization } from "../app/localization";
+import { APP_VERSION } from "../app/version";
+import { DiagnosisList } from "../components/DiagnosisList";
 
 export function ConnectPage({ fetchImpl = globalThis.fetch }: { fetchImpl?: typeof globalThis.fetch }) {
   const { t } = useLocalization();
@@ -114,23 +116,9 @@ export function ConnectPage({ fetchImpl = globalThis.fetch }: { fetchImpl?: type
           </div>
         </form>
 
-        {diagnosis ? (
-          <section className="diagnosis" aria-labelledby="diagnosis-title" aria-live="polite">
-            <h2 id="diagnosis-title">{diagnosis.ok ? "Connection successful" : "Connection needs attention"}</h2>
-            <ol>
-              {diagnosis.checks.map((check) => (
-                <li key={check.id} className={`check-${check.status}`} data-check={check.id}>
-                  <strong>{check.status === "pass" ? "✓" : check.status === "fail" ? "✕" : "ⓘ"} {check.label}</strong>
-                  <p>{check.detail}</p>
-                  {check.remediation ? <p className="remediation"><strong>Fix:</strong> {check.remediation}</p> : null}
-                  {check.traceId ? <code>Trace: {check.traceId}</code> : null}
-                </li>
-              ))}
-            </ol>
-          </section>
-        ) : null}
+        {diagnosis ? <DiagnosisList diagnosis={diagnosis} /> : null}
 
-        <p className="connect-footnote">Single sign-on and credential entry are provided by the enterprise authentication task (T1.3.3). {t("context.readonly")} · RadPlan Studio 0.1.0</p>
+        <p className="connect-footnote">Single sign-on and credential entry are provided by the enterprise authentication task (T1.3.3). {t("context.readonly")} · RadPlan Studio {APP_VERSION}</p>
       </div>
     </main>
   );

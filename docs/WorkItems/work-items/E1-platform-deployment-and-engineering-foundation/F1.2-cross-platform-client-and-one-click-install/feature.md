@@ -1,7 +1,7 @@
 # Feature F1.2: Cross-platform client and one-click install
 
-**Status:** In progress  
-**Progress:** T1.2.1–T1.2.4 Review (implemented 2026-12-31); T1.2.5 Ready; feature-level review follows T1.2.5  
+**Status:** Review  
+**Progress:** T1.2.1–T1.2.5 Review — all tasks implemented 2026-12-31; awaiting feature-level review by @ssuperliang  
 **Epic:** E1  
 **Requirements:** AR-001/009; TPS-FR-168-178,165  
 **Architecture baseline:** v0.3, proposed
@@ -32,12 +32,14 @@ Deliver the capability **Cross-platform client and one-click install** through t
 
 ## Feature acceptance and evidence
 
-- All child tasks Done with evidence links and reviewed exceptions.
-- Feature-level integration and negative-path tests pass.
-- Requirements, risk controls and architecture/interface traceability reviewed.
+- All child tasks Done with evidence links and reviewed exceptions. — Five tasks are implemented and in `Review`; none marked Done before feature-level review.
+- Feature-level integration and negative-path tests pass. — Clean-clone JS workspace (contracts client 15 tests, web 31 tests, desktop 19 Node tests), all .NET suites (79 tests), typecheck and Vite production build pass. Negative paths: forbidden routes redirect to setup, incompatibility closes workspace, TLS never bypassed, unsigned/tampered packages and downgrades rejected, failed activation/rollback restores pointers, data stays byte-identical.
+- Requirements, risk controls and architecture/interface traceability reviewed. — AR-001/009 and TPS-FR-165,168–178 traced in task files, ADR-023, `client-shell.md`, `connection-setup.md`, `versioning-and-upgrades.md` and installer README.
+
+**Known limits for reviewers:** signed/notarized artifacts and fresh-VM installs require Windows/macOS release agents; native GPU qualification is an ADR-023 hard gate; background Tauri self-update wiring is release-pipeline work (T1.4.3/F5.5). These are stated in task evidence, not silently claimed.
 
 ## Reviewer and approval
 
-- Owner: TBD
-- Engineering/clinical reviewers: TBD
-- Approval record: TBD
+- Owner: @ssuperliang
+- Engineering/clinical reviewers: @ssuperliang (feature review pending); clinical/physics review deferred to clinical deployment milestones
+- Approval record: pending F1.2 feature-level review

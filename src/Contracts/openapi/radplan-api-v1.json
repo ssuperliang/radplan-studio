@@ -71,6 +71,26 @@
         }
       }
     },
+    "/api/v1/version": {
+      "get": {
+        "tags": [
+          "Version"
+        ],
+        "operationId": "GetVersion",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceVersion"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/capabilities": {
       "get": {
         "tags": [
@@ -333,6 +353,33 @@
           }
         },
         "description": "RFC 9457 problem response with a stable machine-readable code and a traceId for log/audit correlation."
+      },
+      "ServiceVersion": {
+        "required": [
+          "product",
+          "serverVersion",
+          "apiVersion",
+          "minimumClientVersion",
+          "minimumServerVersion"
+        ],
+        "type": "object",
+        "properties": {
+          "product": {
+            "type": "string"
+          },
+          "serverVersion": {
+            "type": "string"
+          },
+          "apiVersion": {
+            "type": "string"
+          },
+          "minimumClientVersion": {
+            "type": "string"
+          },
+          "minimumServerVersion": {
+            "type": "string"
+          }
+        }
       }
     },
     "parameters": {
@@ -360,6 +407,9 @@
   "tags": [
     {
       "name": "Health"
+    },
+    {
+      "name": "Version"
     },
     {
       "name": "Capabilities"

@@ -1,9 +1,11 @@
+import { evaluateCompatibility, type ServiceVersion } from "@radplan/contracts-client";
+import { APP_VERSION, EXPECTED_API_VERSION } from "../app/version";
 import { normalizeProxyUrl, normalizeServerUrl, type ConnectionProfile } from "./connection-profile";
 
 export type CheckStatus = "pass" | "fail" | "info";
 
 export interface DiagnosticCheck {
-  id: "address" | "proxy" | "network" | "tls" | "liveness" | "readiness" | "capabilities";
+  id: "address" | "proxy" | "network" | "tls" | "liveness" | "readiness" | "version" | "capabilities";
   label: string;
   status: CheckStatus;
   detail: string;
@@ -51,6 +53,7 @@ function failure(id: DiagnosticCheck["id"], label: string, detail: string, remed
 export async function diagnoseConnection(
   input: Pick<ConnectionProfile, "serverUrl" | "proxyUrl" | "mode">,
   fetchImpl: typeof globalThis.fetch = globalThis.fetch,
+  clientVersion = APP_VERSION,
 ): Promise<ConnectionDiagnosis> {
   const checks: DiagnosticCheck[] = [];
 
@@ -125,6 +128,47 @@ export async function diagnoseConnection(
       return { ok: false, checks };
     }
     checks.push({ id: "readiness", label: "Server readiness", status: "pass", detail: "Server is ready." });
+
+    const versionResponse = await fetchJson(`${origin}/api/v1/version`, fetchImpl, controller.signal);
+    const versionBody = versionResponse.body as Partial<ServiceVersion> | undefined;
+    if (
+      !versionResponse.response.ok ||
+      !versionBody ||
+      typeof versionBody.product !== "string" ||
+      typeof versionBody.serverVersion !== "string" ||
+      typeof versionBody.apiVersion !== "string" ||
+      typeof versionBody.minimumClientVersion !== "string" ||
+      typeof versionBody.minimumServerVersion !== "string"
+    ) {
+      checks.push(
+        failure(
+          "version",
+          "Client/server compatibility",
+          `The server version could not be read (HTTP ${versionResponse.response.status}).`,
+          "Upgrade the server to a release that exposes /api/v1/version, or install a client matching this server. Do not bypass version checking.",
+          traceIdOf(versionBody),
+        ),
+      );
+      return { ok: false, checks };
+    }
+    const compatibility = evaluateCompatibility(clientVersion, versionBody as ServiceVersion, EXPECTED_API_VERSION);
+    if (!compatibility.compatible) {
+      checks.push(
+        failure(
+          "version",
+          "Client/server compatibility",
+          compatibility.message ?? "The client and server versions are incompatible.",
+          compatibility.remediation ?? "Install a matching client/server release pair.",
+        ),
+      );
+      return { ok: false, checks };
+    }
+    checks.push({
+      id: "version",
+      label: "Client/server compatibility",
+      status: "pass",
+      detail: `Client ${clientVersion} · server ${versionBody.serverVersion} · API ${versionBody.apiVersion}.`,
+    });
 
     const capabilities = await fetchJson(`${origin}/api/v1/capabilities`, fetchImpl, controller.signal);
     const body = capabilities.body;

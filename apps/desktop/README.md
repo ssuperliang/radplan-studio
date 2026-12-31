@@ -24,3 +24,18 @@ pnpm --filter @radplan/desktop package   # signed packaging gates land in T1.2.3
 - `get_host_info` is a versioned, non-clinical IPC command. It exposes host/version/OS/architecture and `localBackend: not-installed`; it never carries patient data or credentials.
 
 The host choice is a qualified prototype decision, not final platform qualification. See the ADR and platform matrix before changing host technology.
+
+## Upgrade, rollback and repair
+
+The upgrade controller (`updater/update-controller.mjs`, exposed through `scripts/upgrade.mjs`) verifies release manifests/hashes, stages packages outside the active pointer, switches versions atomically with rollback on failure, recovers interrupted operations, and repairs corrupt active packages from a verified previous version. User data under `data/` is never modified.
+
+```bash
+node apps/desktop/scripts/upgrade.mjs status --root <install-root>
+node apps/desktop/scripts/upgrade.mjs stage --root <install-root> --version 0.2.0 \
+  --artifact <package> --manifest <package>.manifest.json --platform windows-x64
+node apps/desktop/scripts/upgrade.mjs activate --root <install-root> --version 0.2.0 --platform windows-x64
+node apps/desktop/scripts/upgrade.mjs rollback --root <install-root>
+node apps/desktop/scripts/upgrade.mjs repair --root <install-root>
+```
+
+See [version compatibility, upgrade, rollback and repair](../../docs/architecture/versioning-and-upgrades.md). Background self-update wiring and target-OS signed-update validation remain release-pipeline work (T1.4.3/F5.5).

@@ -4,6 +4,7 @@ using RadPlan.Server.Capabilities;
 using RadPlan.Server.Configuration;
 using RadPlan.Server.Health;
 using RadPlan.Server.OpenApi;
+using RadPlan.Server.Versioning;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -56,6 +57,7 @@ app.UseStatusCodePages();
 
 app.MapOpenApi();
 app.MapHealthEndpoints();
+app.MapVersionEndpoint();
 app.MapCapabilityEndpoints();
 
 app.Run();

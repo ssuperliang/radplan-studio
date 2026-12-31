@@ -15,3 +15,5 @@ export {
   type CapabilityOverview,
 } from "./capabilities.js";
 export type { components, operations, paths } from "./schema.js";
+export type { ServiceVersion } from "./version.js";
+export { evaluateCompatibility, type CompatibilityCode, type VersionCompatibility } from "./version.js";

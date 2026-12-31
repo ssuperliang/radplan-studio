@@ -44,6 +44,42 @@ public sealed class ServerHostTests : IClassFixture<WebApplicationFactory<Progra
     }
 
     [Fact]
+    public async Task Version_endpoint_reports_server_and_compatibility_contract()
+    {
+        using var client = _factory.CreateClient();
+
+        using var response = await client.GetAsync("/api/v1/version");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        using var json = await ReadJsonAsync(response);
+        Assert.Equal("RadPlan Studio", json.RootElement.GetProperty("product").GetString());
+        Assert.Equal("0.1.0", json.RootElement.GetProperty("serverVersion").GetString());
+        Assert.Equal("v1", json.RootElement.GetProperty("apiVersion").GetString());
+        Assert.Equal("0.1.0", json.RootElement.GetProperty("minimumClientVersion").GetString());
+        Assert.Equal("0.1.0", json.RootElement.GetProperty("minimumServerVersion").GetString());
+    }
+
+    [Fact]
+    public async Task Invalid_server_version_configuration_fails_startup()
+    {
+        using var factory = _factory.WithWebHostBuilder(builder =>
+            builder.ConfigureAppConfiguration((_, config) =>
+                config.AddInMemoryCollection(new Dictionary<string, string?>
+                {
+                    ["Server:Version"] = "not-a-version",
+                })));
+
+        var exception = await Record.ExceptionAsync(() =>
+        {
+            using var _ = factory.CreateClient();
+            return Task.CompletedTask;
+        });
+
+        Assert.NotNull(exception);
+        Assert.Contains("Version", FlattenMessages(exception), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Unknown_route_returns_problem_details_with_trace_id()
     {
         using var client = _factory.CreateClient();

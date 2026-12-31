@@ -8,6 +8,7 @@ import { PROFILE_STORAGE_KEY } from "../connection/connection-profile";
 import { LocalizationProvider } from "../app/localization";
 
 const overview = { siteId: "sample-site", siteName: "Sample site", region: "TEST", asOf: "2026-12-31", capabilities: [{ key: "modality.photon", enabled: true, blockers: [] }] };
+const version = { product: "RadPlan Studio", serverVersion: "0.1.0", apiVersion: "v1", minimumClientVersion: "0.1.0", minimumServerVersion: "0.1.0" };
 
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
@@ -39,6 +40,7 @@ describe("first-run connection wizard", () => {
     const fetchImpl = vi.fn<typeof globalThis.fetch>(async (input) => {
       const url = String(input);
       if (url.endsWith("/health/live") || url.endsWith("/health/ready")) return json({ status: "healthy" });
+      if (url.endsWith("/api/v1/version")) return json(version);
       if (url.endsWith("/api/v1/capabilities")) return json(overview);
       return new Response("", { status: 404 });
     });

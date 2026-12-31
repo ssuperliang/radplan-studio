@@ -63,6 +63,7 @@ public sealed class OpenApiContractTests : IClassFixture<WebApplicationFactory<P
         Assert.Contains("CapabilityOverview", schemas.Select(pair => pair.Key));
         Assert.Contains("CapabilityAvailability", schemas.Select(pair => pair.Key));
         Assert.Contains("CapabilityBlocker", schemas.Select(pair => pair.Key));
+        Assert.Contains("ServiceVersion", schemas.Select(pair => pair.Key));
         Assert.DoesNotContain("ProblemDetails", schemas.Select(pair => pair.Key));
 
         var parameters = document["components"]!["parameters"]!.AsObject();
@@ -74,6 +75,7 @@ public sealed class OpenApiContractTests : IClassFixture<WebApplicationFactory<P
         Assert.Contains("/health/ready", paths.Select(pair => pair.Key));
         Assert.Contains("/api/v1/capabilities", paths.Select(pair => pair.Key));
         Assert.Contains("/api/v1/capabilities/{capabilityKey}", paths.Select(pair => pair.Key));
+        Assert.Contains("/api/v1/version", paths.Select(pair => pair.Key));
     }
 
     [Fact]
@@ -135,6 +137,20 @@ public sealed class OpenApiContractTests : IClassFixture<WebApplicationFactory<P
                 AssertPropertiesMatchSchema(blocker!.AsObject(), schemas["CapabilityBlocker"]!);
             }
         }
+    }
+
+    [Fact]
+    public async Task Version_response_conforms_to_declared_schema()
+    {
+        using var client = _factory.CreateClient();
+        using var response = await client.GetAsync("/api/v1/version");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        var document = await LoadSnapshotAsync();
+        var schema = document["components"]!["schemas"]!["ServiceVersion"]!;
+        var payload = JsonNode.Parse(await response.Content.ReadAsStringAsync())!.AsObject();
+        AssertPropertiesMatchSchema(payload, schema);
+        Assert.Equal("v1", payload["apiVersion"]?.GetValue<string>());
     }
 
     [Fact]
