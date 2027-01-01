@@ -30,6 +30,10 @@
     <ProjectReference Include="..\..\src\BuildingBlocks\RadPlan.Security\RadPlan.Security.csproj" />
     <ProjectReference Include="..\..\src\Contracts\RadPlan.Contracts\RadPlan.Contracts.csproj" />
     <ProjectReference Include="..\..\connectors\dicom-common\RadPlan.Connectors.DicomCommon.csproj" />
+    <ProjectReference Include="..\..\connectors\dicom-folder\RadPlan.Connectors.DicomFolder.csproj" />
+    <ProjectReference Include="..\..\connectors\dimse\RadPlan.Connectors.Dimse.csproj" />
+    <ProjectReference Include="..\..\connectors\dicomweb\RadPlan.Connectors.DicomWeb.csproj" />
+    <ProjectReference Include="..\..\connectors\custom-api\RadPlan.Connectors.CustomApi.csproj" />
   </ItemGroup>
 
 </Project>

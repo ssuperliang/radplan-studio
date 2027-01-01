@@ -38,6 +38,12 @@ public static class RadPlanErrorCodes
 
     /// <summary>Staged import publish refused: flagged instances (unresolved references, conflicts, quarantine) remain non-releasable (F2.2 T2.2.4 red line).</summary>
     public const string ImportPublishRefused = "import_publish_refused";
+
+    /// <summary>Capability profile is pinned evidence and refuses silent refresh (F2.3 T2.3.3).</summary>
+    public const string CapabilityProfilePinned = "capability_profile_pinned";
+
+    /// <summary>Capability pre-flight refused the operation/SOP class/transfer syntax before transfer (F2.3 T2.3.3, TPS-FR-144).</summary>
+    public const string CapabilityOperationRefused = "interop.operation_unsupported";
     public const string UnsupportedMediaType = "unsupported_media_type";
     public const string RateLimited = "rate_limited";
     public const string InternalError = "internal_error";

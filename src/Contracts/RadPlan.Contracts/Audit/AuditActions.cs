@@ -74,6 +74,12 @@ public static class AuditActions
     /// <summary>A staged import publish was refused because flagged instances remain non-releasable (F2.2 T2.2.4 red line).</summary>
     public const string ImportPublishRefused = "import.publish_refused";
 
+    /// <summary>An interoperability capability profile was recorded/refreshed from connector declarations (F2.3 T2.3.3).</summary>
+    public const string InteropProfileRefreshed = "interop.profile_refreshed";
+
+    /// <summary>An interoperability capability pre-flight refused a transfer before it started (F2.3 T2.3.3).</summary>
+    public const string InteropCapabilityRefused = "interop.capability_refused";
+
     /// <summary>Every action slug in the taxonomy, for validation and documentation.</summary>
     public static IReadOnlyList<string> All { get; } =
     [
@@ -99,6 +105,8 @@ public static class AuditActions
         ImportResolutionRun,
         ImportPublished,
         ImportPublishRefused,
+        InteropProfileRefreshed,
+        InteropCapabilityRefused,
     ];
 
     /// <summary>Returns true when the slug is a known taxonomy member.</summary>

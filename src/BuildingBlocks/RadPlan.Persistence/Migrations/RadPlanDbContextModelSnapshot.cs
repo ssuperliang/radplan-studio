@@ -470,6 +470,102 @@ namespace RadPlan.Persistence.Migrations
                     b.ToTable("object_revisions", "patient");
                 });
 
+            modelBuilder.Entity("RadPlan.Persistence.Clinical.ConnectorCapabilityProfileRecord", b =>
+                {
+                    b.Property<Guid>("ProfileId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("profile_id");
+
+                    b.Property<string>("AdapterName")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("adapter_name");
+
+                    b.Property<string>("AdapterVersion")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("adapter_version");
+
+                    b.Property<bool>("Pinned")
+                        .HasColumnType("boolean")
+                        .HasColumnName("pinned");
+
+                    b.Property<string>("Protocols")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("protocols");
+
+                    b.Property<DateTimeOffset>("RecordedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("recorded_at");
+
+                    b.Property<string>("RecordedByIdentity")
+                        .IsRequired()
+                        .HasMaxLength(768)
+                        .HasColumnType("character varying(768)")
+                        .HasColumnName("recorded_by_identity");
+
+                    b.Property<string>("SdkVersion")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("sdk_version");
+
+                    b.Property<string>("SourceKind")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("source_kind");
+
+                    b.Property<string>("SourceLabel")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("source_label");
+
+                    b.Property<string>("SupportedSopClasses")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("supported_sop_classes");
+
+                    b.Property<string>("SupportedTransferSyntaxes")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("supported_transfer_syntaxes");
+
+                    b.Property<bool>("SupportsPush")
+                        .HasColumnType("boolean")
+                        .HasColumnName("supports_push");
+
+                    b.Property<bool>("SupportsQuery")
+                        .HasColumnType("boolean")
+                        .HasColumnName("supports_query");
+
+                    b.Property<bool>("SupportsRetrieve")
+                        .HasColumnType("boolean")
+                        .HasColumnName("supports_retrieve");
+
+                    b.Property<bool>("SupportsStore")
+                        .HasColumnType("boolean")
+                        .HasColumnName("supports_store");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("ProfileId");
+
+                    b.HasIndex("UpdatedAt");
+
+                    b.HasIndex("SourceKind", "SourceLabel")
+                        .IsUnique();
+
+                    b.ToTable("connector_capability_profiles", "imaging");
+                });
+
             modelBuilder.Entity("RadPlan.Persistence.Clinical.CourseRecord", b =>
                 {
                     b.Property<Guid>("CourseId")

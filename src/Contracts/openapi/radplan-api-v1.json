@@ -2006,6 +2006,89 @@
           }
         ]
       }
+    },
+    "/api/v1/interoperability/capability-profiles": {
+      "get": {
+        "tags": [
+          "RadPlan.Server"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/interoperability/capability-profiles/refresh": {
+      "post": {
+        "tags": [
+          "RadPlan.Server"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/RefreshProfileRequest"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/interoperability/capability-profiles/verify": {
+      "post": {
+        "tags": [
+          "RadPlan.Server"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/VerifyCapabilityRequest"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
     }
   },
   "components": {
@@ -3333,6 +3416,21 @@
           }
         }
       },
+      "RefreshProfileRequest": {
+        "required": [
+          "sourceKind",
+          "sourceLabel"
+        ],
+        "type": "object",
+        "properties": {
+          "sourceKind": {
+            "type": "string"
+          },
+          "sourceLabel": {
+            "type": "string"
+          }
+        }
+      },
       "SchemaSnapshot": {
         "required": [
           "configured",
@@ -3559,6 +3657,39 @@
             ]
           }
         }
+      },
+      "VerifyCapabilityRequest": {
+        "required": [
+          "sourceKind",
+          "sourceLabel",
+          "operation",
+          "sopClassUid",
+          "transferSyntaxUid"
+        ],
+        "type": "object",
+        "properties": {
+          "sourceKind": {
+            "type": "string"
+          },
+          "sourceLabel": {
+            "type": "string"
+          },
+          "operation": {
+            "type": "string"
+          },
+          "sopClassUid": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "transferSyntaxUid": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
       }
     },
     "parameters": {
@@ -3621,6 +3752,9 @@
     },
     {
       "name": "Import"
+    },
+    {
+      "name": "RadPlan.Server"
     }
   ]
 }

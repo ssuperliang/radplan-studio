@@ -58,6 +58,9 @@ public static class PersistenceServiceCollectionExtensions
         // preview → atomic publish. Stateless over the context factory, same as the F2.1 services.
         services.TryAddSingleton<ImportStagingService>();
         services.TryAddSingleton<ImportPublishService>();
+
+        // Interoperability contracts (F2.3): capability profile recording + pre-flight enforcement.
+        services.TryAddSingleton<ConnectorCapabilityProfileService>();
         return services;
     }
 }

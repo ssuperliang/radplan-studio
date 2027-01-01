@@ -64,6 +64,10 @@ public sealed class RadPlanDbContext : DbContext
 
     public DbSet<StagedInstanceRecord> StagedInstances => Set<StagedInstanceRecord>();
 
+    // Interoperability contracts (F2.3): machine-readable capability profiles per configured
+    // source endpoint, recorded before transfers and enforced pre-flight (TPS-FR-144).
+    public DbSet<ConnectorCapabilityProfileRecord> ConnectorCapabilityProfiles => Set<ConnectorCapabilityProfileRecord>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         ArgumentNullException.ThrowIfNull(modelBuilder);
@@ -500,6 +504,63 @@ public sealed class RadPlanDbContext : DbContext
                 .HasFilter("sop_instance_uid IS NOT NULL");
             entity.HasIndex(record => new { record.BatchId, record.ObjectState });
             entity.HasIndex(record => record.SopInstanceUid);
+        });
+
+        // Interoperability capability profiles (F2.3 T2.3.3). One row per configured source
+        // endpoint; list-valued fields serialise as JSON (same pattern as staging diagnostics).
+        modelBuilder.Entity<ConnectorCapabilityProfileRecord>(entity =>
+        {
+            entity.ToTable("connector_capability_profiles", ModuleSchemas.Imaging);
+            entity.HasKey(record => record.ProfileId);
+            entity.Property(record => record.ProfileId).HasColumnName("profile_id");
+            entity.Property(record => record.SourceKind).HasColumnName("source_kind").HasMaxLength(32).IsRequired();
+            entity.Property(record => record.SourceLabel).HasColumnName("source_label").HasMaxLength(256).IsRequired();
+            entity.Property(record => record.SdkVersion).HasColumnName("sdk_version").HasMaxLength(32).IsRequired();
+            entity.Property(record => record.AdapterName).HasColumnName("adapter_name").HasMaxLength(128).IsRequired();
+            entity.Property(record => record.AdapterVersion).HasColumnName("adapter_version").HasMaxLength(32).IsRequired();
+            entity.Property(record => record.SupportsQuery).HasColumnName("supports_query").IsRequired();
+            entity.Property(record => record.SupportsRetrieve).HasColumnName("supports_retrieve").IsRequired();
+            entity.Property(record => record.SupportsStore).HasColumnName("supports_store").IsRequired();
+            entity.Property(record => record.SupportsPush).HasColumnName("supports_push").IsRequired();
+            entity.Property(record => record.SupportedSopClasses)
+                .HasColumnName("supported_sop_classes")
+                .HasConversion(
+                    values => JsonSerializer.Serialize(values, StagingJsonOptions),
+                    json => string.IsNullOrWhiteSpace(json)
+                        ? new List<string>()
+                        : JsonSerializer.Deserialize<List<string>>(json, StagingJsonOptions) ?? new List<string>(),
+                    new ValueComparer<List<string>>(
+                        (left, right) => left!.SequenceEqual(right!),
+                        values => values.Aggregate(0, (hash, value) => hash ^ value.GetHashCode()),
+                        values => values.ToList()));
+            entity.Property(record => record.SupportedTransferSyntaxes)
+                .HasColumnName("supported_transfer_syntaxes")
+                .HasConversion(
+                    values => JsonSerializer.Serialize(values, StagingJsonOptions),
+                    json => string.IsNullOrWhiteSpace(json)
+                        ? new List<string>()
+                        : JsonSerializer.Deserialize<List<string>>(json, StagingJsonOptions) ?? new List<string>(),
+                    new ValueComparer<List<string>>(
+                        (left, right) => left!.SequenceEqual(right!),
+                        values => values.Aggregate(0, (hash, value) => hash ^ value.GetHashCode()),
+                        values => values.ToList()));
+            entity.Property(record => record.Protocols)
+                .HasColumnName("protocols")
+                .HasConversion(
+                    values => JsonSerializer.Serialize(values, StagingJsonOptions),
+                    json => string.IsNullOrWhiteSpace(json)
+                        ? new List<string>()
+                        : JsonSerializer.Deserialize<List<string>>(json, StagingJsonOptions) ?? new List<string>(),
+                    new ValueComparer<List<string>>(
+                        (left, right) => left!.SequenceEqual(right!),
+                        values => values.Aggregate(0, (hash, value) => hash ^ value.GetHashCode()),
+                        values => values.ToList()));
+            entity.Property(record => record.Pinned).HasColumnName("pinned").IsRequired();
+            entity.Property(record => record.RecordedByIdentity).HasColumnName("recorded_by_identity").HasMaxLength(768).IsRequired();
+            entity.Property(record => record.RecordedAt).HasColumnName("recorded_at").IsRequired();
+            entity.Property(record => record.UpdatedAt).HasColumnName("updated_at").IsRequired();
+            entity.HasIndex(record => new { record.SourceKind, record.SourceLabel }).IsUnique();
+            entity.HasIndex(record => record.UpdatedAt);
         });
     }
 }

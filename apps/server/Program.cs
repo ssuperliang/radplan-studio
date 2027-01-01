@@ -1,3 +1,4 @@
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using System.Diagnostics;
 using RadPlan.Artifacts;
@@ -14,6 +15,7 @@ using RadPlan.Server.Configuration;
 using RadPlan.Server.Diagnostics;
 using RadPlan.Server.Health;
 using RadPlan.Server.Import;
+using RadPlan.Server.Interoperability;
 using RadPlan.Server.Logging;
 using RadPlan.Server.Telemetry;
 using RadPlan.Server.OpenApi;
@@ -76,6 +78,14 @@ builder.Services.AddOpenApi(RadPlanOpenApiDocument.DocumentName, options =>
 // The readiness check reports Healthy with configured=false when no database is configured, and
 // fails closed when a configured database is unreachable or holds an incompatible schema.
 builder.Services.AddPersistence(builder.Configuration);
+
+// Interoperability sources (F2.3): configured connectors wired behind the unified port (ADR-012
+// rule 4) plus the capability-profile service registry. Sources are optional; deployments bind
+// Interop:Sources (kind/label/options per endpoint; secrets via configuration, never logged).
+builder.Services.AddHttpClient("InteropSource");
+builder.Services.Configure<List<InteropConnectorRegistry.ConfiguredSource>>(
+    builder.Configuration.GetSection("Interop:Sources"));
+builder.Services.AddSingleton<InteropConnectorRegistry>();
 
 // Immutable content-addressed artifact store (F1.3). Filesystem is the local default; production
 // deployments select the S3-compatible backend via Artifacts configuration.
@@ -183,6 +193,7 @@ if (telemetryOptions.Prometheus.Enabled)
 app.MapArtifactEndpoints();
 app.MapClinicalEndpoints();
 app.MapImportEndpoints();
+app.MapInteropEndpoints();
 
 app.Run();
 
