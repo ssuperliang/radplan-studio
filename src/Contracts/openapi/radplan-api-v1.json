@@ -2141,6 +2141,185 @@
         ]
       }
     },
+    "/api/v1/explorer/patients/{patientId}/objects/{objectId}": {
+      "get": {
+        "tags": [
+          "Explorer"
+        ],
+        "operationId": "GetExplorerObject",
+        "parameters": [
+          {
+            "name": "patientId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "objectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExplorerObjectView"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/explorer/patients/{patientId}/objects/{objectId}/revisions/{revisionId}": {
+      "get": {
+        "tags": [
+          "Explorer"
+        ],
+        "operationId": "GetExplorerObjectRevision",
+        "parameters": [
+          {
+            "name": "patientId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "objectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "revisionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExplorerObjectView"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
     "/api/v1/interoperability/capability-profiles": {
       "get": {
         "tags": [
@@ -3245,6 +3424,55 @@
           }
         }
       },
+      "ExplorerObjectView": {
+        "required": [
+          "patient",
+          "object",
+          "relations",
+          "revision",
+          "requestedRevisionId",
+          "isHistorical",
+          "resolvedFrom"
+        ],
+        "type": "object",
+        "properties": {
+          "patient": {
+            "$ref": "#/components/schemas/ExplorerPatient"
+          },
+          "object": {
+            "$ref": "#/components/schemas/ExplorerObject"
+          },
+          "relations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExplorerRelation"
+            }
+          },
+          "revision": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ExplorerRevision"
+              }
+            ]
+          },
+          "requestedRevisionId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "isHistorical": {
+            "type": "boolean"
+          },
+          "resolvedFrom": {
+            "type": "string"
+          }
+        }
+      },
       "ExplorerPatient": {
         "required": [
           "patientId",
@@ -3296,6 +3524,51 @@
           }
         }
       },
+      "ExplorerProvenanceEntry": {
+        "required": [
+          "provenanceId",
+          "entryType",
+          "externalReference",
+          "referencedRevisionId",
+          "artifactSha256",
+          "detail"
+        ],
+        "type": "object",
+        "properties": {
+          "provenanceId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "entryType": {
+            "type": "string"
+          },
+          "externalReference": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "referencedRevisionId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "artifactSha256": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "detail": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "ExplorerRelation": {
         "required": [
           "referenceId",
@@ -3327,6 +3600,60 @@
           },
           "validationState": {
             "type": "string"
+          }
+        }
+      },
+      "ExplorerRevision": {
+        "required": [
+          "revisionId",
+          "objectId",
+          "revisionNo",
+          "status",
+          "contentHash",
+          "provenanceManifestHash",
+          "revisionToken",
+          "createdAt",
+          "provenance"
+        ],
+        "type": "object",
+        "properties": {
+          "revisionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "objectId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "revisionNo": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "status": {
+            "type": "string"
+          },
+          "contentHash": {
+            "type": "string"
+          },
+          "provenanceManifestHash": {
+            "type": "string"
+          },
+          "revisionToken": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "provenance": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExplorerProvenanceEntry"
+            }
           }
         }
       },

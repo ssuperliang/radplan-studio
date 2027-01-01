@@ -95,3 +95,45 @@ public sealed record PatientExplorerView(
     IReadOnlyList<ExplorerObject> Objects,
     IReadOnlyList<ExplorerRelation> Relations,
     IReadOnlyList<Guid> UnfiledObjectIds);
+
+/// <summary>One provenance manifest entry of the resolved revision (wire vocabulary).</summary>
+public sealed record ExplorerProvenanceEntry(
+    Guid ProvenanceId,
+    string EntryType,
+    string? ExternalReference,
+    Guid? ReferencedRevisionId,
+    string? ArtifactSha256,
+    string? Detail);
+
+/// <summary>
+/// Exact clinical revision resolved for an object deep link (F2.4 T2.4.2). Identity, hashes,
+/// token and provenance are read from the immutable revision record; no clinical content is
+/// approximated by the navigation view.
+/// </summary>
+public sealed record ExplorerRevision(
+    Guid RevisionId,
+    Guid ObjectId,
+    int RevisionNo,
+    string Status,
+    string ContentHash,
+    string ProvenanceManifestHash,
+    string RevisionToken,
+    DateTimeOffset CreatedAt,
+    IReadOnlyList<ExplorerProvenanceEntry> Provenance);
+
+/// <summary>
+/// Object-centric deep-link resolution: the object scoped to the requested patient, its touching
+/// relations and the resolved revision. <see cref="ResolvedFrom"/> is <c>exact</c> when the link
+/// pinned a revision, <c>latest</c> when no revision was pinned, or <c>none</c> when the object
+/// has no revision yet. <see cref="IsHistorical"/> is true when an exact non-latest revision was
+/// pinned. Unknown patients, objects outside the patient and revisions outside the object are
+/// reported as not found rather than silently re-targeted.
+/// </summary>
+public sealed record ExplorerObjectView(
+    ExplorerPatient Patient,
+    ExplorerObject Object,
+    IReadOnlyList<ExplorerRelation> Relations,
+    ExplorerRevision? Revision,
+    Guid? RequestedRevisionId,
+    bool IsHistorical,
+    string ResolvedFrom);

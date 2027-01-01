@@ -1,18 +1,16 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import {
-  createRadPlanClient,
   RadPlanApiError,
   toProblemError,
   type RadPlanClient,
   type components,
 } from "@radplan/contracts-client";
 import { useLocalization } from "../app/localization";
-import { useAccessToken } from "../auth/AccessTokenContext";
-import { PermissionProvider, RequirePermission } from "../auth/PermissionContext";
+import { displayForObjectKind, objectPath, openActionKeyForKind, revisionPath } from "../app/object-routes";
+import { ClinicalSessionGate } from "../auth/ClinicalSessionGate";
 import { DiagnosticNotice } from "./DiagnosticNotice";
 
-type SessionInfo = components["schemas"]["SessionInfo"];
 type ExplorerPatient = components["schemas"]["ExplorerPatient"];
 type PatientExplorerView = components["schemas"]["PatientExplorerView"];
 type ExplorerIdentifier = components["schemas"]["ExplorerIdentifier"];
@@ -30,22 +28,16 @@ interface PatientExplorerPanelProps {
   /** Bearer token; falls back to the shared {@link AccessTokenProvider} token. */
   accessToken?: string;
   fetch?: typeof globalThis.fetch;
-  /** Optional patient preselected when the explorer opens (T2.4.2 deep-link entry). */
+  /** Optional patient preselected when the explorer opens (for example from a deep link). */
   initialPatientId?: string;
 }
-
-type SessionState =
-  | { kind: "anonymous" }
-  | { kind: "loading" }
-  | { kind: "ready"; session: SessionInfo }
-  | { kind: "error"; traceId?: string };
 
 /**
  * Patient/course explorer (F2.4 T2.4.1). Renders the server-side navigation projection: every
  * study, multiple series, RTSS, plans, dose, relation badges and actionable warnings, with
- * direct links to each object's revision. Similar patients stay distinguishable by identifier,
- * birth date and internal identifier. Fail-closed: no token ⇒ no request; server-issued
- * `patient.read` gates the whole panel.
+ * direct open actions per supported display pointing at the object's exact revision route.
+ * Similar patients stay distinguishable by identifier, birth date and internal identifier.
+ * Fail-closed: no token means no request; server-issued `patient.read` gates the panel.
  */
 export function PatientExplorerPanel({
   serverUrl = "",
@@ -54,72 +46,16 @@ export function PatientExplorerPanel({
   initialPatientId,
 }: PatientExplorerPanelProps) {
   const { t } = useLocalization();
-  const contextToken = useAccessToken();
-  const token = (accessToken ?? contextToken)?.trim() ?? "";
-  const [attempt, setAttempt] = useState(0);
-  const [state, setState] = useState<SessionState>({ kind: token ? "loading" : "anonymous" });
-
-  const client = useMemo(
-    () =>
-      createRadPlanClient({
-        baseUrl: serverUrl,
-        fetch,
-        headers: { Authorization: `Bearer ${token}` },
-      }),
-    [fetch, serverUrl, token],
-  );
-
-  useEffect(() => {
-    if (!token) {
-      setState({ kind: "anonymous" });
-      return;
-    }
-
-    const controller = new AbortController();
-    const load = async () => {
-      setState({ kind: "loading" });
-      try {
-        const response = await client.GET("/api/v1/session", { signal: controller.signal });
-        if (response.data) {
-          setState({ kind: "ready", session: response.data });
-          return;
-        }
-        setState({ kind: "error", traceId: toProblemError(response.response, response.error).problem.traceId });
-      } catch (error) {
-        if (controller.signal.aborted) return;
-        setState({ kind: "error", traceId: error instanceof RadPlanApiError ? error.problem.traceId : undefined });
-      }
-    };
-
-    void load();
-    return () => controller.abort();
-  }, [attempt, client, token]);
-
-  if (state.kind === "anonymous") {
-    return <p data-testid="explorer-sign-in-required">{t("explorer.signInRequired")}</p>;
-  }
-  if (state.kind === "loading") {
-    return <p role="status">{t("explorer.loading")}</p>;
-  }
-  if (state.kind === "error") {
-    return (
-      <DiagnosticNotice
-        title={t("session.errorTitle")}
-        consequence={t("session.errorConsequence")}
-        action={t("session.errorAction")}
-        traceId={state.traceId}
-        onRetry={() => setAttempt((value) => value + 1)}
-        retryLabel={t("common.retry")}
-      />
-    );
-  }
-
   return (
-    <PermissionProvider session={state.session}>
-      <RequirePermission permission={PATIENT_READ}>
-        <ExplorerBrowser client={client} initialPatientId={initialPatientId} />
-      </RequirePermission>
-    </PermissionProvider>
+    <ClinicalSessionGate
+      serverUrl={serverUrl}
+      accessToken={accessToken}
+      fetch={fetch}
+      permissions={[PATIENT_READ]}
+      signInTestId="explorer-sign-in-required"
+    >
+      {(client) => <ExplorerBrowser client={client} initialPatientId={initialPatientId} />}
+    </ClinicalSessionGate>
   );
 }
 
@@ -411,9 +347,10 @@ function ExplorerObjectCard({
   incoming: ExplorerRelation[];
 }) {
   const { t } = useLocalization();
+  const display = displayForObjectKind(object.kind);
   const openPath = object.latestRevisionId
-    ? `/patients/${patientId}/objects/${object.objectId}/revisions/${object.latestRevisionId}`
-    : `/patients/${patientId}/objects/${object.objectId}`;
+    ? revisionPath(patientId, object.objectId, object.latestRevisionId)
+    : objectPath(patientId, object.objectId);
   const warnings: ExplorerWarning[] = object.warnings;
   return (
     <div className="explorer-object-card" data-testid={`explorer-object-${object.objectId}`}>
@@ -465,7 +402,9 @@ function ExplorerObjectCard({
         </ul>
       ) : null}
       {object.latestRevisionId ? (
-        <Link to={openPath}>{t("explorer.openObject")}</Link>
+        <Link to={openPath} data-display={display}>
+          {t(openActionKeyForKind(object.kind))}
+        </Link>
       ) : (
         <span>{t("explorer.noRevisionToOpen")}</span>
       )}

@@ -270,6 +270,87 @@ public sealed class PatientExplorerService
             objects.Where(row => !attachedObjectIds.Contains(row.ObjectId)).Select(row => row.ObjectId).ToList());
     }
 
+    /// <summary>
+    /// Resolves an object-centric deep link (F2.4 T2.4.2): the object must belong to the requested
+    /// patient, and a pinned revision must belong to that object. An exact pinned revision is
+    /// restored as-is (including historical approved revisions); a link without a revision resolves
+    /// the latest revision, or reports <c>none</c> when the object has no revision yet.
+    /// </summary>
+    public async Task<ExplorerObjectView> GetObjectAsync(
+        Guid patientId,
+        Guid objectId,
+        Guid? revisionId = null,
+        CancellationToken cancellationToken = default)
+    {
+        var explorer = await GetPatientExplorerAsync(patientId, cancellationToken).ConfigureAwait(false);
+        var explorerObject = explorer.Objects.SingleOrDefault(row => row.ObjectId == objectId)
+            ?? throw new ClinicalNotFoundException(
+                $"Object {objectId} is not part of patient {patientId}; the link is stale or refers to another patient.");
+
+        var relations = explorer.Relations
+            .Where(row => row.SourceObjectId == objectId || row.TargetObjectId == objectId)
+            .ToList();
+
+        ExplorerRevision? resolved = null;
+        var resolvedFrom = "none";
+        var isHistorical = false;
+        var targetRevisionId = revisionId ?? explorerObject.LatestRevisionId;
+        if (targetRevisionId is { } target)
+        {
+            await using var context = await _contextFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
+            var record = await context.ClinicalRevisions
+                .AsNoTracking()
+                .SingleOrDefaultAsync(row => row.RevisionId == target, cancellationToken)
+                .ConfigureAwait(false);
+            if (record is null)
+            {
+                throw new ClinicalNotFoundException(
+                    $"Revision {target} does not exist; the link is stale or the revision was never created.");
+            }
+            if (record.ObjectId != objectId)
+            {
+                throw new ClinicalNotFoundException(
+                    $"Revision {target} does not belong to object {objectId}; the link is stale or was altered.");
+            }
+
+            var provenance = await context.RevisionProvenance
+                .AsNoTracking()
+                .Where(row => row.RevisionId == target)
+                .OrderBy(row => row.ProvenanceNo)
+                .ToListAsync(cancellationToken)
+                .ConfigureAwait(false);
+            resolved = new ExplorerRevision(
+                record.RevisionId,
+                record.ObjectId,
+                record.RevisionNo,
+                ToWireRevisionStatus(record.Status),
+                record.ContentHash,
+                record.ProvenanceManifestHash,
+                record.RevisionToken,
+                record.CreatedAt,
+                provenance.Select(entry => new ExplorerProvenanceEntry(
+                    entry.ProvenanceId,
+                    ToWireProvenanceEntryType(entry.EntryType),
+                    entry.ExternalReference,
+                    entry.ReferencedRevisionId,
+                    entry.ArtifactSha256,
+                    entry.Detail)).ToList());
+            resolvedFrom = revisionId is not null ? "exact" : "latest";
+            isHistorical = revisionId is not null
+                && explorerObject.LatestRevisionId is { } latestId
+                && latestId != revisionId;
+        }
+
+        return new ExplorerObjectView(
+            explorer.Patient,
+            explorerObject,
+            relations,
+            resolved,
+            revisionId,
+            isHistorical,
+            resolvedFrom);
+    }
+
     private async Task<IReadOnlyList<ExplorerPatient>> BuildPatientSummariesAsync(
         RadPlanDbContext context,
         IReadOnlyList<PatientRecord> patients,
@@ -395,13 +476,26 @@ public sealed class PatientExplorerService
             : null;
     }
 
-    private static string ToWireRevisionStatus(ClinicalRevisionRecord? latest) => latest?.Status switch
+    private static string ToWireRevisionStatus(ClinicalRevisionRecord? latest) =>
+        latest is null ? "none" : ToWireRevisionStatus(latest.Status);
+
+    private static string ToWireRevisionStatus(ClinicalRevisionStatus status) => status switch
     {
-        null => "none",
         ClinicalRevisionStatus.Draft => "draft",
         ClinicalRevisionStatus.InReview => "in_review",
         ClinicalRevisionStatus.Approved => "approved",
-        _ => latest.Status.ToString().ToLowerInvariant(),
+        _ => status.ToString().ToLowerInvariant(),
+    };
+
+    private static string ToWireProvenanceEntryType(ClinicalProvenanceEntryType entryType) => entryType switch
+    {
+        ClinicalProvenanceEntryType.DicomInstance => "dicom_instance",
+        ClinicalProvenanceEntryType.ClinicalRevision => "clinical_revision",
+        ClinicalProvenanceEntryType.Artifact => "artifact",
+        ClinicalProvenanceEntryType.Algorithm => "algorithm",
+        ClinicalProvenanceEntryType.SchemaVersion => "schema_version",
+        ClinicalProvenanceEntryType.UnsupportedFeature => "unsupported_feature",
+        _ => entryType.ToString().ToLowerInvariant(),
     };
 
     private static IReadOnlyList<ExplorerWarning> BuildWarnings(

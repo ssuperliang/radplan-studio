@@ -110,6 +110,8 @@ public sealed class OpenApiContractTests : IClassFixture<WebApplicationFactory<P
         Assert.Contains("/api/v1/interoperability/outbound-transfers/{id}/reconcile", paths.Select(pair => pair.Key));
         Assert.Contains("/api/v1/explorer/patients", paths.Select(pair => pair.Key));
         Assert.Contains("/api/v1/explorer/patients/{patientId}", paths.Select(pair => pair.Key));
+        Assert.Contains("/api/v1/explorer/patients/{patientId}/objects/{objectId}", paths.Select(pair => pair.Key));
+        Assert.Contains("/api/v1/explorer/patients/{patientId}/objects/{objectId}/revisions/{revisionId}", paths.Select(pair => pair.Key));
 
         // Conditional clinical writes declare the mandatory If-Match header (F2.1 T2.1.5).
         var contentUpdate = paths["/api/v1/clinical/revisions/{revisionId}/content"]!["put"]!;
@@ -199,6 +201,8 @@ public sealed class OpenApiContractTests : IClassFixture<WebApplicationFactory<P
             "/api/v1/interoperability/outbound-transfers/{id}/reconcile",
             "/api/v1/explorer/patients",
             "/api/v1/explorer/patients/{patientId}",
+            "/api/v1/explorer/patients/{patientId}/objects/{objectId}",
+            "/api/v1/explorer/patients/{patientId}/objects/{objectId}/revisions/{revisionId}",
         };
         var seen = new HashSet<string>(StringComparer.Ordinal);
 

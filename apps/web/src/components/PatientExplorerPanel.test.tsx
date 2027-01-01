@@ -206,16 +206,19 @@ describe("PatientExplorerPanel", () => {
     expect(within(ctCard).getByText(/Revision v1/)).toBeInTheDocument();
     expect(within(ctCard).getByText(/Source: folder/)).toBeInTheDocument();
     expect(within(ctCard).getByText(/PlanUsesStructureSet/)).toBeInTheDocument();
-    expect(within(ctCard).getByRole("link", { name: "Open object" })).toHaveAttribute(
+    const imageAction = within(ctCard).getByRole("link", { name: "Open image display" });
+    expect(imageAction).toHaveAttribute(
       "href",
       `/patients/${patients[0]!.patientId}/objects/${ctObject.objectId}/revisions/${ctObject.latestRevisionId}`,
     );
+    expect(imageAction).toHaveAttribute("data-display", "image");
 
     const planCard = screen.getByTestId(`explorer-object-${planObject.objectId}`);
     expect(within(planCard).getByText(/Revision state: approved/)).toBeInTheDocument();
     expect(within(planCard).getByText(/Revision v3/)).toBeInTheDocument();
     expect(within(planCard).getByText(/explorer\.unresolved_reference/)).toBeInTheDocument();
     expect(within(planCard).getByText(/PlanUsesStructureSet/)).toBeInTheDocument();
+    expect(within(planCard).getByRole("link", { name: "Open plan display" })).toHaveAttribute("data-display", "plan");
     expect(String((fetch.mock.calls[0]![0] as Request).headers.get("Authorization"))).toBe("Bearer token-123");
 
     await user.click(within(list).getByText(patients[1]!.patientId).closest("button")!);

@@ -1,3 +1,4 @@
+import { useSearchParams } from "react-router-dom";
 import { useLocalization } from "../app/localization";
 import { PatientExplorerPanel } from "../components/PatientExplorerPanel";
 import { useConnection } from "../connection/ConnectionContext";
@@ -6,7 +7,9 @@ import { useConnection } from "../connection/ConnectionContext";
 export function PatientsPage() {
   const { t } = useLocalization();
   const { profile } = useConnection();
+  const [searchParams] = useSearchParams();
   const serverUrl = profile?.serverUrl ?? import.meta.env.VITE_RADPLAN_SERVER_URL ?? "";
+  const initialPatientId = searchParams.get("patient") ?? undefined;
   return (
     <div className="page-stack">
       <section className="page-heading">
@@ -15,7 +18,7 @@ export function PatientsPage() {
         <p>{t("patients.subtitle")}</p>
       </section>
       <section className="content-card" aria-label={t("patients.explorerLabel")}>
-        <PatientExplorerPanel serverUrl={serverUrl} />
+        <PatientExplorerPanel serverUrl={serverUrl} initialPatientId={initialPatientId} />
       </section>
     </div>
   );

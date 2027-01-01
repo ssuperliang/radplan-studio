@@ -204,6 +204,71 @@ public sealed class PatientExplorerServiceTests
         Assert.Contains(planObject, view.UnfiledObjectIds);
     }
 
+    [Fact]
+    public async Task Object_resolution_restores_exact_revision_and_rejects_mismatched_links()
+    {
+        await using var database = await PostgresTestDatabase.CreateAsync();
+        if (!database.IsAvailable) return;
+
+        using var provider = BuildProvider(database.ConnectionString);
+        await ApplyMigrationsAsync(provider);
+        var identity = provider.GetRequiredService<PatientIdentityService>();
+        var graph = provider.GetRequiredService<ClinicalGraphService>();
+        var revisions = provider.GetRequiredService<ClinicalRevisionService>();
+        var explorer = provider.GetRequiredService<PatientExplorerService>();
+
+        var patientA = (await identity.RegisterPatientAsync(Actor, "HOSP-A", "MRN-300")).PatientId!.Value;
+        var patientB = (await identity.RegisterPatientAsync(Actor, "HOSP-B", "MRN-301")).PatientId!.Value;
+        var plan = (await graph.RegisterObjectAsync(Actor, patientA, ClinicalObjectKind.Plan, "Plan A")).ObjectId;
+        var other = (await graph.RegisterObjectAsync(Actor, patientA, ClinicalObjectKind.Plan, "Plan B")).ObjectId;
+
+        var rev1 = await revisions.CreateDraftAsync(Actor, plan, new string('1', 64), [ClinicalTestSupport.SchemaMarker()]);
+        await revisions.ApproveAsync(Actor, rev1.RevisionId, "approved v1");
+        var rev2 = await revisions.CreateDraftAsync(Actor, plan, new string('2', 64), [ClinicalTestSupport.SchemaMarker()]);
+        var otherRev = await revisions.CreateDraftAsync(Actor, other, new string('3', 64), [ClinicalTestSupport.SchemaMarker()]);
+
+        // Deep link pinned to the historical approved revision: restored as-is, not promoted to latest.
+        var pinned = await explorer.GetObjectAsync(patientA, plan, rev1.RevisionId);
+        Assert.Equal("exact", pinned.ResolvedFrom);
+        Assert.True(pinned.IsHistorical);
+        Assert.Equal(rev1.RevisionId, pinned.RequestedRevisionId);
+        Assert.Equal(rev1.RevisionId, pinned.Revision!.RevisionId);
+        Assert.Equal(1, pinned.Revision.RevisionNo);
+        Assert.Equal("approved", pinned.Revision.Status);
+        Assert.Equal(new string('1', 64), pinned.Revision.ContentHash);
+        Assert.Equal(rev1.RevisionToken, pinned.Revision.RevisionToken);
+        Assert.Contains(pinned.Revision.Provenance, entry => entry.EntryType == "schema_version");
+        Assert.Equal(rev2.RevisionId, pinned.Object.LatestRevisionId);
+        Assert.Equal(2, pinned.Object.LatestRevisionNo);
+        Assert.Equal("draft", pinned.Object.ApprovalState);
+        Assert.Equal(rev1.RevisionId, pinned.Object.CurrentApprovedRevisionId);
+        Assert.Equal(2, pinned.Object.RevisionCount);
+
+        // Pinned latest revision and unpinned link both resolve revision 2.
+        var pinnedLatest = await explorer.GetObjectAsync(patientA, plan, rev2.RevisionId);
+        Assert.Equal("exact", pinnedLatest.ResolvedFrom);
+        Assert.False(pinnedLatest.IsHistorical);
+        Assert.Equal(2, pinnedLatest.Revision!.RevisionNo);
+        var unpinned = await explorer.GetObjectAsync(patientA, plan);
+        Assert.Equal("latest", unpinned.ResolvedFrom);
+        Assert.False(unpinned.IsHistorical);
+        Assert.Null(unpinned.RequestedRevisionId);
+        Assert.Equal(rev2.RevisionId, unpinned.Revision!.RevisionId);
+
+        // Object with no revision yet resolves to "none" instead of inventing a revision.
+        var bare = (await graph.RegisterObjectAsync(Actor, patientA, ClinicalObjectKind.Dose, "Dose uncaptured")).ObjectId;
+        var noRevision = await explorer.GetObjectAsync(patientA, bare);
+        Assert.Equal("none", noRevision.ResolvedFrom);
+        Assert.Null(noRevision.Revision);
+        Assert.Contains(noRevision.Object.Warnings, warning => warning.Code == "explorer.missing_revision");
+
+        // Cross-patient, cross-object and unknown revision links fail closed.
+        await Assert.ThrowsAsync<ClinicalNotFoundException>(() => explorer.GetObjectAsync(patientB, plan));
+        await Assert.ThrowsAsync<ClinicalNotFoundException>(() => explorer.GetObjectAsync(patientA, plan, otherRev.RevisionId));
+        await Assert.ThrowsAsync<ClinicalNotFoundException>(() => explorer.GetObjectAsync(patientA, plan, Guid.NewGuid()));
+        await Assert.ThrowsAsync<ClinicalNotFoundException>(() => explorer.GetObjectAsync(Guid.NewGuid(), plan));
+    }
+
     private static ServiceProvider BuildProvider(string connectionString)
     {
         var configuration = new ConfigurationBuilder()

@@ -468,6 +468,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/explorer/patients/{patientId}/objects/{objectId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetExplorerObject"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/explorer/patients/{patientId}/objects/{objectId}/revisions/{revisionId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetExplorerObjectRevision"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/interoperability/capability-profiles": {
         parameters: {
             query?: never;
@@ -963,6 +995,16 @@ export interface components {
             frameOfReferenceUid: null | string;
             warnings: components["schemas"]["ExplorerWarning"][];
         };
+        ExplorerObjectView: {
+            patient: components["schemas"]["ExplorerPatient"];
+            object: components["schemas"]["ExplorerObject"];
+            relations: components["schemas"]["ExplorerRelation"][];
+            revision: null | components["schemas"]["ExplorerRevision"];
+            /** Format: uuid */
+            requestedRevisionId: null | string;
+            isHistorical: boolean;
+            resolvedFrom: string;
+        };
         ExplorerPatient: {
             /** Format: uuid */
             patientId: string;
@@ -972,6 +1014,16 @@ export interface components {
             sex: null | string;
             status: string;
             identifiers: components["schemas"]["ExplorerIdentifier"][];
+        };
+        ExplorerProvenanceEntry: {
+            /** Format: uuid */
+            provenanceId: string;
+            entryType: string;
+            externalReference: null | string;
+            /** Format: uuid */
+            referencedRevisionId: null | string;
+            artifactSha256: null | string;
+            detail: null | string;
         };
         ExplorerRelation: {
             /** Format: uuid */
@@ -983,6 +1035,21 @@ export interface components {
             relationType: string;
             role: string;
             validationState: string;
+        };
+        ExplorerRevision: {
+            /** Format: uuid */
+            revisionId: string;
+            /** Format: uuid */
+            objectId: string;
+            /** Format: int32 */
+            revisionNo: number | string;
+            status: string;
+            contentHash: string;
+            provenanceManifestHash: string;
+            revisionToken: string;
+            /** Format: date-time */
+            createdAt: string;
+            provenance: components["schemas"]["ExplorerProvenanceEntry"][];
         };
         ExplorerSeries: {
             /** Format: uuid */
@@ -2877,6 +2944,125 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PatientExplorerView"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    GetExplorerObject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                patientId: string;
+                objectId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExplorerObjectView"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    GetExplorerObjectRevision: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                patientId: string;
+                objectId: string;
+                revisionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExplorerObjectView"];
                 };
             };
             /** @description Unauthorized */

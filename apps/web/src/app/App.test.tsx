@@ -111,6 +111,17 @@ describe("shared application shell", () => {
     expect(screen.getByRole("button", { name: "Retry compatibility check" })).toBeInTheDocument();
   });
 
+  it("routes the patient explorer and object deep links to fail-closed clinical views", async () => {
+    const first = renderAt("/patients?patient=11111111-1111-4111-8111-111111111111");
+    expect(await screen.findByTestId("explorer-sign-in-required")).toBeInTheDocument();
+    first.unmount();
+
+    renderAt(
+      "/patients/11111111-1111-4111-8111-111111111111/objects/aaaa1111-1111-4111-8111-111111111111/revisions/dddd1111-1111-4111-8111-111111111111",
+    );
+    expect(await screen.findByTestId("object-sign-in-required")).toBeInTheDocument();
+  });
+
   it("does not open the workspace when the compatibility request fails", async () => {
     vi.stubGlobal("fetch", vi.fn<typeof globalThis.fetch>().mockRejectedValue(new TypeError("offline")));
     renderAt("/plan");
