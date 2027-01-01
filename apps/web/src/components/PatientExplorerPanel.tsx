@@ -239,6 +239,9 @@ function PatientExplorerViewPanel({ client, patientId }: { client: RadPlanClient
         <p>
           {view.patient.status} · <code>{view.patient.patientId}</code>
         </p>
+        <p>
+          <Link to={`/patients/${view.patient.patientId}/workspace`}>{t("multiview.openWorkspace")}</Link>
+        </p>
       </header>
 
       <section aria-label={t("explorer.coursesHeading")}>

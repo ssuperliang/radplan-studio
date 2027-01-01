@@ -116,10 +116,14 @@ describe("shared application shell", () => {
     expect(await screen.findByTestId("explorer-sign-in-required")).toBeInTheDocument();
     first.unmount();
 
-    renderAt(
+    const second = renderAt(
       "/patients/11111111-1111-4111-8111-111111111111/objects/aaaa1111-1111-4111-8111-111111111111/revisions/dddd1111-1111-4111-8111-111111111111",
     );
     expect(await screen.findByTestId("object-sign-in-required")).toBeInTheDocument();
+    second.unmount();
+
+    renderAt("/patients/11111111-1111-4111-8111-111111111111/workspace");
+    expect(await screen.findByTestId("multiview-sign-in-required")).toBeInTheDocument();
   });
 
   it("does not open the workspace when the compatibility request fails", async () => {
