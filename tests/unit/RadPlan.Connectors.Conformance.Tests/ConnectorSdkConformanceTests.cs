@@ -1,5 +1,6 @@
 namespace RadPlan.Connectors.Conformance.Tests;
 
+using RadPlan.Connectors.CustomApi;
 using RadPlan.Connectors.DicomFolder;
 using RadPlan.Connectors.DicomWeb;
 using RadPlan.Connectors.Dimse;
@@ -34,6 +35,9 @@ public sealed class ConnectorSdkConformanceTests
             (new FolderSourceConnector(new DicomFolderOptions { RootPath = "/nonexistent-for-conformance" }), SourceKind.Folder),
             (new DimseSourceConnector(new DimseConnectorOptions()), SourceKind.Dimse),
             (new DicomWebSourceConnector(new DicomWebConnectorOptions(), new HttpClient()), SourceKind.DicomWeb),
+            (new CustomApiSourceConnector(
+                new CustomApiConnectorOptions { BaseUrl = "https://conformance.invalid/api/v1" },
+                new HttpClient()), SourceKind.CustomApi),
         };
 
         foreach (var (connector, kind) in adapters)

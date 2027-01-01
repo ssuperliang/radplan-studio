@@ -97,10 +97,12 @@ public sealed class CustomApiSourceConnector : ISourceConnector
         }
         catch (OperationCanceledException)
         {
+            RecordAudit("Status", operationId, "Failed");
             throw;
         }
         catch (Exception ex)
         {
+            RecordAudit("Status", operationId, "Failed");
             _logger.LogWarning(
                 "Custom API status check failed against {BaseUrl}: {ExceptionType}",
                 _options.BaseUrl, ex.GetType().Name);
@@ -215,8 +217,18 @@ public sealed class CustomApiSourceConnector : ISourceConnector
         using var response = await SendAsync(httpRequest, cancellationToken).ConfigureAwait(false);
         var json = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
 
-        var manifests = JsonSerializer.Deserialize<List<CustomApiObjectManifest>>(json, ManifestJsonOptions)
+        List<CustomApiObjectManifest> manifests;
+        try
+        {
+            manifests = JsonSerializer.Deserialize<List<CustomApiObjectManifest>>(json, ManifestJsonOptions)
                         ?? throw new ConnectorFailureException("Custom API object list was empty or not a JSON array.");
+        }
+        catch (JsonException exception)
+        {
+            throw new ConnectorFailureException(
+                "Custom API object list response is not a valid manifest array.", exception);
+        }
+
         return manifests
             .Select(manifest => MapManifest(manifest, sourceLocation: null, bytes: [], verifyChecksum: false, cancellationToken: cancellationToken))
             .ToList();
@@ -232,9 +244,27 @@ public sealed class CustomApiSourceConnector : ISourceConnector
 
         using var response = await SendAsync(httpRequest, cancellationToken).ConfigureAwait(false);
         var json = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
-        var manifest = JsonSerializer.Deserialize<CustomApiObjectManifest>(json, ManifestJsonOptions)
+        CustomApiObjectManifest manifest;
+        try
+        {
+            manifest = JsonSerializer.Deserialize<CustomApiObjectManifest>(json, ManifestJsonOptions)
                        ?? throw new ConnectorFailureException(
                            $"Custom API manifest for object {sopInstanceUid} could not be parsed.");
+        }
+        catch (JsonException exception)
+        {
+            throw new ConnectorFailureException(
+                $"Custom API manifest for object {sopInstanceUid} is not valid JSON.", exception);
+        }
+
+        // Wrong-object substitution guard: the manifest served for /objects/{uid} must describe
+        // that same object. A mismatched manifest is refused, never mapped under the requested id.
+        if (!string.IsNullOrWhiteSpace(manifest.SopInstanceUid)
+            && !string.Equals(manifest.SopInstanceUid.Trim(), sopInstanceUid, StringComparison.Ordinal))
+        {
+            throw new ConnectorFailureException(
+                $"Custom API manifest for object {sopInstanceUid} describes a different SOP Instance UID; refusing the substitution.");
+        }
 
         var (bytes, location) = await ResolvePayloadAsync(manifest, cancellationToken).ConfigureAwait(false);
         var header = MapManifest(manifest, sourceLocation: location, bytes: bytes, cancellationToken: cancellationToken);
@@ -278,6 +308,17 @@ public sealed class CustomApiSourceConnector : ISourceConnector
         var httpRequest = new HttpRequestMessage(HttpMethod.Get, payloadUri);
         ApplyAuth(httpRequest);
         using var response = await SendAsync(httpRequest, cancellationToken).ConfigureAwait(false);
+
+        // Defence in depth against redirect-based SSRF: even if the transport followed a redirect,
+        // the payload is only accepted when the resolved response still came from the base origin.
+        var finalUri = response.RequestMessage?.RequestUri;
+        if (finalUri is not null
+            && (finalUri.Scheme != _baseUri.Scheme || finalUri.Host != _baseUri.Host || finalUri.Port != _baseUri.Port))
+        {
+            throw new ConnectorFailureException(
+                "Custom API payload fetch left the configured base origin after a redirect; refusing the payload.");
+        }
+
         var bytes = await response.Content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);
         return (bytes, payloadUri.AbsoluteUri);
     }
@@ -297,12 +338,21 @@ public sealed class CustomApiSourceConnector : ISourceConnector
     private async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        timeoutCts.CancelAfter(TimeSpan.FromSeconds(_options.RequestTimeoutSeconds));
+        timeoutCts.CancelAfter(TimeSpan.FromSeconds(Math.Max(1, _options.RequestTimeoutSeconds)));
 
         HttpResponseMessage response;
         try
         {
-            response = await _httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeoutCts.Token).ConfigureAwait(false);
+            // ResponseContentRead: the configured timeout covers the WHOLE exchange including the
+            // response body, so a remote that sends headers then stalls the body is still bounded.
+            response = await _httpClient.SendAsync(request, HttpCompletionOption.ResponseContentRead, timeoutCts.Token).ConfigureAwait(false);
+        }
+        catch (HttpRequestException exception) when (exception.InnerException is System.Security.Authentication.AuthenticationException)
+        {
+            // Certificate validation failures are terminal configuration/security faults, not
+            // transient network blips: surface a typed authentication error and never retry.
+            throw new ConnectorAuthenticationException(
+                "Custom API TLS certificate validation failed; refusing the insecure connection.", exception);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {

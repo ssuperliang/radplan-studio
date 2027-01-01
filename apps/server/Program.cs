@@ -82,7 +82,10 @@ builder.Services.AddPersistence(builder.Configuration);
 // Interoperability sources (F2.3): configured connectors wired behind the unified port (ADR-012
 // rule 4) plus the capability-profile service registry. Sources are optional; deployments bind
 // Interop:Sources (kind/label/options per endpoint; secrets via configuration, never logged).
-builder.Services.AddHttpClient("InteropSource");
+// Connector HTTP client: redirects are disabled so a configured endpoint can never bounce an
+// authenticated request (or a manifest contentUrl fetch) to another origin (SSRF containment).
+builder.Services.AddHttpClient("InteropSource")
+    .ConfigurePrimaryHttpMessageHandler(() => new System.Net.Http.SocketsHttpHandler { AllowAutoRedirect = false });
 builder.Services.Configure<List<InteropConnectorRegistry.ConfiguredSource>>(
     builder.Configuration.GetSection("Interop:Sources"));
 builder.Services.AddSingleton<InteropConnectorRegistry>();

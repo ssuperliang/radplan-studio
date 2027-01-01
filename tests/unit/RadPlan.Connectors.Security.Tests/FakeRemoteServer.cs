@@ -16,7 +16,7 @@ using RadPlan.Modules.Interoperability.Contracts.Connectors;
 public sealed class FakeRemoteServer : HttpMessageHandler
 {
     private readonly Dictionary<string, object> _objects = new(StringComparer.Ordinal);
-    private readonly List<HttpResponseMessage> _sequence = [];
+    private readonly List<HttpStatusCode> _stormStatuses = [];
     private readonly Dictionary<string, HttpResponseMessage> _overrides = new(StringComparer.Ordinal);
     private readonly Queue<TaskCompletionSource> _releaseGates = [];
     private readonly List<HttpRequestMessage> _requests = [];
@@ -26,8 +26,15 @@ public sealed class FakeRemoteServer : HttpMessageHandler
 
     public IReadOnlyList<HttpRequestMessage> Requests => _requests;
 
-    /// <summary>Forces the next <paramref name="count"/> responses (or forever, when looping).</summary>
-    public void EnqueuePersistent(HttpResponseMessage response) => _sequence.Add(response);
+    /// <summary>
+    /// Persistent hostile response status recycled forever. A fresh response message is minted per
+    /// attempt because the connector disposes each response it consumes.
+    /// </summary>
+    public void EnqueuePersistent(HttpResponseMessage response)
+    {
+        _stormStatuses.Add(response.StatusCode);
+        response.Dispose();
+    }
 
     public void OverrideResponse(string pathSuffix, HttpResponseMessage response) => _overrides[pathSuffix] = response;
 
@@ -53,11 +60,10 @@ public sealed class FakeRemoteServer : HttpMessageHandler
             await gate.Task.WaitAsync(cancellationToken);
         }
 
-        if (_sequence.Count > 0)
+        if (_stormStatuses.Count > 0)
         {
-            // Persistent storm: recycle the queued hostile responses forever.
-            var response = _sequence[_requests.Count % _sequence.Count];
-            return response;
+            // Persistent storm: recycle the queued hostile statuses forever (fresh message each time).
+            return new HttpResponseMessage(_stormStatuses[_requests.Count % _stormStatuses.Count]);
         }
 
         var path = request.RequestUri!.AbsolutePath;

@@ -71,7 +71,10 @@ public sealed class ConnectorSecurityContainmentTests
         var connector = new CustomApiSourceConnector(
             Options(maxRetries: 0), new HttpClient(server), audit: audit);
 
-        await Assert.ThrowsAnyAsync<JsonException>(() => ConsumeAsync(connector));
+        // Containment: the malformed body is a typed connector failure (wrapping the parse error),
+        // never a raw JsonException escaping the boundary as data.
+        var failure = await Assert.ThrowsAsync<ConnectorFailureException>(() => ConsumeAsync(connector));
+        Assert.IsType<JsonException>(failure.InnerException);
 
         // The malformed response never reaches the pipeline as data; the attempt is audited.
         Assert.Contains(audit.Events, e => e.Operation == "Discover" && e.Outcome == "Failed");

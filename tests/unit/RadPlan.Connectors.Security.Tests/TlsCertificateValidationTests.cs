@@ -24,19 +24,19 @@ public sealed class TlsCertificateValidationTests
     {
         using var server = await SelfSignedHttpsServer.StartAsync();
         var connector = new CustomApiSourceConnector(
-            Options($"https://127.0.0.1:{server.Port}/api/v1"),
+            Options($"https://127.0.0.1:{server.Port}/api/v1", maxRetries: 3),
             new HttpClient(new HttpClientHandler())); // default validation, nothing disabled
 
-        // The certificate failure is contained as a typed ConnectorException — never a raw crash
-        // leaking out of the connector boundary, and never an accepted insecure connection.
-        var failure = await Assert.ThrowsAnyAsync<ConnectorException>(() => connector.FetchAsync(new DicomFetchRequest(
+        // The certificate failure is contained as a typed authentication failure — never a raw
+        // crash leaking out of the connector boundary, and never an accepted insecure connection.
+        var failure = await Assert.ThrowsAsync<ConnectorAuthenticationException>(() => connector.FetchAsync(new DicomFetchRequest(
             "1.2.826.0.1.3680043.8.498.1", "1.2.826.0.1.3680043.8.498.2", "1.2.826.0.1.3680043.8.498.3")));
+        var inner = Assert.IsType<HttpRequestException>(failure.InnerException);
+        Assert.IsType<AuthenticationException>(inner.InnerException);
 
-        var inner = Flatten(failure);
-        Assert.True(inner is AuthenticationException
-                or HttpRequestException { InnerException: AuthenticationException }
-                or HttpRequestException { InnerException: null and not null },
-            $"Expected a TLS validation failure, got: {failure.GetType().Name} / {inner?.GetType().Name}");
+        // A rejected certificate is terminal: even with retries configured the connector attempts
+        // the connection exactly once (no retry storm against an untrusted endpoint).
+        Assert.Equal(1, server.HandshakeCount);
     }
 
     [Fact]
@@ -61,24 +61,13 @@ public sealed class TlsCertificateValidationTests
         Assert.True(server.HandshakeCount >= 1);
     }
 
-    private static CustomApiConnectorOptions Options(string baseUrl) => new()
+    private static CustomApiConnectorOptions Options(string baseUrl, int maxRetries = 0) => new()
     {
         BaseUrl = baseUrl,
-        MaxRetries = 0,
+        MaxRetries = maxRetries,
         RetryDelayMilliseconds = 1,
         RequestTimeoutSeconds = 5,
     };
-
-    private static Exception? Flatten(Exception exception)
-    {
-        var current = exception;
-        while (true)
-        {
-            if (current is AuthenticationException) return current;
-            if (current.InnerException is null) return current;
-            current = current.InnerException;
-        }
-    }
 
     /// <summary>
     /// Minimal one-connection-at-a-time HTTPS server with a self-signed certificate (no private

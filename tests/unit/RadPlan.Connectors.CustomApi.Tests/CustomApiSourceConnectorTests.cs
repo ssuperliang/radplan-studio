@@ -302,7 +302,34 @@ public sealed class CustomApiSourceConnectorTests : IDisposable
             Content = new StringContent("not-json", Encoding.UTF8, "application/json"),
         });
         var connector = new CustomApiSourceConnector(Options(o => o.MaxRetries = 0), _client);
-        await Assert.ThrowsAnyAsync<JsonException>(() => ConsumeAsync(connector));
+        // Containment: a malformed remote body becomes a typed connector failure (never a raw
+        // JsonException escaping the boundary) and is not retried as if it were transient.
+        var failure = await Assert.ThrowsAsync<ConnectorFailureException>(() => ConsumeAsync(connector));
+        Assert.IsType<JsonException>(failure.InnerException);
+    }
+
+    [Fact]
+    public async Task A_manifest_for_a_different_sop_uid_is_refused()
+    {
+        // The server answers /objects/{uid} with a manifest describing ANOTHER object: mapping it
+        // would silently substitute a wrong object under the requested identity.
+        var wrong = FakeCustomApiServer.Manifest(
+            "1.2.826.0.1.3680043.8.498.99",
+            "1.2.826.0.1.3680043.8.498.2",
+            "1.2.826.0.1.3680043.8.498.1",
+            "1.2.826.0.1.3680043.8.498.4",
+            FakeCustomApiServer.Payload(0x13));
+        _handler.OverrideResponse(
+            "/objects/1.2.826.0.1.3680043.8.498.3",
+            new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(FakeCustomApiServer.Serialize(wrong), Encoding.UTF8, "application/json"),
+            });
+
+        var connector = new CustomApiSourceConnector(Options(o => o.MaxRetries = 0), _client);
+        var failure = await Assert.ThrowsAsync<ConnectorFailureException>(() => connector.FetchAsync(new DicomFetchRequest(
+            "1.2.826.0.1.3680043.8.498.1", "1.2.826.0.1.3680043.8.498.2", "1.2.826.0.1.3680043.8.498.3")));
+        Assert.Contains("different SOP Instance UID", failure.Message, StringComparison.Ordinal);
     }
 
     private static async Task ConsumeAsync(CustomApiSourceConnector connector)

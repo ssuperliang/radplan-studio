@@ -5,8 +5,10 @@ using RadPlan.Modules.Interoperability.Contracts.Connectors;
 
 /// <summary>
 /// Retry policy for custom API HTTP operations. Retries only transient failures (network errors,
-/// HTTP 408/429/5xx surfaced as <see cref="ConnectorTransientException"/>, timeouts) with bounded
-/// attempts and backoff; non-transient failures and caller cancellation propagate immediately.
+/// HTTP 408/429/5xx surfaced as <see cref="ConnectorTransientException"/>) with bounded attempts
+/// and backoff; non-transient failures and caller cancellation propagate immediately. Timeouts are
+/// NOT retried: a hung remote surfaces as a typed <see cref="ConnectorTimeoutException"/> within
+/// the configured budget, so a hostile remote cannot multiply the budget via retries.
 /// Mirrors the DICOMweb/DIMSE retry contracts so every connector behaves the same at the boundary.
 /// </summary>
 public static class CustomApiRetryPolicy
