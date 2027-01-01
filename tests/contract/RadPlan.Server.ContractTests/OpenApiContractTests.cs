@@ -95,6 +95,8 @@ public sealed class OpenApiContractTests : IClassFixture<WebApplicationFactory<P
         Assert.Contains("/api/v1/clinical/edit-leases/{leaseId}/renewal", paths.Select(pair => pair.Key));
         Assert.Contains("/api/v1/clinical/revisions/{revisionId}/compatibility", paths.Select(pair => pair.Key));
         Assert.Contains("/api/v1/clinical/revisions/{revisionId}/compatibility/migration", paths.Select(pair => pair.Key));
+        Assert.Contains("/api/v1/clinical/mode", paths.Select(pair => pair.Key));
+        Assert.Contains("/api/v1/clinical/revisions/freshness", paths.Select(pair => pair.Key));
         Assert.Contains("/api/v1/import/staging", paths.Select(pair => pair.Key));
         Assert.Contains("/api/v1/import/staging/batches", paths.Select(pair => pair.Key));
         Assert.Contains("/api/v1/import/staging/batches/{batchId}", paths.Select(pair => pair.Key));
@@ -200,6 +202,8 @@ public sealed class OpenApiContractTests : IClassFixture<WebApplicationFactory<P
             "/api/v1/clinical/edit-leases/{leaseId}/renewal",
             "/api/v1/clinical/revisions/{revisionId}/compatibility",
             "/api/v1/clinical/revisions/{revisionId}/compatibility/migration",
+            "/api/v1/clinical/mode",
+            "/api/v1/clinical/revisions/freshness",
             "/api/v1/import/staging",
             "/api/v1/import/staging/batches",
             "/api/v1/import/staging/batches/{batchId}",

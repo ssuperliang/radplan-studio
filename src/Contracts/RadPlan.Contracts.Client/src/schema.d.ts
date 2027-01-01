@@ -340,6 +340,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/clinical/mode": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetClinicalMode"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/clinical/revisions/freshness": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["CheckRevisionFreshness"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/import/staging": {
         parameters: {
             query?: never;
@@ -1015,6 +1047,18 @@ export interface components {
             revisionToken: string;
             diagnostics: string[];
         };
+        ClinicalModeResponse: {
+            mode: string;
+            readOnly: boolean;
+            canApprove: boolean;
+            canEditDrafts: boolean;
+            canReadApproved: boolean;
+            operatorDowntimeReadOnly: boolean;
+            databaseReachable: boolean;
+            /** Format: date-time */
+            checkedAt: string;
+            reason: string;
+        };
         ClinicalProvenanceEntryView: {
             /** Format: uuid */
             provenanceId: string;
@@ -1399,6 +1443,39 @@ export interface components {
             sourceLabel: string;
             /** @default false */
             acknowledgePinnedRefresh: boolean;
+        };
+        RevisionFreshnessItemResult: {
+            itemId: null | string;
+            /** Format: uuid */
+            objectId: string;
+            /** Format: uuid */
+            revisionId: string;
+            state: string;
+            isApproved: boolean;
+            isCurrentApproved: boolean;
+            isDependencyStale: boolean;
+            tokenMatches: boolean;
+            isSafeAsCurrent: boolean;
+            actionCode: string;
+            diagnostic: string;
+        };
+        RevisionFreshnessQueryItem: {
+            itemId: null | string;
+            /** Format: uuid */
+            objectId: string;
+            /** Format: uuid */
+            revisionId: string;
+            expectedRevisionToken?: null | string;
+        };
+        RevisionFreshnessQueryRequest: {
+            items: null | components["schemas"]["RevisionFreshnessQueryItem"][];
+        };
+        RevisionFreshnessResponse: {
+            /** Format: date-time */
+            checkedAt: string;
+            mode: string;
+            databaseReachable: boolean;
+            items: components["schemas"]["RevisionFreshnessItemResult"][];
         };
         SchemaSnapshot: {
             configured: boolean;
@@ -2821,6 +2898,113 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    GetClinicalMode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClinicalModeResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    CheckRevisionFreshness: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RevisionFreshnessQueryRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RevisionFreshnessResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

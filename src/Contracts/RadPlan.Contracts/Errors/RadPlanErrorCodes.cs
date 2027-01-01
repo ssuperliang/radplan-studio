@@ -33,6 +33,9 @@ public static class RadPlanErrorCodes
     /// <summary>Historical (legacy) clinical revision: read-only; edit via migration into a new draft revision (F2.1 T2.1.6).</summary>
     public const string LegacyRevisionReadOnly = "legacy_revision_read_only";
 
+    /// <summary>Clinical write/approval refused because operator downtime read-only mode is active or the authoritative store is unreachable (TPS-FR-188, F2.5 T2.5.4). Nothing was queued or mutated.</summary>
+    public const string ClinicalDowntimeReadOnly = "clinical_downtime_read_only";
+
     /// <summary>Approval refused because the revision manifest still reports unsupported plan features (F2.1 T2.1.6).</summary>
     public const string UnsupportedFeaturesPending = "unsupported_features_pending";
 

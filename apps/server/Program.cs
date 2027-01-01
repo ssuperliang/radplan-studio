@@ -197,6 +197,7 @@ if (telemetryOptions.Prometheus.Enabled)
 }
 app.MapArtifactEndpoints();
 app.MapClinicalEndpoints();
+app.MapClinicalFreshnessEndpoints();
 app.MapImportEndpoints();
 app.MapExplorerEndpoints();
 app.MapWorkspaceEndpoints();

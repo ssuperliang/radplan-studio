@@ -27,7 +27,7 @@ public static class WorkspaceCommandEndpoints
     {
         endpoints.MapPost(
                 WorkspaceCommandsRoute,
-                async (
+                async Task<IResult> (
                     ExecuteWorkspaceCommandRequest request,
                     HttpContext httpContext,
                     ICurrentUser currentUser,
@@ -35,8 +35,18 @@ public static class WorkspaceCommandEndpoints
                     ClinicalEditLeaseService leases,
                     PlanCompatibilityService compatibility,
                     IAuditTrail auditTrail,
+                    Microsoft.Extensions.Configuration.IConfiguration configuration,
+                    Microsoft.EntityFrameworkCore.IDbContextFactory<RadPlan.Persistence.RadPlanDbContext> contextFactory,
                     CancellationToken cancellationToken) =>
                 {
+                    var downtimeRefusal = await RadPlan.Server.Clinical.ClinicalDowntimeGuard
+                        .RefuseWriteIfDowntimeAsync(configuration, contextFactory, "workspace_command", cancellationToken)
+                        .ConfigureAwait(false);
+                    if (downtimeRefusal is not null)
+                    {
+                        return downtimeRefusal;
+                    }
+
                     if (request is null)
                     {
                         return ValidationProblem("body", "A command request body is required.");

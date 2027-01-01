@@ -1502,6 +1502,136 @@
         ]
       }
     },
+    "/api/v1/clinical/mode": {
+      "get": {
+        "tags": [
+          "Clinical"
+        ],
+        "operationId": "GetClinicalMode",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClinicalModeResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/clinical/revisions/freshness": {
+      "post": {
+        "tags": [
+          "Clinical"
+        ],
+        "operationId": "CheckRevisionFreshness",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RevisionFreshnessQueryRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevisionFreshnessResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
     "/api/v1/import/staging": {
       "post": {
         "tags": [
@@ -3900,6 +4030,50 @@
           }
         }
       },
+      "ClinicalModeResponse": {
+        "required": [
+          "mode",
+          "readOnly",
+          "canApprove",
+          "canEditDrafts",
+          "canReadApproved",
+          "operatorDowntimeReadOnly",
+          "databaseReachable",
+          "checkedAt",
+          "reason"
+        ],
+        "type": "object",
+        "properties": {
+          "mode": {
+            "type": "string"
+          },
+          "readOnly": {
+            "type": "boolean"
+          },
+          "canApprove": {
+            "type": "boolean"
+          },
+          "canEditDrafts": {
+            "type": "boolean"
+          },
+          "canReadApproved": {
+            "type": "boolean"
+          },
+          "operatorDowntimeReadOnly": {
+            "type": "boolean"
+          },
+          "databaseReachable": {
+            "type": "boolean"
+          },
+          "checkedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      },
       "ClinicalProvenanceEntryView": {
         "required": [
           "provenanceId",
@@ -5500,6 +5674,136 @@
           "acknowledgePinnedRefresh": {
             "type": "boolean",
             "default": false
+          }
+        }
+      },
+      "RevisionFreshnessItemResult": {
+        "required": [
+          "itemId",
+          "objectId",
+          "revisionId",
+          "state",
+          "isApproved",
+          "isCurrentApproved",
+          "isDependencyStale",
+          "tokenMatches",
+          "isSafeAsCurrent",
+          "actionCode",
+          "diagnostic"
+        ],
+        "type": "object",
+        "properties": {
+          "itemId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "objectId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "revisionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "state": {
+            "type": "string"
+          },
+          "isApproved": {
+            "type": "boolean"
+          },
+          "isCurrentApproved": {
+            "type": "boolean"
+          },
+          "isDependencyStale": {
+            "type": "boolean"
+          },
+          "tokenMatches": {
+            "type": "boolean"
+          },
+          "isSafeAsCurrent": {
+            "type": "boolean"
+          },
+          "actionCode": {
+            "type": "string"
+          },
+          "diagnostic": {
+            "type": "string"
+          }
+        }
+      },
+      "RevisionFreshnessQueryItem": {
+        "required": [
+          "itemId",
+          "objectId",
+          "revisionId"
+        ],
+        "type": "object",
+        "properties": {
+          "itemId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "objectId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "revisionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "expectedRevisionToken": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "RevisionFreshnessQueryRequest": {
+        "required": [
+          "items"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/RevisionFreshnessQueryItem"
+            }
+          }
+        }
+      },
+      "RevisionFreshnessResponse": {
+        "required": [
+          "checkedAt",
+          "mode",
+          "databaseReachable",
+          "items"
+        ],
+        "type": "object",
+        "properties": {
+          "checkedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "mode": {
+            "type": "string"
+          },
+          "databaseReachable": {
+            "type": "boolean"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RevisionFreshnessItemResult"
+            }
           }
         }
       },

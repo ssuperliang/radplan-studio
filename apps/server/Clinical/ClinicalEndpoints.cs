@@ -69,8 +69,18 @@ public static class ClinicalEndpoints
                     ClinicalEditLeaseService leases,
                     PlanCompatibilityService compatibility,
                     IAuditTrail auditTrail,
+                    IConfiguration configuration,
+                    IDbContextFactory<RadPlan.Persistence.RadPlanDbContext> contextFactory,
                     CancellationToken cancellationToken) =>
                 {
+                    var downtimeRefusal = await ClinicalDowntimeGuard
+                        .RefuseWriteIfDowntimeAsync(configuration, contextFactory, "update_draft_content", cancellationToken)
+                        .ConfigureAwait(false);
+                    if (downtimeRefusal is not null)
+                    {
+                        return downtimeRefusal;
+                    }
+
                     var actor = RequireActor(currentUser);
 
                     if (!TryParseIfMatch(httpContext, out var expectedToken))
@@ -219,8 +229,17 @@ public static class ClinicalEndpoints
                     DependencyInvalidationService invalidation,
                     IDbContextFactory<RadPlan.Persistence.RadPlanDbContext> contextFactory,
                     IAuditTrail auditTrail,
+                    IConfiguration configuration,
                     CancellationToken cancellationToken) =>
                 {
+                    var downtimeRefusal = await ClinicalDowntimeGuard
+                        .RefuseWriteIfDowntimeAsync(configuration, contextFactory, "approve_revision", cancellationToken)
+                        .ConfigureAwait(false);
+                    if (downtimeRefusal is not null)
+                    {
+                        return downtimeRefusal;
+                    }
+
                     var requestingActor = RequireActor(currentUser);
                     var actor = new ClinicalActor(requestingActor.Identity, requestingActor.Role, justification: request?.Justification);
 
@@ -324,8 +343,18 @@ public static class ClinicalEndpoints
                     ICurrentUser currentUser,
                     PlanCompatibilityService compatibility,
                     IAuditTrail auditTrail,
+                    IConfiguration configuration,
+                    IDbContextFactory<RadPlan.Persistence.RadPlanDbContext> contextFactory,
                     CancellationToken cancellationToken) =>
                 {
+                    var downtimeRefusal = await ClinicalDowntimeGuard
+                        .RefuseWriteIfDowntimeAsync(configuration, contextFactory, "migrate_legacy_plan", cancellationToken)
+                        .ConfigureAwait(false);
+                    if (downtimeRefusal is not null)
+                    {
+                        return downtimeRefusal;
+                    }
+
                     var actor = new ClinicalActor(RequireActor(currentUser).Identity, justification: request.Justification);
 
                     if (string.IsNullOrWhiteSpace(request.ContentHash))
@@ -430,8 +459,18 @@ public static class ClinicalEndpoints
                     ICurrentUser currentUser,
                     ClinicalEditLeaseService leases,
                     IAuditTrail auditTrail,
+                    IConfiguration configuration,
+                    IDbContextFactory<RadPlan.Persistence.RadPlanDbContext> contextFactory,
                     CancellationToken cancellationToken) =>
                 {
+                    var downtimeRefusal = await ClinicalDowntimeGuard
+                        .RefuseWriteIfDowntimeAsync(configuration, contextFactory, "acquire_edit_lease", cancellationToken)
+                        .ConfigureAwait(false);
+                    if (downtimeRefusal is not null)
+                    {
+                        return downtimeRefusal;
+                    }
+
                     var actor = RequireActor(currentUser);
                     LeaseAcquisitionResult result;
                     try

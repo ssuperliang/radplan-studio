@@ -3,15 +3,15 @@
 **Baseline:** backlog v1.0 / architecture v0.3  
 **Status vocabulary:** Ready, In progress, Review, Done, Blocked, Deferred.  
 **Initial state:** All work items Ready; no implementation completion is claimed.  
-**Last updated:** 2027-01-01 — **Epic E2 In progress**: F2.1 Done (PR #139); F2.2 Done — owner adjudicated the three pending review items to the safest option (plan.import-only confirmed; large-batch async orchestration and RT-series canonical ImageSeries registration deferred with reactivation triggers, the latter must close before F2.4 Done); **F2.3 Done 2027-01-01** (owner approved) — entry review accepted, all five tasks (T2.3.1–T2.3.5) implemented on `main` one commit per task (ac280ac / 72200b4 / b117f28 / 30f45fd / cdbfd09), independent review fixes applied (8ea8852 / af50bfd / edcdeb6), both flagged design trade-offs resolved per owner direction (eeb5dc0 — destination-verification reconciliation; recorded-profile drive gate; SDK 1.1.0 optional verification capability), full regression green at eeb5dc0, CI run 53087775479 success; **F2.4 Done 2027-01-01** (owner approved, "3 个事项都按你判断的来，直接核准 Done" — all 5 tasks T2.4.1–T2.4.5 Done on main at d6ca885 / 22c591f / 9e6f3b7 / 2b576da / 8fbf71d (CI flake fix 66f0eef), schema 1.13.0, .NET 563 + web 88 + client 22 tests green, CI run 53100508093 success; owner resolved the 3 adjudication items per recommendation: F2.2 deferred RT-series trigger closed via explorer read-model series navigation, `roi` filter scoped to structure-set names, pixel/contour/dose rendering confirmed in F3.1); F2.5 Ready. Epic E1 Done per [epic-exit-review.md](work-items/E1-platform-deployment-and-engineering-foundation/epic-exit-review.md).
+**Last updated:** 2027-01-01 — **Epic E2 In progress**: F2.1 Done (PR #139); F2.2 Done — owner adjudicated the three pending review items to the safest option (plan.import-only confirmed; large-batch async orchestration and RT-series canonical ImageSeries registration deferred with reactivation triggers, the latter must close before F2.4 Done); **F2.3 Done 2027-01-01** (owner approved) — entry review accepted, all five tasks (T2.3.1–T2.3.5) implemented on `main` one commit per task (ac280ac / 72200b4 / b117f28 / 30f45fd / cdbfd09), independent review fixes applied (8ea8852 / af50bfd / edcdeb6), both flagged design trade-offs resolved per owner direction (eeb5dc0 — destination-verification reconciliation; recorded-profile drive gate; SDK 1.1.0 optional verification capability), full regression green at eeb5dc0, CI run 53087775479 success; **F2.4 Done 2027-01-01** (owner approved, "3 个事项都按你判断的来，直接核准 Done" — all 5 tasks T2.4.1–T2.4.5 Done on main at d6ca885 / 22c591f / 9e6f3b7 / 2b576da / 8fbf71d (CI flake fix 66f0eef), schema 1.13.0, .NET 563 + web 88 + client 22 tests green, CI run 53100508093 success; owner resolved the 3 adjudication items per recommendation: F2.2 deferred RT-series trigger closed via explorer read-model series navigation, `roi` filter scoped to structure-set names, pixel/contour/dose rendering confirmed in F3.1); F2.5 Ready (T2.5.1–T2.5.4 implemented and in Review on `main`; T2.5.5 pending). Epic E1 Done per [epic-exit-review.md](work-items/E1-platform-deployment-and-engineering-foundation/epic-exit-review.md).
 
 ## Rollup
 
 | Type | Total | Ready | In progress | Review | Done | Blocked | Deferred |
 |---|---:|---:|---:|---:|---:|---:|---:|
 | Epic | 5 | 3 | 1 | 0 | 1 | 0 | 0 |
-| Feature | 26 | 15 | 0 | 0 | 9 | 0 | 1 |
-| Task | 133 | 79 | 0 | 0 | 46 | 0 | 3 |
+| Feature | 26 | 16 | 0 | 0 | 9 | 0 | 1 |
+| Task | 133 | 80 | 0 | 4 | 46 | 0 | 3 |
 
 ## All epics and features
 

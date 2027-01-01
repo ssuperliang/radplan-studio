@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import {
   RadPlanApiError,
@@ -8,6 +8,7 @@ import {
 } from "@radplan/contracts-client";
 import { useLocalization } from "../app/localization";
 import { ClinicalSessionGate } from "../auth/ClinicalSessionGate";
+import { ClinicalFreshnessBanner } from "../components/ClinicalFreshnessBanner";
 import { DiagnosticNotice } from "../components/DiagnosticNotice";
 import { MultiViewWorkspace, type MultiViewWorkspaceBinding } from "../components/MultiViewWorkspace";
 import { WorkspaceNavigationPanel } from "../components/WorkspaceNavigationPanel";
@@ -15,6 +16,7 @@ import { useConnection } from "../connection/ConnectionContext";
 import { createInitialWorkspaceState, tabsFromState } from "../workspace/navigation-state";
 import { useWorkspaceNavigation } from "../workspace/WorkspaceNavigationContext";
 import { useWorkspaceSnapshotSync } from "../workspace/useWorkspaceSnapshotSync";
+import type { WatchedRevisionReference } from "../workspace/offline-state";
 
 type PatientExplorerView = components["schemas"]["PatientExplorerView"];
 
@@ -151,8 +153,26 @@ function WorkspaceWithNavigation({
     onTabsChange: (nextTabs, nextActiveTabId) => sync.updateTabs(nextTabs, nextActiveTabId),
   };
 
+  const activeTabState = currentState?.tabs.find((tab) => tab.tabId === currentState.activeTabId)?.state
+    ?? currentState?.tabs[0]?.state;
+  const watchedPlanObjectId = activeTabState?.activePlanObjectId ?? currentState?.activePlanObjectId ?? null;
+  const watchedPlanRevisionId = activeTabState?.activePlanRevisionId ?? null;
+  const watchedReferences = useMemo<WatchedRevisionReference[]>(() => {
+    if (!watchedPlanRevisionId || !watchedPlanObjectId) return [];
+    return [{
+      itemId: "active-plan",
+      objectId: watchedPlanObjectId,
+      revisionId: watchedPlanRevisionId,
+    }];
+  }, [watchedPlanRevisionId, watchedPlanObjectId]);
+
   return (
     <>
+      <ClinicalFreshnessBanner
+        client={client}
+        watched={watchedReferences}
+        hasUnsyncedChanges={sync.status === "conflict" || sync.status === "error"}
+      />
       <WorkspaceNavigationPanel view={view} state={state} sync={sync} />
       <MultiViewWorkspace view={view} binding={binding} />
     </>
