@@ -2,6 +2,7 @@ import { Route, Routes } from "react-router-dom";
 import { AppShell } from "./AppShell";
 import { WorkspacePage } from "../pages/WorkspacePage";
 import { TaskPage } from "../pages/TaskPage";
+import { PatientsPage } from "../pages/PatientsPage";
 import { ConnectPage } from "../pages/ConnectPage";
 import { RequireWorkspace } from "../connection/RequireWorkspace";
 
@@ -17,7 +18,7 @@ export function App() {
         }
       >
         <Route index element={<WorkspacePage />} />
-        <Route path="patients" element={<TaskPage titleKey="patients.title" bodyKey="patients.body" />} />
+        <Route path="patients" element={<PatientsPage />} />
         <Route path="contour" element={<TaskPage titleKey="contour.title" bodyKey="contour.body" />} />
         <Route path="plan" element={<TaskPage titleKey="plan.title" bodyKey="plan.body" />} />
         <Route path="review" element={<TaskPage titleKey="review.title" bodyKey="review.body" />} />

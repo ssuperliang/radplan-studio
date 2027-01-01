@@ -2007,6 +2007,140 @@
         ]
       }
     },
+    "/api/v1/explorer/patients": {
+      "get": {
+        "tags": [
+          "Explorer"
+        ],
+        "operationId": "ListExplorerPatients",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ExplorerPatient"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/explorer/patients/{patientId}": {
+      "get": {
+        "tags": [
+          "Explorer"
+        ],
+        "operationId": "GetPatientExplorer",
+        "parameters": [
+          {
+            "name": "patientId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PatientExplorerView"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
     "/api/v1/interoperability/capability-profiles": {
       "get": {
         "tags": [
@@ -2952,6 +3086,359 @@
         "description": "Canonical lowercase UUID string identifying a clinical or platform object. Opaque to clients and never a database integer.",
         "format": "uuid"
       },
+      "ExplorerCourse": {
+        "required": [
+          "courseId",
+          "label",
+          "intent",
+          "status",
+          "objectCount"
+        ],
+        "type": "object",
+        "properties": {
+          "courseId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "label": {
+            "type": "string"
+          },
+          "intent": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "status": {
+            "type": "string"
+          },
+          "objectCount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          }
+        }
+      },
+      "ExplorerIdentifier": {
+        "required": [
+          "issuer",
+          "identifier"
+        ],
+        "type": "object",
+        "properties": {
+          "issuer": {
+            "type": "string"
+          },
+          "identifier": {
+            "type": "string"
+          }
+        }
+      },
+      "ExplorerObject": {
+        "required": [
+          "objectId",
+          "patientId",
+          "courseId",
+          "kind",
+          "logicalName",
+          "dicomUid",
+          "latestRevisionId",
+          "latestRevisionNo",
+          "approvalState",
+          "currentApprovedRevisionId",
+          "revisionCount",
+          "latestRevisionAt",
+          "sourceKind",
+          "frameOfReferenceUid",
+          "warnings"
+        ],
+        "type": "object",
+        "properties": {
+          "objectId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "patientId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "courseId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "logicalName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "dicomUid": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "latestRevisionId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "latestRevisionNo": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "approvalState": {
+            "type": "string"
+          },
+          "currentApprovedRevisionId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "revisionCount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "latestRevisionAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "sourceKind": {
+            "type": "string"
+          },
+          "frameOfReferenceUid": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExplorerWarning"
+            }
+          }
+        }
+      },
+      "ExplorerPatient": {
+        "required": [
+          "patientId",
+          "displayLabel",
+          "displayName",
+          "birthDate",
+          "sex",
+          "status",
+          "identifiers"
+        ],
+        "type": "object",
+        "properties": {
+          "patientId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "displayLabel": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "displayName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "birthDate": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "sex": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "status": {
+            "type": "string"
+          },
+          "identifiers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExplorerIdentifier"
+            }
+          }
+        }
+      },
+      "ExplorerRelation": {
+        "required": [
+          "referenceId",
+          "sourceObjectId",
+          "targetObjectId",
+          "relationType",
+          "role",
+          "validationState"
+        ],
+        "type": "object",
+        "properties": {
+          "referenceId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sourceObjectId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "targetObjectId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "relationType": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          },
+          "validationState": {
+            "type": "string"
+          }
+        }
+      },
+      "ExplorerSeries": {
+        "required": [
+          "seriesId",
+          "seriesInstanceUid",
+          "modality",
+          "frameOfReferenceUid",
+          "canonicalObjectId",
+          "instanceCount",
+          "objectIds"
+        ],
+        "type": "object",
+        "properties": {
+          "seriesId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "seriesInstanceUid": {
+            "type": "string"
+          },
+          "modality": {
+            "type": "string"
+          },
+          "frameOfReferenceUid": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "canonicalObjectId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "instanceCount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "objectIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        }
+      },
+      "ExplorerStudy": {
+        "required": [
+          "studyId",
+          "studyInstanceUid",
+          "studyDate",
+          "description",
+          "series"
+        ],
+        "type": "object",
+        "properties": {
+          "studyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "studyInstanceUid": {
+            "type": "string"
+          },
+          "studyDate": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "description": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "series": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExplorerSeries"
+            }
+          }
+        }
+      },
+      "ExplorerWarning": {
+        "required": [
+          "code",
+          "message",
+          "severity"
+        ],
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "severity": {
+            "type": "string"
+          }
+        }
+      },
       "HealthCheckEntry": {
         "required": [
           "name",
@@ -3624,6 +4111,53 @@
           }
         }
       },
+      "PatientExplorerView": {
+        "required": [
+          "patient",
+          "courses",
+          "studies",
+          "objects",
+          "relations",
+          "unfiledObjectIds"
+        ],
+        "type": "object",
+        "properties": {
+          "patient": {
+            "$ref": "#/components/schemas/ExplorerPatient"
+          },
+          "courses": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExplorerCourse"
+            }
+          },
+          "studies": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExplorerStudy"
+            }
+          },
+          "objects": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExplorerObject"
+            }
+          },
+          "relations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExplorerRelation"
+            }
+          },
+          "unfiledObjectIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        }
+      },
       "Problem": {
         "required": [
           "title",
@@ -4052,6 +4586,9 @@
     },
     {
       "name": "Import"
+    },
+    {
+      "name": "Explorer"
     },
     {
       "name": "RadPlan.Server"

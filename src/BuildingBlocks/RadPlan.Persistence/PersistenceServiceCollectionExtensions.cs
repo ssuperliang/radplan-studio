@@ -62,6 +62,9 @@ public static class PersistenceServiceCollectionExtensions
         // Interoperability contracts (F2.3): capability profile recording + pre-flight enforcement.
         services.TryAddSingleton<ConnectorCapabilityProfileService>();
         services.TryAddSingleton<OutboundTransferJournalService>();
+
+        // Patient/course explorer read model (F2.4 T2.4.1): read-only projection of the graph.
+        services.TryAddSingleton<PatientExplorerService>();
         return services;
     }
 }

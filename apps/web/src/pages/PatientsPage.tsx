@@ -1,0 +1,22 @@
+import { useLocalization } from "../app/localization";
+import { PatientExplorerPanel } from "../components/PatientExplorerPanel";
+import { useConnection } from "../connection/ConnectionContext";
+
+/** Patient worklist entry (F2.4 T2.4.1): the explorer uses the server's canonical projection. */
+export function PatientsPage() {
+  const { t } = useLocalization();
+  const { profile } = useConnection();
+  const serverUrl = profile?.serverUrl ?? import.meta.env.VITE_RADPLAN_SERVER_URL ?? "";
+  return (
+    <div className="page-stack">
+      <section className="page-heading">
+        <p className="eyebrow">TPS-FR-002 · TPS-FR-168</p>
+        <h1>{t("patients.title")}</h1>
+        <p>{t("patients.subtitle")}</p>
+      </section>
+      <section className="content-card" aria-label={t("patients.explorerLabel")}>
+        <PatientExplorerPanel serverUrl={serverUrl} />
+      </section>
+    </div>
+  );
+}
