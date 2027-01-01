@@ -61,7 +61,7 @@ fabricating clinical content.
   documents; statuses are **Review** pending owner review.
 - Full regression at `66f0eef`: .NET 15 projects / 563 tests green (Persistence 195, Server 137,
   Contract 16, Security 37, etc.), `@radplan/web` 88 tests + typecheck green,
-  `@radplan/contracts-client` 22 tests green; CI run link appended after final verification.
+  `@radplan/contracts-client` 22 tests green; CI run [53100508093](https://github.com/ssuperliang/radplan-studio/actions/runs/53100508093) success on `50f96d2`.
 - Risk controls: no clinical mutation in explorer/search/workspace writes; authorization and
   patient/object/revision scoping enforced server-side; cross-frame alignment requires an explicit
   validated registration; no clinical accuracy threshold invented; structured problem codes and
