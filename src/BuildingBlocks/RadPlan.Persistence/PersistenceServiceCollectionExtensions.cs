@@ -69,6 +69,9 @@ public static class PersistenceServiceCollectionExtensions
 
         // Versioned workspace navigation state (F2.4 T2.4.5, IF-15): presentation only.
         services.TryAddSingleton<WorkspaceSnapshotService>();
+
+        // Durable clinical draft edit command journal (F2.5 T2.5.2).
+        services.TryAddSingleton<WorkspaceCommandJournalService>();
         return services;
     }
 }

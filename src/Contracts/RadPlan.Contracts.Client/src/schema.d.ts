@@ -548,6 +548,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/workspace-commands": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ListWorkspaceCommands"];
+        put?: never;
+        post: operations["ExecuteWorkspaceCommand"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspace-commands/{commandId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetWorkspaceCommand"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/interoperability/capability-profiles": {
         parameters: {
             query?: never;
@@ -1005,6 +1037,17 @@ export interface components {
          * @description Canonical lowercase UUID string identifying a clinical or platform object. Opaque to clients and never a database integer.
          */
         EntityId: string;
+        ExecuteWorkspaceCommandRequest: {
+            commandKind: string;
+            /** Format: uuid */
+            patientId: string;
+            /** Format: uuid */
+            objectId: string;
+            /** Format: uuid */
+            targetRevisionId: null | string;
+            contentHash: string;
+            provenance?: null | components["schemas"]["WorkspaceProvenanceInput"][];
+        };
         ExplorerCourse: {
             /** Format: uuid */
             courseId: string;
@@ -1398,6 +1441,27 @@ export interface components {
             sopClassUid: null | string;
             transferSyntaxUid: null | string;
         };
+        WorkspaceCommandResponse: {
+            /** Format: uuid */
+            commandId: string;
+            commandKind: string;
+            status: string;
+            isReplay: boolean;
+            /** Format: uuid */
+            patientId: string;
+            /** Format: uuid */
+            objectId: string;
+            /** Format: uuid */
+            targetRevisionId: null | string;
+            /** Format: uuid */
+            resultingRevisionId: string;
+            resultingRevisionToken: string;
+            /** Format: int32 */
+            resultingRevisionNo: number | string;
+            idempotencyKey: null | string;
+            /** Format: date-time */
+            committedAt: string;
+        };
         WorkspaceCrosshair: {
             /** Format: double */
             xMm: number | string;
@@ -1429,6 +1493,14 @@ export interface components {
             activeTabId: string;
             tabs: components["schemas"]["WorkspaceTabState"][];
             state: components["schemas"]["WorkspaceViewState"];
+        };
+        WorkspaceProvenanceInput: {
+            entryType: string;
+            externalReference?: null | string;
+            /** Format: uuid */
+            referencedRevisionId?: null | string;
+            artifactSha256?: null | string;
+            detail?: null | string;
         };
         WorkspaceSavedView: {
             /** Format: uuid */
@@ -3537,6 +3609,215 @@ export interface operations {
             };
             /** @description Precondition Required */
             428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    ListWorkspaceCommands: {
+        parameters: {
+            query?: {
+                patientId?: string;
+                limit?: number | string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceCommandResponse"][];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    ExecuteWorkspaceCommand: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated idempotency key (<= 128 chars). Replaying a committed command with the same payload returns the recorded revision with isReplay=true. */
+                "Idempotency-Key": string;
+                /** @description Required for draft_update (expected draft revision token). Optional for draft_create to pin the expected current latest token. Missing on draft_update returns 428. */
+                "If-Match"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExecuteWorkspaceCommandRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceCommandResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Locked */
+            423: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Precondition Required */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    GetWorkspaceCommand: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                commandId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceCommandResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

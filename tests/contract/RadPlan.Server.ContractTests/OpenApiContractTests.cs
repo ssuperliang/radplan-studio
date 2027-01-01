@@ -113,6 +113,16 @@ public sealed class OpenApiContractTests : IClassFixture<WebApplicationFactory<P
         Assert.Contains("/api/v1/explorer/search", paths.Select(pair => pair.Key));
         Assert.Contains("/api/v1/workspaces", paths.Select(pair => pair.Key));
         Assert.Contains("/api/v1/workspaces/{workspaceId}", paths.Select(pair => pair.Key));
+        Assert.Contains("/api/v1/workspace-commands", paths.Select(pair => pair.Key));
+        Assert.Contains("/api/v1/workspace-commands/{commandId}", paths.Select(pair => pair.Key));
+
+        var workspaceCommand = paths["/api/v1/workspace-commands"]!["post"]!;
+        var wsCmdParams = workspaceCommand["parameters"]!.AsArray();
+        Assert.Contains(wsCmdParams, p => p!["name"]?.GetValue<string>() == "Idempotency-Key" && p["required"]?.GetValue<bool>() == true);
+        Assert.Contains(wsCmdParams, p => p!["name"]?.GetValue<string>() == "If-Match");
+        Assert.Contains("428", workspaceCommand["responses"]!.AsObject().Select(pair => pair.Key));
+        Assert.Contains("423", workspaceCommand["responses"]!.AsObject().Select(pair => pair.Key));
+        Assert.Contains("409", workspaceCommand["responses"]!.AsObject().Select(pair => pair.Key));
         Assert.Contains("/api/v1/explorer/patients/{patientId}/objects/{objectId}", paths.Select(pair => pair.Key));
         Assert.Contains("/api/v1/explorer/patients/{patientId}/objects/{objectId}/revisions/{revisionId}", paths.Select(pair => pair.Key));
 
@@ -207,6 +217,8 @@ public sealed class OpenApiContractTests : IClassFixture<WebApplicationFactory<P
             "/api/v1/explorer/search",
             "/api/v1/workspaces",
             "/api/v1/workspaces/{workspaceId}",
+            "/api/v1/workspace-commands",
+            "/api/v1/workspace-commands/{commandId}",
             "/api/v1/explorer/patients/{patientId}/objects/{objectId}",
             "/api/v1/explorer/patients/{patientId}/objects/{objectId}/revisions/{revisionId}",
         };

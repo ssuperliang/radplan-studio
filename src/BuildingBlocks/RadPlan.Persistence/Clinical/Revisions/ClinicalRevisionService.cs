@@ -180,13 +180,37 @@ public sealed class ClinicalRevisionService
         string expectedRevisionToken,
         CancellationToken cancellationToken = default)
     {
+        await using var context = await _contextFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
+        return await UpdateDraftContentOnContextAsync(actor, revisionId, newContentHash, expectedRevisionToken, context, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Conditional draft content update on the caller's context (F2.5 T2.5.2 durable command
+    /// journal): runs inside the caller's ambient transaction without committing it, so the
+    /// revision token transition and the command journal row commit atomically.
+    /// </summary>
+    public Task<DraftContentUpdateResult> UpdateDraftContentOnContextAsync(
+        ClinicalActor actor,
+        Guid revisionId,
+        string newContentHash,
+        string expectedRevisionToken,
+        RadPlanDbContext context,
+        CancellationToken cancellationToken = default) =>
+        UpdateDraftContentCoreAsync(actor, revisionId, newContentHash, expectedRevisionToken, context, cancellationToken);
+
+    private async Task<DraftContentUpdateResult> UpdateDraftContentCoreAsync(
+        ClinicalActor actor,
+        Guid revisionId,
+        string newContentHash,
+        string expectedRevisionToken,
+        RadPlanDbContext context,
+        CancellationToken cancellationToken)
+    {
         ArgumentNullException.ThrowIfNull(actor);
         ArgumentException.ThrowIfNullOrWhiteSpace(expectedRevisionToken);
         var normalizedHash = ClinicalRevisionRules.RequireContentHash(newContentHash, nameof(newContentHash));
         var expectedToken = expectedRevisionToken.Trim();
         var now = _timeProvider.GetUtcNow();
-
-        await using var context = await _contextFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
 
         var revision = await context.ClinicalRevisions
             .AsNoTracking()
@@ -256,6 +280,7 @@ public sealed class ClinicalRevisionService
 
         return DraftConflict(revisionId, current.RevisionToken, expectedToken);
     }
+
 
     private static DraftContentUpdateResult DraftConflict(Guid revisionId, string currentToken, string expectedToken) =>
         new(

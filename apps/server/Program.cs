@@ -200,6 +200,7 @@ app.MapClinicalEndpoints();
 app.MapImportEndpoints();
 app.MapExplorerEndpoints();
 app.MapWorkspaceEndpoints();
+app.MapWorkspaceCommandEndpoints();
 app.MapInteropEndpoints();
 app.MapOutboundTransferEndpoints();
 

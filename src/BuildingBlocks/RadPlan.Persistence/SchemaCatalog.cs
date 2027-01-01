@@ -11,8 +11,8 @@ public static class SchemaCatalog
     /// <summary>Version recorded by the initial platform/module schema migration (T1.3.1).</summary>
     public const string InitialVersion = "1.0.0";
 
-    /// <summary>Semantic version of the schema expected by this server build (1.14.0 adds versioned workspace snapshot context envelopes).</summary>
-    public const string CurrentVersion = "1.14.0";
+    /// <summary>Semantic version of the schema expected by this server build (1.15.0 adds the durable workspace command journal).</summary>
+    public const string CurrentVersion = "1.15.0";
 
     /// <summary>Oldest database schema version this server can operate against.</summary>
     public const string MinimumSupportedVersion = InitialVersion;
@@ -38,6 +38,7 @@ public static class SchemaCatalog
             [OutboundTransferJournalMigrationId] = "1.12.0",
             [WorkspaceSnapshotsMigrationId] = "1.13.0",
             [WorkspaceSnapshotContextSchemaMigrationId] = "1.14.0",
+            [WorkspaceCommandJournalMigrationId] = "1.15.0",
         };
 
     /// <summary>EF migration id of the patient/course identity migration (F2.1 T2.1.1).</summary>
@@ -69,6 +70,9 @@ public static class SchemaCatalog
 
     /// <summary>EF migration id of the workspace snapshot context envelope migration (F2.5 T2.5.1).</summary>
     public const string WorkspaceSnapshotContextSchemaMigrationId = "20270101070822_AddWorkspaceSnapshotContextSchema";
+
+    /// <summary>EF migration id of the workspace command journal migration (F2.5 T2.5.2).</summary>
+    public const string WorkspaceCommandJournalMigrationId = "20270101071913_AddWorkspaceCommandJournal";
 
     /// <summary>Returns the schema version associated with a known migration id.</summary>
     public static bool TryGetVersionForMigration(string migrationId, out string version) =>

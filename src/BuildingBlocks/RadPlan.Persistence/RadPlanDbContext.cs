@@ -77,6 +77,8 @@ public sealed class RadPlanDbContext : DbContext
     // This table never stores or mutates clinical objects, revisions or approvals.
     public DbSet<WorkspaceSnapshotRecord> WorkspaceSnapshots => Set<WorkspaceSnapshotRecord>();
 
+    public DbSet<WorkspaceCommandRecord> WorkspaceCommands => Set<WorkspaceCommandRecord>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         ArgumentNullException.ThrowIfNull(modelBuilder);
@@ -648,6 +650,32 @@ public sealed class RadPlanDbContext : DbContext
                 .HasDatabaseName("ux_workspace_snapshots_owner_course")
                 .HasFilter("context_kind = 'course'");
             entity.HasIndex(record => new { record.OwnerSubject, record.UpdatedAt });
+        });
+
+        modelBuilder.Entity<WorkspaceCommandRecord>(entity =>
+        {
+            entity.ToTable("command_journal", ModuleSchemas.Workspace);
+            entity.HasKey(record => record.CommandId);
+            entity.Property(record => record.CommandId).HasColumnName("command_id");
+            entity.Property(record => record.OwnerSubject).HasColumnName("owner_subject").HasMaxLength(768).IsRequired();
+            entity.Property(record => record.ActorIdentity).HasColumnName("actor_identity").HasMaxLength(768).IsRequired();
+            entity.Property(record => record.PatientId).HasColumnName("patient_id");
+            entity.Property(record => record.ObjectId).HasColumnName("object_id");
+            entity.Property(record => record.TargetRevisionId).HasColumnName("target_revision_id");
+            entity.Property(record => record.CommandKind).HasColumnName("command_kind").HasMaxLength(32).IsRequired();
+            entity.Property(record => record.IdempotencyKey).HasColumnName("idempotency_key").HasMaxLength(128).IsRequired();
+            entity.Property(record => record.RequestFingerprint).HasColumnName("request_fingerprint").HasMaxLength(64).IsRequired();
+            entity.Property(record => record.ExpectedRevisionToken).HasColumnName("expected_revision_token").HasMaxLength(128);
+            entity.Property(record => record.ContentHash).HasColumnName("content_hash").HasMaxLength(64).IsRequired();
+            entity.Property(record => record.Status).HasColumnName("status").HasMaxLength(16).IsRequired();
+            entity.Property(record => record.ResultingRevisionId).HasColumnName("resulting_revision_id");
+            entity.Property(record => record.ResultingRevisionToken).HasColumnName("resulting_revision_token").HasMaxLength(128).IsRequired();
+            entity.Property(record => record.ResultingRevisionNo).HasColumnName("resulting_revision_no");
+            entity.Property(record => record.CreatedAt).HasColumnName("created_at").IsRequired();
+            entity.Property(record => record.CommittedAt).HasColumnName("committed_at").IsRequired();
+            entity.HasIndex(record => new { record.OwnerSubject, record.IdempotencyKey }).IsUnique().HasDatabaseName("ux_command_journal_owner_key");
+            entity.HasIndex(record => new { record.OwnerSubject, record.PatientId, record.CommittedAt }).HasDatabaseName("ix_command_journal_owner_patient_time");
+            entity.HasIndex(record => new { record.PatientId, record.ObjectId }).HasDatabaseName("ix_command_journal_patient_object");
         });
     }
 }

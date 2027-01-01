@@ -1323,6 +1323,109 @@ namespace RadPlan.Persistence.Migrations
                     b.ToTable("user_scopes", "platform");
                 });
 
+            modelBuilder.Entity("RadPlan.Persistence.Workspace.WorkspaceCommandRecord", b =>
+                {
+                    b.Property<Guid>("CommandId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("command_id");
+
+                    b.Property<string>("ActorIdentity")
+                        .IsRequired()
+                        .HasMaxLength(768)
+                        .HasColumnType("character varying(768)")
+                        .HasColumnName("actor_identity");
+
+                    b.Property<string>("CommandKind")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("command_kind");
+
+                    b.Property<DateTimeOffset>("CommittedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("committed_at");
+
+                    b.Property<string>("ContentHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("content_hash");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("ExpectedRevisionToken")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("expected_revision_token");
+
+                    b.Property<string>("IdempotencyKey")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("idempotency_key");
+
+                    b.Property<Guid>("ObjectId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("object_id");
+
+                    b.Property<string>("OwnerSubject")
+                        .IsRequired()
+                        .HasMaxLength(768)
+                        .HasColumnType("character varying(768)")
+                        .HasColumnName("owner_subject");
+
+                    b.Property<Guid>("PatientId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("patient_id");
+
+                    b.Property<string>("RequestFingerprint")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("request_fingerprint");
+
+                    b.Property<Guid>("ResultingRevisionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("resulting_revision_id");
+
+                    b.Property<int>("ResultingRevisionNo")
+                        .HasColumnType("integer")
+                        .HasColumnName("resulting_revision_no");
+
+                    b.Property<string>("ResultingRevisionToken")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("resulting_revision_token");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("status");
+
+                    b.Property<Guid?>("TargetRevisionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("target_revision_id");
+
+                    b.HasKey("CommandId");
+
+                    b.HasIndex("OwnerSubject", "IdempotencyKey")
+                        .IsUnique()
+                        .HasDatabaseName("ux_command_journal_owner_key");
+
+                    b.HasIndex("PatientId", "ObjectId")
+                        .HasDatabaseName("ix_command_journal_patient_object");
+
+                    b.HasIndex("OwnerSubject", "PatientId", "CommittedAt")
+                        .HasDatabaseName("ix_command_journal_owner_patient_time");
+
+                    b.ToTable("command_journal", "workspace");
+                });
+
             modelBuilder.Entity("RadPlan.Persistence.Workspace.WorkspaceSnapshotRecord", b =>
                 {
                     b.Property<Guid>("WorkspaceId")

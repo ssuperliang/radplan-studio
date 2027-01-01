@@ -129,6 +129,29 @@ internal static class RadPlanOpenApiDocument
             });
         }
 
+        // Durable workspace edit commands (F2.5 T2.5.2) read If-Match and Idempotency-Key from
+        // HttpContext; declare both explicitly so the generated client types the full contract.
+        if (string.Equals(operation.OperationId, "ExecuteWorkspaceCommand", StringComparison.Ordinal))
+        {
+            operation.Parameters ??= [];
+            operation.Parameters.Add(new OpenApiParameter
+            {
+                Name = "Idempotency-Key",
+                In = ParameterLocation.Header,
+                Required = true,
+                Description = "Client-generated idempotency key (<= 128 chars). Replaying a committed command with the same payload returns the recorded revision with isReplay=true.",
+                Schema = new OpenApiSchema { Type = JsonSchemaType.String, MaxLength = 128 },
+            });
+            operation.Parameters.Add(new OpenApiParameter
+            {
+                Name = "If-Match",
+                In = ParameterLocation.Header,
+                Required = false,
+                Description = "Required for draft_update (expected draft revision token). Optional for draft_create to pin the expected current latest token. Missing on draft_update returns 428.",
+                Schema = new OpenApiSchema { Type = JsonSchemaType.String },
+            });
+        }
+
         return Task.CompletedTask;
     }
 

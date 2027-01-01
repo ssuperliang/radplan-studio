@@ -91,6 +91,7 @@ successor.
 | `import.staged` | DICOM instances staged into an import batch (`POST /api/v1/import/staging`, F2.2 T2.2.4; payload carries `staged`/`duplicates_absorbed`/`collisions` counts and the source kind — never any identifier) |
 | `import.resolution_run` | Identity matching + reference resolution ran for an import batch (`POST .../batches/{id}/resolution`; payload carries the resolved count and the batch status) |
 | `import.published` | Staged import batch published into the canonical graph atomically (`POST .../batches/{id}/publish`; payload carries the object count, the idempotent-replay flag and the key-presence flag) |
+| `workspace.command_committed` | Durable workspace edit command committed together with its journal row (`POST /api/v1/workspace-commands`, F2.5 T2.5.2; target is the opaque object id + resulting revision token, payload carries `command_kind`/`revision_no`/`replay` only) |
 | `import.publish_refused` | Publish refused because flagged instances remain non-releasable, 409 (red line; no mutation happened; payload carries the refusal count) |
 
 New event sources add slugs to `AuditActions` and a row to this table; `AppendAsync` rejects

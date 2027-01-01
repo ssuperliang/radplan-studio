@@ -98,6 +98,9 @@ public static class AuditActions
     /// <summary>A delivered/in-flight outbound transfer was flagged for reconciliation (F2.3 T2.3.4).</summary>
     public const string OutboundReconciliationFlagged = "interop.outbound_reconciliation_flagged";
 
+    /// <summary>A durable workspace edit command and its draft revision committed atomically (F2.5 T2.5.2; only committed commands are journaled).</summary>
+    public const string WorkspaceCommandCommitted = "workspace.command_committed";
+
     /// <summary>Every action slug in the taxonomy, for validation and documentation.</summary>
     public static IReadOnlyList<string> All { get; } =
     [
@@ -131,6 +134,7 @@ public static class AuditActions
         OutboundFailed,
         OutboundRetried,
         OutboundReconciliationFlagged,
+        WorkspaceCommandCommitted,
     ];
 
     /// <summary>Returns true when the slug is a known taxonomy member.</summary>
