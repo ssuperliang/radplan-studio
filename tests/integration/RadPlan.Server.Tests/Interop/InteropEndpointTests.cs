@@ -153,7 +153,7 @@ public sealed class InteropEndpointTests
         }
     }
 
-    private const string ConnectorSdkVersion = "1.0.0";
+    private const string ConnectorSdkVersion = "1.1.0";
 
     private static Task ApplyMigrationsAsync(WebApplicationFactory<Program> factory) =>
         factory.Services.GetRequiredService<DatabaseSchemaService>().ApplyMigrationsAsync();

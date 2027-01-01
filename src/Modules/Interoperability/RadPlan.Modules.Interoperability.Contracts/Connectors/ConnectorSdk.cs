@@ -8,11 +8,14 @@ namespace RadPlan.Modules.Interoperability.Contracts.Connectors;
 /// <b>major</b> version differs from <see cref="Version"/> (minor/patch drift is tolerated and
 /// surfaced as a diagnostic). Versioning is additive: a major bump means the port or its DTOs
 /// changed shape, never behaviour-only refinements.
+/// <para>1.1.0 adds the optional <see cref="ITransferVerificationConnector"/> capability (the
+/// seven-method port itself is unchanged): destinations that can report which pushed objects they
+/// hold expose it so reconciliation derives receipts from observed destination state.</para>
 /// </summary>
 public static class ConnectorSdkContracts
 {
     /// <summary>SDK contract version declared by this build of the connector port.</summary>
-    public const string Version = "1.0.0";
+    public const string Version = "1.1.0";
 
     /// <summary>Parses a semantic version into (major, minor, patch); returns false when malformed.</summary>
     public static bool TryParseVersion(string? version, out int major, out int minor, out int patch)

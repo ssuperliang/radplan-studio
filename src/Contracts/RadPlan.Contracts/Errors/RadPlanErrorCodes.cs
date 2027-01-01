@@ -69,6 +69,12 @@ public static class RadPlanErrorCodes
     /// <summary>An idempotency key was replayed with a different payload than the recorded transfer (F2.3 T2.3.4).</summary>
     public const string OutboundIdempotencyConflict = "outbound.idempotency_conflict";
 
+    /// <summary>Destination cannot verify pushed objects (connector lacks verification capability or the journal holds no object identities), so reconciliation cannot derive a fresh receipt; only an explicit reconciliation flag is possible (F2.3 T2.3.4).</summary>
+    public const string OutboundVerificationUnsupported = "outbound.verification_unsupported";
+
+    /// <summary>Destination verification query failed (transport/authentication/timeout); nothing was settled (F2.3 T2.3.4).</summary>
+    public const string OutboundVerificationUnavailable = "outbound.verification_unavailable";
+
     public const string UnsupportedMediaType = "unsupported_media_type";
     public const string RateLimited = "rate_limited";
     public const string InternalError = "internal_error";

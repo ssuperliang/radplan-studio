@@ -3,6 +3,7 @@ namespace RadPlan.Server.Interoperability;
 using System.Security.Cryptography;
 using System.Text;
 using RadPlan.Audit;
+using RadPlan.Connectors.DicomCommon;
 using RadPlan.Contracts.Audit;
 using RadPlan.Contracts.Errors;
 using RadPlan.Contracts.Security;
@@ -20,6 +21,12 @@ using RadPlan.Security.Identity;
 /// <item>Delivered is only reachable from a matching destination receipt (TPS-FR-142).</item>
 /// <item>Bytes are never pushed without server-side SHA-256 verification against the journal
 /// (fail-closed; a mismatch refuses the attempt without consuming it).</item>
+/// <item>Driving a transfer is gated by the RECORDED capability profile (T2.3.3) — the reviewed
+/// source of truth — not by an ad-hoc live capability declaration.</item>
+/// <item>Reconciliation derives a fresh receipt from the destination itself (connector
+/// verification query) and refuses when the destination cannot be queried; an operator-typed
+/// receipt in the request body never moves a row to Delivered. A reason-only request can flag a
+/// row for manual reconciliation but never settles it.</item>
 /// <item>Retries are operator-triggered and bounded; nothing in the journal is ever deleted.</item>
 /// </list>
 /// </summary>
@@ -142,6 +149,7 @@ public static class OutboundTransferEndpoints
                     AttemptTransferRequest? request,
                     ICurrentUser currentUser,
                     OutboundTransferJournalService journal,
+                    ConnectorCapabilityProfileService profiles,
                     InteropConnectorRegistry registry,
                     TimeProvider timeProvider,
                     IAuditTrail auditTrail,
@@ -186,19 +194,36 @@ public static class OutboundTransferEndpoints
                             code: RadPlanErrorCodes.NotFound);
                     }
 
-                    var capabilities = await destination.Connector.GetCapabilitiesAsync(cancellationToken);
-                    if (!capabilities.SupportsPush)
+                    // Capability gate uses the RECORDED capability profile (T2.3.3) as the single
+                    // source of truth: the profile is built from declared capabilities by an
+                    // explicit refresh and carries pinned evidence. An operation the profile does
+                    // not declare is refused before any byte is examined; no recorded profile
+                    // fails closed (404 — refresh the profile first).
+                    try
                     {
+                        await profiles.EnsureOperationAllowedAsync(
+                            actor, view.DestinationKind, view.DestinationLabel,
+                            InteropCapabilityOperation.Push, cancellationToken: cancellationToken);
+                    }
+                    catch (ClinicalNotFoundException exception)
+                    {
+                        return Problem(StatusCodes.Status404NotFound, "Not Found",
+                            detail: exception.Message, code: RadPlanErrorCodes.NotFound);
+                    }
+                    catch (ClinicalConflictException exception)
+                    {
+                        var code = exception.ProblemCode == RadPlanErrorCodes.CapabilityOperationRefused
+                            ? RadPlanErrorCodes.OutboundPushUnsupported
+                            : exception.ProblemCode;
                         await AppendAuditAsync(auditTrail, AuditActions.OutboundFailed, "refused", actor,
                             targetObjectId: id.ToString(),
                             payload: new Dictionary<string, object?>
                             {
-                                ["reason"] = RadPlanErrorCodes.OutboundPushUnsupported,
+                                ["reason"] = code,
                                 ["destinationKind"] = view.DestinationKind,
                             }, cancellationToken);
                         return Problem(StatusCodes.Status409Conflict, "Conflict",
-                            detail: $"Destination {view.DestinationLabel} does not support push.",
-                            code: RadPlanErrorCodes.OutboundPushUnsupported);
+                            detail: exception.Message, code: code);
                     }
 
                     // Server-side verification BEFORE anything is pushed: the request bytes are
@@ -206,6 +231,8 @@ public static class OutboundTransferEndpoints
                     // without consuming one of its bounded retries (fail-closed).
                     var mismatches = new List<string>();
                     var payloads = new List<DicomImportPayload>(request.Objects.Count);
+                    var observedObjects = new Dictionary<string, OutboundObjectIdentity>(StringComparer.Ordinal);
+                    var parser = new DicomInstanceParser();
                     foreach (var (item, reference) in JoinBySourceId(request.Objects, view.PayloadRefs, mismatches))
                     {
                         byte[] bytes;
@@ -228,7 +255,18 @@ public static class OutboundTransferEndpoints
                             continue;
                         }
 
-                        payloads.Add(new DicomImportPayload(reference.SourceId, bytes));
+                        // The verified bytes are parsed here (never a caller claim): the header
+                        // feeds the SOP class / transfer syntax pre-flight and records the object
+                        // identity needed later for destination verification.
+                        var header = parser.Parse(reference.SourceId, destination.Connector.Kind, sourceLocation: null, bytes);
+                        payloads.Add(new DicomImportPayload(reference.SourceId, bytes, header));
+                        if (!string.IsNullOrWhiteSpace(header.StudyInstanceUid)
+                            && !string.IsNullOrWhiteSpace(header.SeriesInstanceUid)
+                            && !string.IsNullOrWhiteSpace(header.SopInstanceUid))
+                        {
+                            observedObjects[reference.SourceId] = new OutboundObjectIdentity(
+                                header.StudyInstanceUid, header.SeriesInstanceUid, header.SopInstanceUid);
+                        }
                     }
 
                     if (mismatches.Count > 0)
@@ -245,9 +283,48 @@ public static class OutboundTransferEndpoints
                             code: RadPlanErrorCodes.OutboundChecksumMismatch);
                     }
 
+                    // Per-object SOP class / transfer syntax pre-flight against the recorded
+                    // profile (identities server-parsed from the verified bytes). An undeclared
+                    // class or syntax is refused before StartAttempt consumes an attempt.
+                    var distinctClasses = payloads
+                        .Where(payload => payload.Header is not null
+                            && (!string.IsNullOrWhiteSpace(payload.Header.SopClassUid)
+                                || !string.IsNullOrWhiteSpace(payload.Header.TransferSyntaxUid)))
+                        .Select(payload => (payload.Header!.SopClassUid, payload.Header.TransferSyntaxUid))
+                        .Distinct()
+                        .ToList();
+                    foreach (var (sopClassUid, transferSyntaxUid) in distinctClasses)
+                    {
+                        try
+                        {
+                            await profiles.EnsureOperationAllowedAsync(
+                                actor, view.DestinationKind, view.DestinationLabel,
+                                InteropCapabilityOperation.Push, sopClassUid, transferSyntaxUid, cancellationToken);
+                        }
+                        catch (ClinicalNotFoundException exception)
+                        {
+                            return Problem(StatusCodes.Status404NotFound, "Not Found",
+                                detail: exception.Message, code: RadPlanErrorCodes.NotFound);
+                        }
+                        catch (ClinicalConflictException exception)
+                        {
+                            await AppendAuditAsync(auditTrail, AuditActions.OutboundFailed, "refused", actor,
+                                targetObjectId: id.ToString(),
+                                payload: new Dictionary<string, object?>
+                                {
+                                    ["reason"] = exception.ProblemCode,
+                                    ["destinationKind"] = view.DestinationKind,
+                                    ["sopClassUid"] = sopClassUid,
+                                    ["transferSyntaxUid"] = transferSyntaxUid,
+                                }, cancellationToken);
+                            return Problem(StatusCodes.Status409Conflict, "Conflict",
+                                detail: exception.Message, code: exception.ProblemCode);
+                        }
+                    }
+
                     try
                     {
-                        view = await journal.StartAttemptAsync(actor, id, cancellationToken);
+                        view = await journal.StartAttemptAsync(actor, id, observedObjects, cancellationToken);
                     }
                     catch (ClinicalConflictException exception)
                     {
@@ -355,55 +432,141 @@ public static class OutboundTransferEndpoints
                     ReconcileTransferRequest? request,
                     ICurrentUser currentUser,
                     OutboundTransferJournalService journal,
+                    InteropConnectorRegistry registry,
+                    TimeProvider timeProvider,
                     IAuditTrail auditTrail,
                     CancellationToken cancellationToken) =>
                 {
                     var actor = RequireActor(currentUser);
                     var reason = request?.Reason;
-                    var receipt = request?.Receipt;
-                    if (string.IsNullOrWhiteSpace(reason) && receipt is null)
-                    {
-                        return Problem(StatusCodes.Status400BadRequest, "Bad Request",
-                            detail: "Either a reconciliation reason or a destination receipt is required.",
-                            code: RadPlanErrorCodes.ValidationFailed);
-                    }
 
+                    OutboundTransferJournalService.TransferView view;
                     try
                     {
-                        // A receipt settles the row (Delivered only when it covers every payload
-                        // ref); without one, a contradiction is flagged for reconciliation.
-                        var view = receipt is not null
-                            ? await journal.MarkFromReceiptAsync(actor, id, new OutboundReceipt(
-                                receipt.OperationId, receipt.ReceivedAt,
-                                receipt.AcceptedSourceIds ?? [], receipt.RejectedSourceIds ?? []), cancellationToken)
-                            : await journal.FlagNeedsReconciliationAsync(actor, id, reason!, cancellationToken);
-
-                        var auditAction = view.State switch
-                        {
-                            OutboundTransferState.Delivered when receipt is not null => AuditActions.OutboundDelivered,
-                            OutboundTransferState.Failed when receipt is not null => AuditActions.OutboundFailed,
-                            _ => AuditActions.OutboundReconciliationFlagged,
-                        };
-                        await AppendAuditAsync(auditTrail, auditAction, "ok", actor,
-                            targetObjectId: id.ToString(),
-                            payload: new Dictionary<string, object?>
-                            {
-                                ["state"] = view.State.ToString(),
-                                ["settledFromReceipt"] = receipt is not null,
-                                ["reason"] = reason,
-                            }, cancellationToken);
-                        return Results.Ok(ToJson(view));
+                        view = await journal.GetAsync(id, cancellationToken);
                     }
                     catch (ClinicalNotFoundException exception)
                     {
                         return Problem(StatusCodes.Status404NotFound, "Not Found",
                             detail: exception.Message, code: RadPlanErrorCodes.NotFound);
                     }
+
+                    // Reconciliation derives a FRESH receipt from the destination itself: the
+                    // connector is asked which pushed objects it currently holds. An operator-typed
+                    // receipt in the request body is not part of the contract — it can never move
+                    // a row to Delivered (TPS-FR-142). Only a reason-only request may FLAG a row
+                    // for manual reconciliation (which never settles it either).
+                    var destination = registry.TryResolve(view.DestinationKind, view.DestinationLabel);
+                    var verificationConnector = destination?.Connector as ITransferVerificationConnector;
+                    var canVerify = verificationConnector is not null
+                        && view.PayloadRefs.Count > 0
+                        && view.PayloadRefs.All(reference => reference.HasObjectIdentity);
+
+                    if (!canVerify)
+                    {
+                        if (!string.IsNullOrWhiteSpace(reason))
+                        {
+                            return await FlagForReconciliationAsync(id, reason!, actor, journal, auditTrail, cancellationToken);
+                        }
+
+                        var detail = destination is null
+                            ? $"No interoperability destination is wired for {view.DestinationLabel} ({view.DestinationKind}); reconciliation cannot query it. Supply a reason to flag the transfer for manual reconciliation."
+                            : $"Destination {view.DestinationLabel} ({view.DestinationKind}) cannot verify pushed objects (the connector supports no destination verification, or the journal holds no server-observed object identities). Supply a reason to flag the transfer for manual reconciliation.";
+                        return Problem(StatusCodes.Status409Conflict, "Conflict",
+                            detail: detail,
+                            code: RadPlanErrorCodes.OutboundVerificationUnsupported);
+                    }
+
+                    TransferVerificationResult verification;
+                    try
+                    {
+                        verification = await verificationConnector!.VerifyTransferAsync(
+                            new TransferVerificationRequest(view.PayloadRefs
+                                .Select(reference => new TransferObjectKey(
+                                    reference.SourceId,
+                                    reference.StudyInstanceUid!,
+                                    reference.SeriesInstanceUid!,
+                                    reference.SopInstanceUid!))
+                                .ToList()),
+                            cancellationToken);
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        throw;
+                    }
+                    catch (Exception exception) when (exception is ConnectorException)
+                    {
+                        if (!string.IsNullOrWhiteSpace(reason))
+                        {
+                            return await FlagForReconciliationAsync(id, reason!, actor, journal, auditTrail, cancellationToken);
+                        }
+
+                        return Problem(StatusCodes.Status409Conflict, "Conflict",
+                            detail: $"Destination verification for {view.DestinationLabel} failed: {exception.Message}",
+                            code: RadPlanErrorCodes.OutboundVerificationUnavailable);
+                    }
+
+                    // Fail-closed: only source ids the destination proved present are accepted;
+                    // everything else counts as rejected (absence of evidence is not delivery).
+                    var present = new HashSet<string>(verification.PresentSourceIds, StringComparer.Ordinal);
+                    var accepted = view.PayloadRefs
+                        .Where(reference => present.Contains(reference.SourceId))
+                        .Select(reference => reference.SourceId)
+                        .ToList();
+                    var rejected = view.PayloadRefs
+                        .Where(reference => !present.Contains(reference.SourceId))
+                        .Select(reference => reference.SourceId)
+                        .ToList();
+
+                    if (view.State is OutboundTransferState.Delivered)
+                    {
+                        if (rejected.Count == 0)
+                        {
+                            return Results.Ok(ToJson(view)); // still fully held by the destination
+                        }
+
+                        return await FlagForReconciliationAsync(
+                            id,
+                            string.IsNullOrWhiteSpace(reason)
+                                ? $"Destination verification no longer finds: {string.Join(", ", rejected)}."
+                                : reason!,
+                            actor, journal, auditTrail, cancellationToken);
+                    }
+
+                    var receipt = new OutboundReceipt(
+                        verification.VerificationId,
+                        timeProvider.GetUtcNow(),
+                        accepted,
+                        rejected);
+                    try
+                    {
+                        view = await journal.ReconcileFromVerificationAsync(actor, id, receipt, cancellationToken);
+                    }
                     catch (ClinicalConflictException exception)
                     {
                         return Problem(StatusCodes.Status409Conflict, "Conflict",
                             detail: exception.Message, code: exception.ProblemCode);
                     }
+
+                    await AppendAuditAsync(
+                        auditTrail,
+                        view.State is OutboundTransferState.Delivered
+                            ? AuditActions.OutboundDelivered
+                            : AuditActions.OutboundFailed,
+                        view.State is OutboundTransferState.Delivered ? "ok" : "failed",
+                        actor,
+                        targetObjectId: id.ToString(),
+                        payload: new Dictionary<string, object?>
+                        {
+                            ["state"] = view.State.ToString(),
+                            ["settledFromReceipt"] = true,
+                            ["receiptSource"] = "destination_verification",
+                            ["verificationId"] = verification.VerificationId,
+                            ["acceptedSourceIds"] = accepted,
+                            ["rejectedSourceIds"] = rejected,
+                            ["reason"] = reason,
+                        }, cancellationToken);
+                    return Results.Ok(ToJson(view));
                 })
             .RequirePermission(PermissionKeys.PlanImport);
 
@@ -424,13 +587,7 @@ public static class OutboundTransferEndpoints
 
     internal sealed record AttemptTransferRequest(List<AttemptObjectDto> Objects);
 
-    internal sealed record ReconcileTransferRequest(string? Reason, ReceiptDto? Receipt);
-
-    internal sealed record ReceiptDto(
-        string OperationId,
-        DateTimeOffset ReceivedAt,
-        List<string>? AcceptedSourceIds,
-        List<string>? RejectedSourceIds);
+    internal sealed record ReconcileTransferRequest(string? Reason);
 
     private static IEnumerable<(AttemptObjectDto Item, OutboundPayloadRef Reference)> JoinBySourceId(
         List<AttemptObjectDto> objects,
@@ -510,6 +667,34 @@ public static class OutboundTransferEndpoints
         Results.Problem(statusCode: statusCode, title: title, detail: detail, extensions: code is null
             ? null
             : new Dictionary<string, object?> { ["code"] = code });
+
+    private static async Task<IResult> FlagForReconciliationAsync(
+        Guid id,
+        string reason,
+        ClinicalActor actor,
+        OutboundTransferJournalService journal,
+        IAuditTrail auditTrail,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            var view = await journal.FlagNeedsReconciliationAsync(actor, id, reason, cancellationToken);
+            await AppendAuditAsync(auditTrail, AuditActions.OutboundReconciliationFlagged, "ok", actor,
+                targetObjectId: id.ToString(),
+                payload: new Dictionary<string, object?>
+                {
+                    ["state"] = view.State.ToString(),
+                    ["settledFromReceipt"] = false,
+                    ["reason"] = reason,
+                }, cancellationToken);
+            return Results.Ok(ToJson(view));
+        }
+        catch (ClinicalConflictException exception)
+        {
+            return Problem(StatusCodes.Status409Conflict, "Conflict",
+                detail: exception.Message, code: exception.ProblemCode);
+        }
+    }
 
     private static Task AppendAuditAsync(
         IAuditTrail auditTrail,

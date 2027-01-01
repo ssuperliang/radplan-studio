@@ -120,6 +120,7 @@ public sealed class OutboundTransferEndpointTests
         await ApplyMigrationsAsync(factory);
         using var client = ClinicalTestHarness.CreateAuthenticatedClient(
             factory, TestAuthentication.CreateToken(subject: "planner-outbound", roles: ["planner"]));
+        await RefreshProfileAsync(client, "dicomweb", "checksum-pacs");
 
         var transferId = await CreateTransferAsync(client, "checksum-pacs", "run-1");
         var bytes = Encoding.ASCII.GetBytes("clinical payload bytes");
@@ -181,16 +182,25 @@ public sealed class OutboundTransferEndpointTests
         var transferId = await CreateTransferAsync(
             client, "readonly-share", "run-1", destinationKind: "folder", checksumSha256: checksum, byteLength: bytes.Length);
 
-        // Even with perfectly verified bytes, an undeclared push refuses before StartAttempt.
-        using var refused = await client.SendAsync(ClinicalTestHarness.Json(
-            HttpMethod.Post, $"{Route}/{transferId}/attempt", new
+        var attemptBody = new
+        {
+            objects = new object[]
             {
-                objects = new object[]
-                {
-                    new { sourceId = "obj-1", bytesBase64 = Convert.ToBase64String(bytes) },
-                    new { sourceId = "obj-2", bytesBase64 = Convert.ToBase64String(bytes) },
-                },
-            }));
+                new { sourceId = "obj-1", bytesBase64 = Convert.ToBase64String(bytes) },
+                new { sourceId = "obj-2", bytesBase64 = Convert.ToBase64String(bytes) },
+            },
+        };
+
+        // No recorded capability profile: the drive gate fails closed (refresh the profile first).
+        using var noProfile = await client.SendAsync(ClinicalTestHarness.Json(
+            HttpMethod.Post, $"{Route}/{transferId}/attempt", attemptBody));
+        Assert.Equal(HttpStatusCode.NotFound, noProfile.StatusCode);
+
+        // Once the profile is recorded, its undeclared push refuses before StartAttempt (the
+        // recorded profile is the source of truth, not an ad-hoc live capability read).
+        await RefreshProfileAsync(client, "folder", "readonly-share");
+        using var refused = await client.SendAsync(ClinicalTestHarness.Json(
+            HttpMethod.Post, $"{Route}/{transferId}/attempt", attemptBody));
         Assert.Equal(HttpStatusCode.Conflict, refused.StatusCode);
         using (var json = await ClinicalTestHarness.ReadJsonAsync(refused))
         {
@@ -219,6 +229,16 @@ public sealed class OutboundTransferEndpointTests
             factory, TestAuthentication.CreateToken(subject: "planner-outbound", roles: ["planner"]));
 
         var transferId = await CreateTransferAsync(client, "retry-pacs", "run-1", maxAttempts: 2);
+
+        // Reconciliation without a live-verifiable destination is refused up front: an operator
+        // cannot settle anything by assertion, only flag (which itself refuses a Pending row).
+        using var unsupported = await client.SendAsync(ClinicalTestHarness.Json(
+            HttpMethod.Post, $"{Route}/{transferId}/reconcile", new { }));
+        Assert.Equal(HttpStatusCode.Conflict, unsupported.StatusCode);
+        using (var json = await ClinicalTestHarness.ReadJsonAsync(unsupported))
+        {
+            Assert.Equal("outbound.verification_unsupported", json.RootElement.GetProperty("code").GetString());
+        }
 
         // A Pending row cannot be flagged for reconciliation (nothing was ever delivered).
         using var reconcile = await client.SendAsync(ClinicalTestHarness.Json(
@@ -301,6 +321,7 @@ public sealed class OutboundTransferEndpointTests
         await ApplyMigrationsAsync(factory);
         using var client = ClinicalTestHarness.CreateAuthenticatedClient(
             factory, TestAuthentication.CreateToken(subject: "planner-outbound", roles: ["planner"]));
+        await RefreshProfileAsync(client, "dicomweb", "malformed-pacs");
         var transferId = await CreateTransferAsync(client, "malformed-pacs", "run-1");
 
         // Duplicate object source ids are a 400.
@@ -361,6 +382,7 @@ public sealed class OutboundTransferEndpointTests
         await ApplyMigrationsAsync(factory);
         using var client = ClinicalTestHarness.CreateAuthenticatedClient(
             factory, TestAuthentication.CreateToken(subject: "planner-outbound", roles: ["planner"]));
+        await RefreshProfileAsync(client, "dicomweb", "push-pacs");
 
         string transferId;
         using (var create = await client.SendAsync(ClinicalTestHarness.Json(
@@ -429,7 +451,151 @@ public sealed class OutboundTransferEndpointTests
         Assert.Equal("Delivered", persisted.GetProperty("state").GetString());
     }
 
+    [Fact]
+    public async Task Reconcile_settles_only_from_destination_verification_never_from_operator_claims()
+    {
+        await using var database = await PostgresTestDatabase.CreateAsync();
+        if (!database.IsAvailable) return;
+
+        var studyUid = "1.2.826.0.1.3680043.8.498.601";
+        var seriesUid = "1.2.826.0.1.3680043.8.498.602";
+        var sop1 = "1.2.826.0.1.3680043.8.498.603";
+        var sop2 = "1.2.826.0.1.3680043.8.498.604";
+        var frameUid = "1.2.826.0.1.3680043.8.498.605";
+        var bytes1 = SyntheticImportDicom.CreateImage(studyUid, seriesUid, sop1, frameUid);
+        var bytes2 = SyntheticImportDicom.CreateImage(studyUid, seriesUid, sop2, frameUid);
+
+        var stow = new FakeStowHandler();
+        stow.Accepted.Add(sop1);
+
+        using var baseFactory = TestAuthentication.CreateFactory(
+            connectionString: database.ConnectionString,
+            extraConfiguration: new Dictionary<string, string?>
+            {
+                ["Interop:Sources:0:Kind"] = "dicomweb",
+                ["Interop:Sources:0:Label"] = "verify-pacs",
+                ["Interop:Sources:0:BaseUrl"] = "https://verify.test.example/dicom-web",
+            });
+        using var factory = baseFactory.WithWebHostBuilder(builder => builder.ConfigureServices(services =>
+            services.AddHttpClient("InteropSource").ConfigurePrimaryHttpMessageHandler(() => stow)));
+        await ApplyMigrationsAsync(factory);
+        using var client = ClinicalTestHarness.CreateAuthenticatedClient(
+            factory, TestAuthentication.CreateToken(subject: "planner-outbound", roles: ["planner"]));
+        await RefreshProfileAsync(client, "dicomweb", "verify-pacs");
+
+        string transferId;
+        using (var create = await client.SendAsync(ClinicalTestHarness.Json(
+            HttpMethod.Post, Route, new
+            {
+                destinationKind = DestinationKind,
+                destinationLabel = "verify-pacs",
+                idempotencyKey = "reconcile-1",
+                payloadRefs = new object[]
+                {
+                    Ref("obj-1", Sha256(bytes1), bytes1.Length),
+                    Ref("obj-2", Sha256(bytes2), bytes2.Length),
+                },
+            })))
+        {
+            Assert.Equal(HttpStatusCode.Created, create.StatusCode);
+            using var json = await ClinicalTestHarness.ReadJsonAsync(create);
+            transferId = json.RootElement.GetProperty("transferId").GetString()!;
+        }
+
+        var objects = new object[]
+        {
+            new { sourceId = "obj-1", bytesBase64 = Convert.ToBase64String(bytes1) },
+            new { sourceId = "obj-2", bytesBase64 = Convert.ToBase64String(bytes2) },
+        };
+
+        // Attempt pushes both, STOW acknowledges only obj-1 -> Failed with the receipt recorded.
+        using (var partial = await client.SendAsync(ClinicalTestHarness.Json(
+            HttpMethod.Post, $"{Route}/{transferId}/attempt", new { objects })))
+        {
+            Assert.Equal(HttpStatusCode.OK, partial.StatusCode);
+            using var json = await ClinicalTestHarness.ReadJsonAsync(partial);
+            Assert.Equal("Failed", json.RootElement.GetProperty("state").GetString());
+        }
+
+        // The destination now holds only obj-1. An operator-supplied receipt claiming both were
+        // accepted is NOT part of the contract and cannot settle anything: the endpoint asks the
+        // destination and derives the receipt from the observed state.
+        stow.Present.Add(sop1);
+        using (var claimed = await client.SendAsync(ClinicalTestHarness.Json(
+            HttpMethod.Post, $"{Route}/{transferId}/reconcile", new
+            {
+                reason = "operator believes both were stored",
+                receipt = new
+                {
+                    operationId = "op-operator-claim",
+                    receivedAt = DateTimeOffset.UtcNow,
+                    acceptedSourceIds = new[] { "obj-1", "obj-2" },
+                    rejectedSourceIds = Array.Empty<string>(),
+                },
+            })))
+        {
+            Assert.Equal(HttpStatusCode.OK, claimed.StatusCode);
+            using var json = await ClinicalTestHarness.ReadJsonAsync(claimed);
+            Assert.Equal("Failed", json.RootElement.GetProperty("state").GetString());
+            var receipt = json.RootElement.GetProperty("receipt");
+            Assert.NotEqual("op-operator-claim", receipt.GetProperty("operationId").GetString());
+            Assert.Single(receipt.GetProperty("acceptedSourceIds").EnumerateArray());
+            Assert.Contains("obj-2", receipt.GetProperty("rejectedSourceIds").EnumerateArray().Select(value => value.GetString()));
+            Assert.Equal(System.Text.Json.JsonValueKind.Null, json.RootElement.GetProperty("deliveredAt").ValueKind);
+        }
+
+        // A destination that cannot answer during verification settles nothing and reports the
+        // failure as a typed refusal (never as absence -> Failed, never as presence -> Delivered).
+        stow.VerificationFails = true;
+        using (var unavailable = await client.SendAsync(ClinicalTestHarness.Json(
+            HttpMethod.Post, $"{Route}/{transferId}/reconcile", new { })))
+        {
+            Assert.Equal(HttpStatusCode.Conflict, unavailable.StatusCode);
+            using var json = await ClinicalTestHarness.ReadJsonAsync(unavailable);
+            Assert.Equal("outbound.verification_unavailable", json.RootElement.GetProperty("code").GetString());
+        }
+
+        // A reason-only request with no live answer flags the row for manual reconciliation; it
+        // still does not settle anything.
+        using (var flagged = await client.SendAsync(ClinicalTestHarness.Json(
+            HttpMethod.Post, $"{Route}/{transferId}/reconcile", new { reason = "PACS engineer investigating" })))
+        {
+            Assert.Equal(HttpStatusCode.OK, flagged.StatusCode);
+            using var json = await ClinicalTestHarness.ReadJsonAsync(flagged);
+            Assert.Equal("NeedsReconciliation", json.RootElement.GetProperty("state").GetString());
+            Assert.Equal(System.Text.Json.JsonValueKind.Null, json.RootElement.GetProperty("deliveredAt").ValueKind);
+        }
+
+        // The destination now actually holds both objects: verification settles the row to
+        // Delivered without a new push and without consuming another attempt.
+        stow.VerificationFails = false;
+        stow.Present.Add(sop2);
+        using (var delivered = await client.SendAsync(ClinicalTestHarness.Json(
+            HttpMethod.Post, $"{Route}/{transferId}/reconcile", new { })))
+        {
+            Assert.Equal(HttpStatusCode.OK, delivered.StatusCode);
+            using var json = await ClinicalTestHarness.ReadJsonAsync(delivered);
+            Assert.Equal("Delivered", json.RootElement.GetProperty("state").GetString());
+            Assert.Equal(1, json.RootElement.GetProperty("attemptCount").GetInt32());
+            Assert.Equal(2, json.RootElement.GetProperty("receipt").GetProperty("acceptedSourceIds").GetArrayLength());
+            Assert.Equal(0, json.RootElement.GetProperty("receipt").GetProperty("rejectedSourceIds").GetArrayLength());
+            Assert.NotEqual(System.Text.Json.JsonValueKind.Null, json.RootElement.GetProperty("deliveredAt").ValueKind);
+            Assert.Equal(System.Text.Json.JsonValueKind.Null, json.RootElement.GetProperty("lastErrorCode").ValueKind);
+        }
+
+        var persisted = await GetTransferAsync(client, transferId);
+        Assert.Equal("Delivered", persisted.GetProperty("state").GetString());
+    }
+
     private static string Sha256(byte[] bytes) => Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
+
+    private static async Task RefreshProfileAsync(HttpClient client, string sourceKind, string sourceLabel)
+    {
+        using var response = await client.SendAsync(ClinicalTestHarness.Json(
+            HttpMethod.Post, "/api/v1/interoperability/capability-profiles/refresh",
+            new { sourceKind, sourceLabel }));
+        Assert.True(response.IsSuccessStatusCode, $"capability profile refresh failed: {(int)response.StatusCode}");
+    }
 
     private static async Task<string> CreateTransferAsync(
         HttpClient client, string destinationLabel, string idempotencyKey,
@@ -486,13 +652,40 @@ public sealed class OutboundTransferEndpointTests
     private static Task ApplyMigrationsAsync(WebApplicationFactory<Program> factory) =>
         factory.Services.GetRequiredService<DatabaseSchemaService>().ApplyMigrationsAsync();
 
-    /// <summary>STOW-RS stub: acknowledges the SOP Instance UIDs currently in <see cref="Accepted"/>.</summary>
+    /// <summary>
+    /// DICOMweb destination stub. POST (STOW-RS) acknowledges the SOP Instance UIDs currently in
+    /// <see cref="Accepted"/>; GET (QIDO-RS presence probe) reports the UIDs currently in
+    /// <see cref="Present"/> (or fails with 500 when <see cref="VerificationFails"/> is set).
+    /// </summary>
     private sealed class FakeStowHandler : HttpMessageHandler
     {
         public HashSet<string> Accepted { get; } = new(StringComparer.Ordinal);
 
+        public HashSet<string> Present { get; } = new(StringComparer.Ordinal);
+
+        public bool VerificationFails { get; set; }
+
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
+            if (request.Method == HttpMethod.Get)
+            {
+                if (VerificationFails)
+                {
+                    return Task.FromResult(new HttpResponseMessage(HttpStatusCode.InternalServerError));
+                }
+
+                var query = request.RequestUri!.Query;
+                var found = Present.FirstOrDefault(uid =>
+                    query.Contains("SOPInstanceUID=" + Uri.EscapeDataString(uid), StringComparison.Ordinal));
+                var body = found is null
+                    ? "[]"
+                    : $"[{{\"00080018\":{{\"vr\":\"UI\",\"Value\":[\"{found}\"]}}}}]";
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(body, Encoding.UTF8, "application/dicom+json"),
+                });
+            }
+
             var items = string.Join(",", Accepted.Select(uid =>
                 $"{{\"00081155\":{{\"vr\":\"UI\",\"Value\":[\"{uid}\"]}}}}"));
             var json = $"[{{\"00081199\":{{\"vr\":\"SQ\",\"Value\":[{items}]}}}}]";

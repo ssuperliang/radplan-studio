@@ -73,8 +73,8 @@ public sealed class ConnectorSdkConformanceTests
     [Fact]
     public void Major_mismatch_is_an_error_and_minor_drift_is_a_warning()
     {
-        var same = new ConnectorProvenance("adapter", "1.0.0", "1.0.0", SourceKind.CustomApi);
-        var minor = new ConnectorProvenance("adapter", "1.0.0", "1.1.4", SourceKind.CustomApi);
+        var same = new ConnectorProvenance("adapter", "1.0.0", ConnectorSdkContracts.Version, SourceKind.CustomApi);
+        var minor = new ConnectorProvenance("adapter", "1.0.0", "1.99.0", SourceKind.CustomApi);
         var major = new ConnectorProvenance("adapter", "1.0.0", "2.0.0", SourceKind.CustomApi);
 
         Assert.Empty(ConnectorSdkConformance.ValidateProvenance(same, SourceKind.CustomApi));

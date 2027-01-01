@@ -145,8 +145,17 @@ public sealed class OutboundTransferJournalService
         return (ToView(row), Created: true);
     }
 
-    /// <summary>Marks an attempt in flight. Refuses exhausted attempts and illegal states.</summary>
-    public Task<TransferView> StartAttemptAsync(ClinicalActor actor, Guid transferId, CancellationToken cancellationToken = default)
+    /// <summary>
+    /// Marks an attempt in flight. Refuses exhausted attempts and illegal states. When
+    /// <paramref name="observedObjects"/> is supplied (identities parsed server-side from the
+    /// checksum-verified bytes), they are recorded on the matching payload refs so a later
+    /// reconciliation can verify the objects against the destination.
+    /// </summary>
+    public Task<TransferView> StartAttemptAsync(
+        ClinicalActor actor,
+        Guid transferId,
+        IReadOnlyDictionary<string, OutboundObjectIdentity>? observedObjects = null,
+        CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(actor);
         return MutateAsync(actor, transferId, (row, now) =>
@@ -160,6 +169,23 @@ public sealed class OutboundTransferJournalService
                     : new ClinicalConflictException(
                         RadPlanErrorCodes.OutboundInvalidTransition,
                         $"Outbound transfer {transferId} is {row.State}; only pending transfers can start an attempt.");
+            }
+
+            if (observedObjects is { Count: > 0 })
+            {
+                row.PayloadRefs = row.PayloadRefs
+                    .Select(reference => observedObjects.TryGetValue(reference.SourceId, out var identity)
+                        && !string.IsNullOrWhiteSpace(identity.StudyInstanceUid)
+                        && !string.IsNullOrWhiteSpace(identity.SeriesInstanceUid)
+                        && !string.IsNullOrWhiteSpace(identity.SopInstanceUid)
+                        ? reference with
+                        {
+                            StudyInstanceUid = identity.StudyInstanceUid,
+                            SeriesInstanceUid = identity.SeriesInstanceUid,
+                            SopInstanceUid = identity.SopInstanceUid,
+                        }
+                        : reference)
+                    .ToList();
             }
 
             row.State = OutboundTransferState.InFlight;
@@ -205,6 +231,41 @@ public sealed class OutboundTransferJournalService
             row.State = state;
             row.DeliveredAt = state is OutboundTransferState.Delivered ? now : null;
             return state is OutboundTransferState.Delivered ? "delivered" : "receipt_mismatch";
+        }, cancellationToken);
+    }
+
+    /// <summary>
+    /// Settles a transfer from a DESTINATION-VERIFIED receipt (TPS-FR-142 fresh receipt): the
+    /// caller has asked the destination which pushed objects it actually holds and derived the
+    /// receipt from that live answer. This is the only path that may settle a Failed row to
+    /// Delivered — an operator-typed or push-time claim can never do so — and it still obeys the
+    /// matching rule: a receipt that misses or rejects any payload ref fails the transfer instead.
+    /// Pending (never attempted) and Delivered rows are refused.
+    /// </summary>
+    public Task<TransferView> ReconcileFromVerificationAsync(
+        ClinicalActor actor,
+        Guid transferId,
+        OutboundReceipt verifiedReceipt,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(actor);
+        ArgumentNullException.ThrowIfNull(verifiedReceipt);
+        return MutateAsync(actor, transferId, (row, now) =>
+        {
+            if (row.State is OutboundTransferState.Pending or OutboundTransferState.Delivered)
+            {
+                throw new ClinicalConflictException(
+                    RadPlanErrorCodes.OutboundInvalidTransition,
+                    $"Outbound transfer {transferId} is {row.State}; only in-flight, failed or flagged transfers can be settled from destination verification.");
+            }
+
+            var (state, errorCode) = OutboundTransferRules.ResolveReceiptOutcome(row, verifiedReceipt);
+            row.Receipt = verifiedReceipt;
+            row.LastErrorCode = errorCode;
+            row.LastErrorMessage = errorCode is null ? null : BuildReceiptMismatchMessage(row, verifiedReceipt);
+            row.State = state;
+            row.DeliveredAt = state is OutboundTransferState.Delivered ? now : null;
+            return state is OutboundTransferState.Delivered ? "verified_delivered" : "verified_receipt_mismatch";
         }, cancellationToken);
     }
 

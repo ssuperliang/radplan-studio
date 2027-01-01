@@ -63,8 +63,34 @@ public sealed class OutboundTransferRecord
     public DateTimeOffset UpdatedAt { get; set; }
 }
 
-/// <summary>One payload reference recorded on the journal (PHI-free).</summary>
-public sealed record OutboundPayloadRef(string SourceId, string ChecksumSha256, long ByteLength);
+/// <summary>
+/// One payload reference recorded on the journal (PHI-free). The optional study/series/SOP
+/// instance identities are observed server-side from the verified bytes at attempt time (never a
+/// caller claim) so reconciliation can ask the destination whether the object is actually there.
+/// </summary>
+public sealed record OutboundPayloadRef(string SourceId, string ChecksumSha256, long ByteLength)
+{
+    public string? StudyInstanceUid { get; init; }
+
+    public string? SeriesInstanceUid { get; init; }
+
+    public string? SopInstanceUid { get; init; }
+
+    /// <summary>True when the object carries the complete identity needed for destination verification.</summary>
+    public bool HasObjectIdentity =>
+        !string.IsNullOrWhiteSpace(StudyInstanceUid)
+        && !string.IsNullOrWhiteSpace(SeriesInstanceUid)
+        && !string.IsNullOrWhiteSpace(SopInstanceUid);
+}
+
+/// <summary>
+/// Server-observed DICOM identity of one pushed object (parsed from the checksum-verified bytes
+/// before the push starts). Stored on the journal payload ref for later destination verification.
+/// </summary>
+public sealed record OutboundObjectIdentity(
+    string StudyInstanceUid,
+    string SeriesInstanceUid,
+    string SopInstanceUid);
 
 /// <summary>
 /// A destination receipt: what the remote acknowledged. Delivered is derived from a receipt whose

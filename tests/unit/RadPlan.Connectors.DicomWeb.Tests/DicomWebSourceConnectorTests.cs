@@ -165,6 +165,82 @@ public sealed class DicomWebSourceConnectorTests
     }
 
     [Fact]
+    public async Task Verify_queries_instance_presence_via_qido_and_reports_absent_objects()
+    {
+        var handler = new TestDicomWebHandler
+        {
+            Router = request =>
+            {
+                var uri = request.RequestUri!.AbsoluteUri;
+                if (uri.Contains("SOPInstanceUID=1.2.3.9.1", StringComparison.Ordinal))
+                {
+                    return Task.FromResult(TestDicomWebHandler.Json(
+                        HttpStatusCode.OK,
+                        DicomWebTestFixture.ToJsonArray(
+                        [
+                            DicomWebTestFixture.CreateImageDataset(
+                                DicomWebTestFixture.CtSopClass, "1.2.3.9.1", "1.2.3.9", "1.2.3.9.7", "CT"),
+                        ])));
+                }
+
+                if (uri.Contains("/studies/1.2.3.9/series/1.2.3.9.8/instances", StringComparison.Ordinal))
+                {
+                    return Task.FromResult(TestDicomWebHandler.Json(HttpStatusCode.OK, "[]"));
+                }
+
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.InternalServerError));
+            },
+        };
+
+        var connector = ConnectorTo(handler);
+        var result = await connector.VerifyTransferAsync(new TransferVerificationRequest(
+        [
+            new TransferObjectKey("obj-1", "1.2.3.9", "1.2.3.9.7", "1.2.3.9.1"),
+            new TransferObjectKey("obj-2", "1.2.3.9", "1.2.3.9.8", "1.2.3.9.2"),
+        ]));
+
+        Assert.Equal(["obj-1"], result.PresentSourceIds);
+        Assert.Equal(["obj-2"], result.AbsentSourceIds);
+        Assert.False(string.IsNullOrWhiteSpace(result.VerificationId));
+        Assert.Contains(handler.Requests, request =>
+            request.RequestUri!.AbsolutePath.EndsWith("/studies/1.2.3.9/series/1.2.3.9.7/instances", StringComparison.Ordinal)
+            && request.RequestUri.Query.Contains("SOPInstanceUID=1.2.3.9.1", StringComparison.Ordinal));
+        Assert.Contains(result.Diagnostics, diagnostic => diagnostic.Code == "dicomweb.verification_absent");
+    }
+
+    [Fact]
+    public async Task Verify_treats_404_and_missing_identity_as_absent_and_surfaces_transient_failures()
+    {
+        var handler = new TestDicomWebHandler
+        {
+            Router = _ => Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound)),
+        };
+
+        var connector = ConnectorTo(handler);
+        var result = await connector.VerifyTransferAsync(new TransferVerificationRequest(
+        [
+            new TransferObjectKey("obj-1", "1.2.3.10", "1.2.3.10.7", "1.2.3.10.1"),
+            new TransferObjectKey("obj-2", "", "1.2.3.10.7", "1.2.3.10.2"),
+        ]));
+
+        Assert.Empty(result.PresentSourceIds);
+        Assert.Equal(["obj-1", "obj-2"], result.AbsentSourceIds);
+        Assert.Single(handler.Requests); // the incomplete key never reaches the network
+        Assert.Contains(result.Diagnostics, diagnostic => diagnostic.Code == "dicomweb.verification_key_incomplete");
+
+        // A destination that cannot be asked surfaces a typed failure (reconciliation must not
+        // interpret it as "absent" and fail the transfer, nor as "present" and deliver it).
+        var failing = new TestDicomWebHandler
+        {
+            Router = _ => Task.FromResult(new HttpResponseMessage(HttpStatusCode.InternalServerError)),
+        };
+        var failingConnector = ConnectorTo(failing, maxRetries: 1);
+        await Assert.ThrowsAsync<ConnectorTransientException>(() => failingConnector.VerifyTransferAsync(
+            new TransferVerificationRequest([new TransferObjectKey("obj-1", "1.2.3.10", "1.2.3.10.7", "1.2.3.10.1")])));
+        Assert.Equal(2, failing.Requests.Count);
+    }
+
+    [Fact]
     public async Task Status_reports_error_when_endpoint_is_unreachable()
     {
         var handler = new TestDicomWebHandler

@@ -1072,16 +1072,8 @@ export interface components {
             status: string;
             description: null | string;
         };
-        ReceiptDto: {
-            operationId: string;
-            /** Format: date-time */
-            receivedAt: string;
-            acceptedSourceIds: null | string[];
-            rejectedSourceIds: null | string[];
-        };
         ReconcileTransferRequest: {
             reason: null | string;
-            receipt: null | components["schemas"]["ReceiptDto"];
         };
         RefreshProfileRequest: {
             sourceKind: string;

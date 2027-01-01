@@ -18,7 +18,7 @@ namespace RadPlan.Connectors.DicomWeb;
 /// auth. Timeouts, cancellation, bounded retries and audit stubs are enforced at this boundary; no
 /// database access. PHI is never logged.
 /// </summary>
-public sealed class DicomWebSourceConnector : ISourceConnector
+public sealed class DicomWebSourceConnector : ISourceConnector, ITransferVerificationConnector
 {
     private static readonly HashSet<int> TransientStatusCodes =
     [
@@ -167,6 +167,118 @@ public sealed class DicomWebSourceConnector : ISourceConnector
             RecordAudit("Import", operationId, "Failed");
             throw;
         }
+    }
+
+    /// <summary>
+    /// Destination verification (SDK 1.1): QIDO-RS instance-level probes tell which of the pushed
+    /// objects the destination currently holds. Used by outbound reconciliation to derive a fresh
+    /// receipt from observed destination state, never from an operator claim. Missing objects are
+    /// reported absent; anything the destination cannot be asked about throws a typed connector
+    /// failure instead of being assumed present.
+    /// </summary>
+    public async Task<TransferVerificationResult> VerifyTransferAsync(
+        TransferVerificationRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var operationId = Guid.NewGuid().ToString("N");
+        RecordAudit("Verify", operationId, "Started");
+        try
+        {
+            var result = await DicomWebRetryPolicy.ExecuteAsync(
+                ct => VerifyObjectsAsync(operationId, request, ct),
+                _options.MaxRetries, RetryDelay(), cancellationToken).ConfigureAwait(false);
+            RecordAudit("Verify", operationId, "Succeeded",
+                $"present={result.PresentSourceIds.Count};absent={result.AbsentSourceIds.Count}");
+            return result;
+        }
+        catch
+        {
+            RecordAudit("Verify", operationId, "Failed");
+            throw;
+        }
+    }
+
+    private async Task<TransferVerificationResult> VerifyObjectsAsync(
+        string verificationId,
+        TransferVerificationRequest request,
+        CancellationToken cancellationToken)
+    {
+        var present = new List<string>();
+        var absent = new List<string>();
+        var diagnostics = new List<SourceDiagnostic>();
+
+        foreach (var key in request.Objects ?? [])
+        {
+            if (key is null
+                || string.IsNullOrWhiteSpace(key.SourceId)
+                || string.IsNullOrWhiteSpace(key.StudyInstanceUid)
+                || string.IsNullOrWhiteSpace(key.SeriesInstanceUid)
+                || string.IsNullOrWhiteSpace(key.SopInstanceUid))
+            {
+                if (!string.IsNullOrWhiteSpace(key?.SourceId))
+                {
+                    absent.Add(key!.SourceId);
+                }
+
+                diagnostics.Add(new SourceDiagnostic(
+                    "dicomweb.verification_key_incomplete",
+                    $"Object {key?.SourceId ?? "<unknown>"} carries no complete study/series/SOP instance identity; treated as absent."));
+                continue;
+            }
+
+            var uri = _options.BaseUrl
+                + $"/studies/{Uri.EscapeDataString(key.StudyInstanceUid)}"
+                + $"/series/{Uri.EscapeDataString(key.SeriesInstanceUid)}"
+                + $"/instances?SOPInstanceUID={Uri.EscapeDataString(key.SopInstanceUid)}";
+            var httpRequest = new HttpRequestMessage(HttpMethod.Get, uri);
+            ApplyAuth(httpRequest);
+            httpRequest.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue(DicomWebConformance.DicomJsonMediaType));
+
+            string json;
+            try
+            {
+                using var response = await SendAsync(httpRequest, cancellationToken).ConfigureAwait(false);
+                json = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+            }
+            catch (ConnectorNotFoundException)
+            {
+                // The destination has no such study/series: the instance is not stored there.
+                absent.Add(key.SourceId);
+                diagnostics.Add(new SourceDiagnostic(
+                    "dicomweb.verification_absent",
+                    $"Destination has no series for object {key.SourceId} (HTTP 404)."));
+                continue;
+            }
+
+            List<DicomDataset> datasets;
+            try
+            {
+                datasets = ParseMetadata(json);
+            }
+            catch (JsonException exception)
+            {
+                throw new ConnectorFailureException(
+                    "DICOMweb QIDO-RS response during verification is not valid DICOM JSON.", exception);
+            }
+
+            var found = datasets.Any(dataset =>
+                dataset.TryGetSingleValue<string>(DicomTag.SOPInstanceUID, out var uid)
+                && string.Equals(uid, key.SopInstanceUid, StringComparison.Ordinal));
+            if (found)
+            {
+                present.Add(key.SourceId);
+            }
+            else
+            {
+                absent.Add(key.SourceId);
+                diagnostics.Add(new SourceDiagnostic(
+                    "dicomweb.verification_absent",
+                    $"Destination does not list SOP Instance {key.SopInstanceUid} for object {key.SourceId}."));
+            }
+        }
+
+        return new TransferVerificationResult(verificationId, present, absent, diagnostics);
     }
 
     public Task CancelAsync(string operationId, CancellationToken cancellationToken = default)

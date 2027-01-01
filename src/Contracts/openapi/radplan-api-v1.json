@@ -3698,46 +3698,9 @@
           }
         }
       },
-      "ReceiptDto": {
-        "required": [
-          "operationId",
-          "receivedAt",
-          "acceptedSourceIds",
-          "rejectedSourceIds"
-        ],
-        "type": "object",
-        "properties": {
-          "operationId": {
-            "type": "string"
-          },
-          "receivedAt": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "acceptedSourceIds": {
-            "type": [
-              "null",
-              "array"
-            ],
-            "items": {
-              "type": "string"
-            }
-          },
-          "rejectedSourceIds": {
-            "type": [
-              "null",
-              "array"
-            ],
-            "items": {
-              "type": "string"
-            }
-          }
-        }
-      },
       "ReconcileTransferRequest": {
         "required": [
-          "reason",
-          "receipt"
+          "reason"
         ],
         "type": "object",
         "properties": {
@@ -3745,16 +3708,6 @@
             "type": [
               "null",
               "string"
-            ]
-          },
-          "receipt": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/ReceiptDto"
-              }
             ]
           }
         }

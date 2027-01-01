@@ -357,6 +357,84 @@ public sealed class OutboundTransferJournalServiceTests
         Assert.All(filtered, view => Assert.Equal("pacs-f", view.DestinationLabel));
     }
 
+    [Fact]
+    public async Task Attempt_start_records_server_observed_object_identities()
+    {
+        await using var database = await PostgresTestDatabase.CreateAsync();
+        if (!database.IsAvailable) return;
+
+        using var provider = BuildProvider(database.ConnectionString);
+        await ApplyMigrationsAsync(provider);
+        var journal = provider.GetRequiredService<OutboundTransferJournalService>();
+
+        var (created, _) = await journal.CreateAsync(Actor, Request("pacs-identities"));
+        Assert.All(created.PayloadRefs, reference => Assert.False(reference.HasObjectIdentity));
+
+        var started = await journal.StartAttemptAsync(Actor, created.TransferId, new Dictionary<string, OutboundObjectIdentity>
+        {
+            ["obj-1"] = new("1.2.3.4", "1.2.3.4.5", "1.2.3.4.5.6"),
+        });
+        Assert.Equal(OutboundTransferState.InFlight, started.State);
+
+        var reloaded = await journal.GetAsync(created.TransferId);
+        var first = Assert.Single(reloaded.PayloadRefs, reference => reference.SourceId == "obj-1");
+        Assert.True(first.HasObjectIdentity);
+        Assert.Equal("1.2.3.4", first.StudyInstanceUid);
+        Assert.Equal("1.2.3.4.5", first.SeriesInstanceUid);
+        Assert.Equal("1.2.3.4.5.6", first.SopInstanceUid);
+        var second = Assert.Single(reloaded.PayloadRefs, reference => reference.SourceId == "obj-2");
+        Assert.False(second.HasObjectIdentity);
+
+        // Identity recording is server-side enrichment, not part of the client idempotency
+        // contract: replaying the original create payload still returns the recorded row.
+        var (replay, replayCreated) = await journal.CreateAsync(Actor, Request("pacs-identities"));
+        Assert.False(replayCreated);
+        Assert.Equal(created.TransferId, replay.TransferId);
+    }
+
+    [Fact]
+    public async Task Verification_settlement_requires_an_attempted_row_and_obeys_receipt_matching()
+    {
+        await using var database = await PostgresTestDatabase.CreateAsync();
+        if (!database.IsAvailable) return;
+
+        using var provider = BuildProvider(database.ConnectionString);
+        await ApplyMigrationsAsync(provider);
+        var journal = provider.GetRequiredService<OutboundTransferJournalService>();
+
+        var (created, _) = await journal.CreateAsync(Actor, Request("pacs-verify"));
+        var verifiedReceipt = new OutboundReceipt("verify-1", DateTimeOffset.UtcNow, ["obj-1", "obj-2"], []);
+
+        // Nothing was ever pushed: destination verification cannot settle a Pending row.
+        var pendingRefused = await Assert.ThrowsAsync<ClinicalConflictException>(
+            () => journal.ReconcileFromVerificationAsync(Actor, created.TransferId, verifiedReceipt));
+        Assert.Equal(RadPlanErrorCodes.OutboundInvalidTransition, pendingRefused.ProblemCode);
+
+        // A failed row can be settled by destination verification — but only when the verified
+        // receipt covers every payload ref; otherwise it stays failed with a fresh mismatch.
+        await journal.StartAttemptAsync(Actor, created.TransferId);
+        await journal.MarkFailedAsync(Actor, created.TransferId, "outbound.push_error", "connection reset");
+
+        var partial = await journal.ReconcileFromVerificationAsync(
+            Actor, created.TransferId,
+            new OutboundReceipt("verify-2", DateTimeOffset.UtcNow, ["obj-1"], ["obj-2"]));
+        Assert.Equal(OutboundTransferState.Failed, partial.State);
+        Assert.Equal(OutboundTransferRules.ReceiptMismatch, partial.LastErrorCode);
+        Assert.Null(partial.DeliveredAt);
+        Assert.Equal("verify-2", partial.Receipt?.OperationId);
+
+        var delivered = await journal.ReconcileFromVerificationAsync(Actor, created.TransferId, verifiedReceipt);
+        Assert.Equal(OutboundTransferState.Delivered, delivered.State);
+        Assert.NotNull(delivered.DeliveredAt);
+        Assert.Null(delivered.LastErrorCode);
+        Assert.Equal("verify-1", delivered.Receipt?.OperationId);
+
+        // Delivered rows are never re-settled (verification either confirms or flags them).
+        var deliveredRefused = await Assert.ThrowsAsync<ClinicalConflictException>(
+            () => journal.ReconcileFromVerificationAsync(Actor, created.TransferId, verifiedReceipt));
+        Assert.Equal(RadPlanErrorCodes.OutboundInvalidTransition, deliveredRefused.ProblemCode);
+    }
+
     private static ServiceProvider BuildProvider(string connectionString)
     {
         var configuration = new ConfigurationBuilder()
