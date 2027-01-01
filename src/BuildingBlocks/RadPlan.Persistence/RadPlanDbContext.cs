@@ -630,13 +630,23 @@ public sealed class RadPlanDbContext : DbContext
             entity.Property(record => record.WorkspaceId).HasColumnName("workspace_id");
             entity.Property(record => record.OwnerSubject).HasColumnName("owner_subject").HasMaxLength(768).IsRequired();
             entity.Property(record => record.PatientId).HasColumnName("patient_id");
+            entity.Property(record => record.StateSchemaVersion).HasColumnName("state_schema_version").HasMaxLength(16).IsRequired().HasDefaultValue(WorkspaceSnapshotSchema.CurrentStateSchemaVersion);
+            entity.Property(record => record.ContextKind).HasColumnName("context_kind").HasMaxLength(16).IsRequired().HasDefaultValue(WorkspaceSnapshotSchema.ContextKindPatient);
+            entity.Property(record => record.CourseId).HasColumnName("course_id");
             entity.Property(record => record.SnapshotVersion).HasColumnName("snapshot_version").IsRequired();
             entity.Property(record => record.IdempotencyKey).HasColumnName("idempotency_key").HasMaxLength(128);
             entity.Property(record => record.StateFingerprint).HasColumnName("state_fingerprint").HasMaxLength(64).IsRequired();
             entity.Property(record => record.StateJson).HasColumnName("state_json").IsRequired();
             entity.Property(record => record.CreatedAt).HasColumnName("created_at").IsRequired();
             entity.Property(record => record.UpdatedAt).HasColumnName("updated_at").IsRequired();
-            entity.HasIndex(record => new { record.OwnerSubject, record.PatientId }).IsUnique();
+            entity.HasIndex(record => new { record.OwnerSubject, record.PatientId })
+                .IsUnique()
+                .HasDatabaseName("ux_workspace_snapshots_owner_patient")
+                .HasFilter("context_kind = 'patient'");
+            entity.HasIndex(record => new { record.OwnerSubject, record.CourseId })
+                .IsUnique()
+                .HasDatabaseName("ux_workspace_snapshots_owner_course")
+                .HasFilter("context_kind = 'course'");
             entity.HasIndex(record => new { record.OwnerSubject, record.UpdatedAt });
         });
     }

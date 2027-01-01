@@ -1322,6 +1322,10 @@ export interface components {
             /** Format: int32 */
             expectedSnapshotVersion: number | string;
             state: components["schemas"]["WorkspaceSnapshotState"];
+            stateSchemaVersion?: null | string;
+            contextKind?: null | string;
+            /** Format: uuid */
+            courseId?: null | string;
         };
         ReadinessItem: {
             name: string;
@@ -1451,6 +1455,12 @@ export interface components {
             createdAt: string;
             /** Format: date-time */
             updatedAt: string;
+            /** @default 1.0.0 */
+            stateSchemaVersion: string;
+            /** @default patient */
+            contextKind: string;
+            /** Format: uuid */
+            courseId?: null | string;
         };
         WorkspaceSnapshotState: {
             /** Format: int32 */
@@ -3342,6 +3352,8 @@ export interface operations {
         parameters: {
             query: {
                 patientId: string;
+                contextKind?: string;
+                courseId?: string;
             };
             header?: never;
             path?: never;

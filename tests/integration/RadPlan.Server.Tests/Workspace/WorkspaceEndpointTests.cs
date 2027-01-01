@@ -196,6 +196,122 @@ public sealed class WorkspaceEndpointTests
         Assert.Equal(HttpStatusCode.OK, (await physician.GetAsync($"{WorkspacesRoute}/{physicianWorkspaceId}")).StatusCode);
     }
 
+    [Fact]
+    public async Task Workspace_schema_envelope_supports_contexts_and_refuses_unknown_versions()
+    {
+        await using var database = await PostgresTestDatabase.CreateAsync();
+        if (!database.IsAvailable) return;
+
+        using var factory = TestAuthentication.CreateFactory(connectionString: database.ConnectionString);
+        await ApplyMigrationsAsync(factory);
+        using var planner = ClinicalTestHarness.CreateAuthenticatedClient(factory, ClinicalTestHarness.PlannerToken());
+
+        var (patientId, planId, draftRevisionId, draftToken) = await ClinicalTestHarness.SeedPlanDraftAsync(factory);
+        Guid courseId;
+        Guid otherCourseId;
+        Guid otherPatientId;
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var identity = scope.ServiceProvider.GetRequiredService<PatientIdentityService>();
+            var actor = new ClinicalActor("schema-endpoint@example.org", justification: "course context");
+            courseId = (await identity.RegisterCourseAsync(actor, patientId, "Course S1")).CourseId;
+            otherPatientId = (await identity.RegisterPatientAsync(actor, "HOSP-EP", "MRN-EP-OTHER")).PatientId!.Value;
+            otherCourseId = (await identity.RegisterCourseAsync(actor, otherPatientId, "Other course")).CourseId;
+        }
+
+        var courseWs = Guid.NewGuid();
+        var patientWs = Guid.NewGuid();
+        var view = new WorkspaceViewStateJson(planId, draftRevisionId, "multi", null, null, false, [], [], [planId],
+            new WorkspaceCrosshairJson(0, 0, 0), new WorkspaceViewportJson(1, 40, 400, 2));
+        object StateBody(int stateVersion = 1) => new
+        {
+            stateVersion,
+            patientId,
+            activeTabId = "tab-1",
+            activePlanObjectId = planId,
+            tabs = new[] { new WorkspaceTabJson("tab-1", "View 1", view) },
+            savedViews = Array.Empty<object>(),
+            history = Array.Empty<object>(),
+            historyIndex = 0,
+            planViewStates = Array.Empty<WorkspacePlanViewStateJson>(),
+        };
+
+        // Course context create.
+        using var courseCreate = await PutBodyAsync(planner, courseWs, new
+        {
+            patientId,
+            expectedSnapshotVersion = 0,
+            stateSchemaVersion = "1.0.0",
+            contextKind = "course",
+            courseId,
+            state = StateBody(),
+        }, "\"v0\"", "course-key-1");
+        Assert.Equal(HttpStatusCode.OK, courseCreate.StatusCode);
+        using (var doc = await ClinicalTestHarness.ReadJsonAsync(courseCreate))
+        {
+            Assert.Equal("1.0.0", doc.RootElement.GetProperty("stateSchemaVersion").GetString());
+            Assert.Equal("course", doc.RootElement.GetProperty("contextKind").GetString());
+            Assert.Equal(courseId, doc.RootElement.GetProperty("courseId").GetGuid());
+        }
+
+        // Separate patient context for the same patient also succeeds.
+        using var patientCreate = await PutBodyAsync(planner, patientWs, new
+        {
+            patientId,
+            expectedSnapshotVersion = 0,
+            contextKind = "patient",
+            state = StateBody(),
+        }, "\"v0\"", "patient-key-1");
+        Assert.Equal(HttpStatusCode.OK, patientCreate.StatusCode);
+
+        // Unknown stateSchemaVersion -> 400 validation_failed with traceId.
+        using var badVersion = await PutBodyAsync(planner, Guid.NewGuid(), new
+        {
+            patientId,
+            expectedSnapshotVersion = 0,
+            stateSchemaVersion = "99.0.0",
+            state = StateBody(),
+        }, "\"v0\"", "bad-ver");
+        Assert.Equal(HttpStatusCode.BadRequest, badVersion.StatusCode);
+        await AssertProblemAsync(badVersion, RadPlanErrorCodes.ValidationFailed);
+
+        // Course belonging to another patient -> 400, no write.
+        using var wrongCourse = await PutBodyAsync(planner, Guid.NewGuid(), new
+        {
+            patientId,
+            expectedSnapshotVersion = 0,
+            contextKind = "course",
+            courseId = otherCourseId,
+            state = StateBody(),
+        }, "\"v0\"", "wrong-course");
+        Assert.Equal(HttpStatusCode.BadRequest, wrongCourse.StatusCode);
+        await AssertProblemAsync(wrongCourse, RadPlanErrorCodes.ValidationFailed);
+
+        // Context filter on list returns only the requested context.
+        using var listCourse = await planner.GetAsync($"{WorkspacesRoute}?patientId={patientId}&contextKind=course");
+        Assert.Equal(HttpStatusCode.OK, listCourse.StatusCode);
+        using (var listDoc = await ClinicalTestHarness.ReadJsonAsync(listCourse))
+        {
+            Assert.Single(listDoc.RootElement.EnumerateArray());
+        }
+
+        // Approval neutrality: referenced draft revision is still draft and unchanged.
+        using var draftGet = await planner.GetAsync($"/api/v1/clinical/revisions/{draftRevisionId}");
+        Assert.Equal(HttpStatusCode.OK, draftGet.StatusCode);
+        using var draftDoc = await ClinicalTestHarness.ReadJsonAsync(draftGet);
+        Assert.Equal("draft", draftDoc.RootElement.GetProperty("status").GetString()!.ToLowerInvariant());
+        Assert.Equal(draftToken, draftDoc.RootElement.GetProperty("revisionToken").GetString());
+    }
+
+    private static async Task<HttpResponseMessage> PutBodyAsync(
+        HttpClient client, Guid workspaceId, object body, string? ifMatch, string? key = null)
+    {
+        using var request = ClinicalTestHarness.Json(HttpMethod.Put, $"{WorkspacesRoute}/{workspaceId}", body);
+        if (ifMatch is not null) request.Headers.TryAddWithoutValidation("If-Match", ifMatch);
+        if (key is not null) request.Headers.TryAddWithoutValidation("Idempotency-Key", key);
+        return await client.SendAsync(request);
+    }
+
     private static async Task<HttpResponseMessage> PutAsync(
         HttpClient client,
         Guid workspaceId,

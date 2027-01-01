@@ -16,6 +16,15 @@ public sealed class WorkspaceSnapshotRecord
 
     public Guid PatientId { get; set; }
 
+    /// <summary>Versioned snapshot envelope schema identifier (F2.5 T2.5.1), independent of optimistic SnapshotVersion.</summary>
+    public string StateSchemaVersion { get; set; } = WorkspaceSnapshotSchema.CurrentStateSchemaVersion;
+
+    /// <summary>Context scope: <c>patient</c> (default) or <c>course</c>. Snapshots are isolated per owner and context.</summary>
+    public string ContextKind { get; set; } = WorkspaceSnapshotSchema.ContextKindPatient;
+
+    /// <summary>Course context identity when <see cref="ContextKind"/> is <c>course</c>; otherwise null.</summary>
+    public Guid? CourseId { get; set; }
+
     /// <summary>Optimistic concurrency version; starts at 1 and increments on every distinct write.</summary>
     public int SnapshotVersion { get; set; }
 
@@ -109,12 +118,37 @@ public sealed record WorkspaceSnapshotResponse(
     string ETag,
     WorkspaceSnapshotState State,
     DateTimeOffset CreatedAt,
-    DateTimeOffset UpdatedAt);
+    DateTimeOffset UpdatedAt,
+    string StateSchemaVersion = WorkspaceSnapshotSchema.CurrentStateSchemaVersion,
+    string ContextKind = WorkspaceSnapshotSchema.ContextKindPatient,
+    Guid? CourseId = null);
 
 public sealed record PutWorkspaceRequest(
     Guid PatientId,
     int ExpectedSnapshotVersion,
-    WorkspaceSnapshotState State);
+    WorkspaceSnapshotState State,
+    string? StateSchemaVersion = null,
+    string? ContextKind = null,
+    Guid? CourseId = null);
+
+/// <summary>
+/// Versioned workspace snapshot schema contract (F2.5 T2.5.1). Three distinct version layers are
+/// never conflated: <see cref="CurrentStateSchemaVersion"/> identifies the snapshot envelope
+/// contract, <c>state.stateVersion</c> versions the UI layout payload, and <c>snapshotVersion</c>
+/// (ETag <c>"v{n}"</c>) is the per-row optimistic concurrency counter.
+/// A workspace snapshot is pure presentation state: saving it never approves a revision, never
+/// changes clinical object status and never alters the clinical active plan.
+/// </summary>
+public static class WorkspaceSnapshotSchema
+{
+    public const string CurrentStateSchemaVersion = "1.0.0";
+    public const string MinimumSupportedStateSchemaVersion = "1.0.0";
+    public const string ContextKindPatient = "patient";
+    public const string ContextKindCourse = "course";
+
+    public static bool IsSupportedStateSchemaVersion(string value) =>
+        string.Equals(value, CurrentStateSchemaVersion, StringComparison.Ordinal);
+}
 
 /// <summary>Attempted to read or write a workspace owned by another authenticated user.</summary>
 public sealed class WorkspaceOwnerMismatchException(string message) : InvalidOperationException(message);

@@ -50,13 +50,25 @@ public sealed class WorkspaceSnapshotService(IDbContextFactory<RadPlanDbContext>
     public async Task<IReadOnlyList<WorkspaceSnapshotResponse>> ListForPatientAsync(
         Guid patientId,
         string owner,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        string? contextKind = null,
+        Guid? courseId = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(owner);
         await using var context = await contextFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
-        var records = await context.WorkspaceSnapshots
+        var query = context.WorkspaceSnapshots
             .AsNoTracking()
-            .Where(row => row.OwnerSubject == owner && row.PatientId == patientId)
+            .Where(row => row.OwnerSubject == owner && row.PatientId == patientId);
+        if (!string.IsNullOrWhiteSpace(contextKind))
+        {
+            var normalizedKind = contextKind.Trim().ToLowerInvariant();
+            query = query.Where(row => row.ContextKind == normalizedKind);
+        }
+        if (courseId.HasValue)
+        {
+            query = query.Where(row => row.CourseId == courseId.Value);
+        }
+        var records = await query
             .OrderByDescending(row => row.UpdatedAt)
             .Take(20)
             .ToListAsync(cancellationToken)
@@ -76,9 +88,38 @@ public sealed class WorkspaceSnapshotService(IDbContextFactory<RadPlanDbContext>
         int expectedSnapshotVersion,
         string? idempotencyKey,
         WorkspaceSnapshotState state,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        string? stateSchemaVersion = null,
+        string? contextKind = null,
+        Guid? courseId = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(owner);
+        var resolvedSchemaVersion = stateSchemaVersion?.Trim() ?? WorkspaceSnapshotSchema.CurrentStateSchemaVersion;
+        if (!WorkspaceSnapshotSchema.IsSupportedStateSchemaVersion(resolvedSchemaVersion))
+        {
+            throw new WorkspaceValidationException(
+                "stateSchemaVersion",
+                $"Unsupported stateSchemaVersion '{stateSchemaVersion}'. Supported version: {WorkspaceSnapshotSchema.CurrentStateSchemaVersion}.");
+        }
+        var resolvedContextKind = (contextKind?.Trim() ?? WorkspaceSnapshotSchema.ContextKindPatient).ToLowerInvariant();
+        if (resolvedContextKind is not (WorkspaceSnapshotSchema.ContextKindPatient or WorkspaceSnapshotSchema.ContextKindCourse))
+        {
+            throw new WorkspaceValidationException(
+                "contextKind",
+                "contextKind must be 'patient' or 'course'.");
+        }
+        if (resolvedContextKind == WorkspaceSnapshotSchema.ContextKindCourse)
+        {
+            if (!courseId.HasValue || courseId.Value == Guid.Empty)
+            {
+                throw new WorkspaceValidationException("courseId", "courseId is required when contextKind is 'course'.");
+            }
+        }
+        else if (courseId.HasValue)
+        {
+            throw new WorkspaceValidationException("courseId", "courseId must be omitted when contextKind is 'patient'.");
+        }
+
         if (expectedSnapshotVersion < 0)
         {
             throw new WorkspaceValidationException("expectedSnapshotVersion", "expectedSnapshotVersion must be non-negative.");
@@ -94,7 +135,12 @@ public sealed class WorkspaceSnapshotService(IDbContextFactory<RadPlanDbContext>
         {
             throw new WorkspaceValidationException("state", "Workspace state exceeds the 256 KiB limit.");
         }
-        var fingerprint = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(stateJson))).ToLowerInvariant();
+        // Fingerprint covers the envelope context as well as the UI payload so reusing a key
+        // under a different course or schema version never replays a mismatched write.
+        var envelopeForFingerprint = JsonSerializer.Serialize(
+            new { schema = resolvedSchemaVersion, context = resolvedContextKind, course = courseId, state },
+            JsonOptions);
+        var fingerprint = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(envelopeForFingerprint))).ToLowerInvariant();
         var now = TimeProvider.System.GetUtcNow();
 
         try
@@ -110,6 +156,21 @@ public sealed class WorkspaceSnapshotService(IDbContextFactory<RadPlanDbContext>
                     $"Patient {patientId} is not active; workspace state cannot be saved for an unknown or merged patient.");
             }
 
+            if (resolvedContextKind == WorkspaceSnapshotSchema.ContextKindCourse)
+            {
+                var resolvedCourseId = courseId!.Value;
+                var courseMatches = await context.Courses
+                    .AsNoTracking()
+                    .AnyAsync(row => row.CourseId == resolvedCourseId && row.PatientId == patientId, cancellationToken)
+                    .ConfigureAwait(false);
+                if (!courseMatches)
+                {
+                    throw new WorkspaceValidationException(
+                        "courseId",
+                        $"Course {resolvedCourseId} does not exist for patient {patientId}; workspace context is not changed.");
+                }
+            }
+
             var record = await context.WorkspaceSnapshots
                 .SingleOrDefaultAsync(row => row.WorkspaceId == workspaceId, cancellationToken)
                 .ConfigureAwait(false);
@@ -120,7 +181,10 @@ public sealed class WorkspaceSnapshotService(IDbContextFactory<RadPlanDbContext>
                 if (idempotencyKey is not null
                     && string.Equals(record.IdempotencyKey, idempotencyKey, StringComparison.Ordinal)
                     && string.Equals(record.StateFingerprint, fingerprint, StringComparison.Ordinal)
-                    && record.PatientId == patientId)
+                    && record.PatientId == patientId
+                    && string.Equals(record.StateSchemaVersion, resolvedSchemaVersion, StringComparison.Ordinal)
+                    && string.Equals(record.ContextKind, resolvedContextKind, StringComparison.Ordinal)
+                    && record.CourseId == courseId)
                 {
                     return ToResponse(record);
                 }
@@ -145,6 +209,9 @@ public sealed class WorkspaceSnapshotService(IDbContextFactory<RadPlanDbContext>
                 }
 
                 record.PatientId = patientId;
+                record.StateSchemaVersion = resolvedSchemaVersion;
+                record.ContextKind = resolvedContextKind;
+                record.CourseId = courseId;
                 record.SnapshotVersion = checked(record.SnapshotVersion + 1);
                 record.IdempotencyKey = idempotencyKey;
                 record.StateFingerprint = fingerprint;
@@ -166,6 +233,9 @@ public sealed class WorkspaceSnapshotService(IDbContextFactory<RadPlanDbContext>
                 WorkspaceId = workspaceId,
                 OwnerSubject = owner,
                 PatientId = patientId,
+                StateSchemaVersion = resolvedSchemaVersion,
+                ContextKind = resolvedContextKind,
+                CourseId = courseId,
                 SnapshotVersion = 1,
                 IdempotencyKey = idempotencyKey,
                 StateFingerprint = fingerprint,
@@ -336,5 +406,8 @@ public sealed class WorkspaceSnapshotService(IDbContextFactory<RadPlanDbContext>
         JsonSerializer.Deserialize<WorkspaceSnapshotState>(record.StateJson, JsonOptions)
             ?? throw new InvalidOperationException("Stored workspace state is not valid JSON."),
         record.CreatedAt,
-        record.UpdatedAt);
+        record.UpdatedAt,
+        record.StateSchemaVersion,
+        record.ContextKind,
+        record.CourseId);
 }

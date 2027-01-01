@@ -2465,6 +2465,21 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "name": "contextKind",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "courseId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
           }
         ],
         "responses": {
@@ -5004,6 +5019,25 @@
           },
           "state": {
             "$ref": "#/components/schemas/WorkspaceSnapshotState"
+          },
+          "stateSchemaVersion": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "contextKind": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "courseId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
           }
         }
       },
@@ -5517,6 +5551,21 @@
           "updatedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "stateSchemaVersion": {
+            "type": "string",
+            "default": "1.0.0"
+          },
+          "contextKind": {
+            "type": "string",
+            "default": "patient"
+          },
+          "courseId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
           }
         }
       },

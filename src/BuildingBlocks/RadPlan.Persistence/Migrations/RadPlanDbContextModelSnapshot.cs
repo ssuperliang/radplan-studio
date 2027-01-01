@@ -1330,6 +1330,18 @@ namespace RadPlan.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("workspace_id");
 
+                    b.Property<string>("ContextKind")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasDefaultValue("patient")
+                        .HasColumnName("context_kind");
+
+                    b.Property<Guid?>("CourseId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("course_id");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
@@ -1364,14 +1376,29 @@ namespace RadPlan.Persistence.Migrations
                         .HasColumnType("text")
                         .HasColumnName("state_json");
 
+                    b.Property<string>("StateSchemaVersion")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasDefaultValue("1.0.0")
+                        .HasColumnName("state_schema_version");
+
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("updated_at");
 
                     b.HasKey("WorkspaceId");
 
+                    b.HasIndex("OwnerSubject", "CourseId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_workspace_snapshots_owner_course")
+                        .HasFilter("context_kind = 'course'");
+
                     b.HasIndex("OwnerSubject", "PatientId")
-                        .IsUnique();
+                        .IsUnique()
+                        .HasDatabaseName("ux_workspace_snapshots_owner_patient")
+                        .HasFilter("context_kind = 'patient'");
 
                     b.HasIndex("OwnerSubject", "UpdatedAt");
 

@@ -26,12 +26,14 @@ public static class WorkspaceEndpoints
                 WorkspacesRoute,
                 async (
                     Guid patientId,
+                    string? contextKind,
+                    Guid? courseId,
                     ICurrentUser currentUser,
                     WorkspaceSnapshotService workspaces,
                     CancellationToken cancellationToken) =>
                 {
                     var owner = RequireOwner(currentUser);
-                    return Results.Ok(await workspaces.ListForPatientAsync(patientId, owner, cancellationToken).ConfigureAwait(false));
+                    return Results.Ok(await workspaces.ListForPatientAsync(patientId, owner, cancellationToken, contextKind, courseId).ConfigureAwait(false));
                 })
             .RequirePermission(PermissionKeys.PatientRead)
             .RequirePermission(PermissionKeys.PlanRead)
@@ -115,7 +117,10 @@ public static class WorkspaceEndpoints
                             expectedVersion,
                             idempotencyKey,
                             request.State,
-                            cancellationToken).ConfigureAwait(false);
+                            cancellationToken,
+                            request.StateSchemaVersion,
+                            request.ContextKind,
+                            request.CourseId).ConfigureAwait(false);
                         httpContext.Response.Headers.ETag = $"\"{snapshot.ETag}\"";
                         return Results.Ok(snapshot);
                     }
