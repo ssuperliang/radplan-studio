@@ -13,6 +13,17 @@ public abstract class ConnectorException : Exception
 }
 
 /// <summary>
+/// The connector configuration is invalid or unsafe (for example a plaintext endpoint without an
+/// explicit insecure opt-in). Thrown at construction/configuration time, before any transfer.
+/// </summary>
+public sealed class ConnectorConfigurationException : ConnectorException
+{
+    public ConnectorConfigurationException(string message) : base(message)
+    {
+    }
+}
+
+/// <summary>
 /// The connector does not support the requested operation (capability mismatch). Callers branch on
 /// the type, never on <see cref="Exception.Message"/> content (F2.1 review fix F3 pattern).
 /// </summary>

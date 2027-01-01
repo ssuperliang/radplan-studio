@@ -21,6 +21,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\..\apps\server\RadPlan.Server.csproj" />
+    <ProjectReference Include="..\..\..\connectors\custom-api\RadPlan.Connectors.CustomApi.csproj" />
+    <ProjectReference Include="..\..\..\connectors\dicom-common\RadPlan.Connectors.DicomCommon.csproj" />
   </ItemGroup>
 
 </Project>

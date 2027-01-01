@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>RadPlan.Connectors.CustomApi</AssemblyName>
+    <RootNamespace>RadPlan.Connectors.CustomApi</RootNamespace>
+    <Description>Custom API source adapter (authenticated HTTPS JSON manifests mapped to the DICOM header contract) (F2.3 T2.3.2).</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Modules\Interoperability\RadPlan.Modules.Interoperability.Contracts\RadPlan.Modules.Interoperability.Contracts.csproj" />
+  </ItemGroup>
+
+</Project>
