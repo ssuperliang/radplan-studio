@@ -99,7 +99,8 @@ public static class InteropEndpoints
                             capabilities.SupportedSopClasses,
                             capabilities.SupportedTransferSyntaxes,
                             capabilities.Protocols,
-                            Pinned: source.Config.Pinned));
+                            Pinned: source.Config.Pinned,
+                            AcknowledgePinnedChange: request.AcknowledgePinnedRefresh));
 
                         await AppendAuditAsync(
                             auditTrail, AuditActions.InteropProfileRefreshed, "ok", actor,
@@ -200,7 +201,7 @@ public static class InteropEndpoints
         return endpoints;
     }
 
-    internal sealed record RefreshProfileRequest(string SourceKind, string SourceLabel);
+    internal sealed record RefreshProfileRequest(string SourceKind, string SourceLabel, bool AcknowledgePinnedRefresh = false);
 
     internal sealed record VerifyCapabilityRequest(
         string SourceKind,

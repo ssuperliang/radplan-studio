@@ -1086,6 +1086,8 @@ export interface components {
         RefreshProfileRequest: {
             sourceKind: string;
             sourceLabel: string;
+            /** @default false */
+            acknowledgePinnedRefresh: boolean;
         };
         SchemaSnapshot: {
             configured: boolean;

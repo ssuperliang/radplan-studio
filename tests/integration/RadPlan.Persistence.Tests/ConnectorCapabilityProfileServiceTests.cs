@@ -64,14 +64,29 @@ public sealed class ConnectorCapabilityProfileServiceTests
         var service = provider.GetRequiredService<ConnectorCapabilityProfileService>();
 
         await service.RecordAsync(Actor, Request("pinned-pacs", pinned: true));
-        var conflict = await Assert.ThrowsAsync<ClinicalConflictException>(
-            () => service.RecordAsync(Actor, Request("pinned-pacs")));
-        Assert.Equal(RadPlanErrorCodes.CapabilityProfilePinned, conflict.ProblemCode);
 
-        // An explicit pinned refresh keeps the evidence trail while updating facts.
-        var refreshed = await service.RecordAsync(Actor, Request("pinned-pacs", pinned: true) with { SupportsQuery = false });
+        // A silent refresh conflicts — even when the request re-asserts pinned, because the
+        // caller has not acknowledged that it is changing pinned evidence.
+        foreach (var silent in new[] { Request("pinned-pacs"), Request("pinned-pacs", pinned: true) })
+        {
+            var conflict = await Assert.ThrowsAsync<ClinicalConflictException>(
+                () => service.RecordAsync(Actor, silent with { SupportsQuery = false }));
+            Assert.Equal(RadPlanErrorCodes.CapabilityProfilePinned, conflict.ProblemCode);
+        }
+
+        // An explicitly acknowledged pinned refresh keeps the evidence trail while updating facts.
+        var refreshed = await service.RecordAsync(
+            Actor, Request("pinned-pacs", pinned: true) with { AcknowledgePinnedChange = true, SupportsQuery = false });
         Assert.False(refreshed.SupportsQuery);
         Assert.True(refreshed.Pinned);
+
+        // Unpinning is possible, but only as an explicitly acknowledged operator action.
+        var unpinnedRefused = await Assert.ThrowsAsync<ClinicalConflictException>(
+            () => service.RecordAsync(Actor, Request("pinned-pacs", pinned: false)));
+        Assert.Equal(RadPlanErrorCodes.CapabilityProfilePinned, unpinnedRefused.ProblemCode);
+        var unpinned = await service.RecordAsync(
+            Actor, Request("pinned-pacs", pinned: false) with { AcknowledgePinnedChange = true });
+        Assert.False(unpinned.Pinned);
     }
 
     [Fact]

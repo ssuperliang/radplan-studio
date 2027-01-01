@@ -1,5 +1,7 @@
 namespace RadPlan.Persistence.Clinical;
 
+using RadPlan.Contracts.Errors;
+
 /// <summary>
 /// Pre-transfer capability rules (T2.3.3, TPS-FR-144 acceptance: reject unsupported features
 /// before transfer). Pure functions over the profile record; the service layer turns refusals
@@ -8,10 +10,10 @@ namespace RadPlan.Persistence.Clinical;
 /// </summary>
 public static class InteropCapabilityRules
 {
-    /// <summary>Stable machine-readable refusal codes (PHI-free).</summary>
-    public const string OperationUnsupported = "interop.operation_unsupported";
-    public const string SopClassUnsupported = "interop.sop_class_unsupported";
-    public const string TransferSyntaxUnsupported = "interop.transfer_syntax_unsupported";
+    /// <summary>Stable machine-readable refusal codes (PHI-free); sourced from the contract registry.</summary>
+    public const string OperationUnsupported = RadPlanErrorCodes.CapabilityOperationRefused;
+    public const string SopClassUnsupported = RadPlanErrorCodes.InteropSopClassUnsupported;
+    public const string TransferSyntaxUnsupported = RadPlanErrorCodes.InteropTransferSyntaxUnsupported;
 
     /// <summary>
     /// Pre-flight check: is the operation (with optional SOP class / transfer syntax constraints)

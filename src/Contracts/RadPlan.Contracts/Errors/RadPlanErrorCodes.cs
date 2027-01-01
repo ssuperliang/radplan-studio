@@ -42,8 +42,14 @@ public static class RadPlanErrorCodes
     /// <summary>Capability profile is pinned evidence and refuses silent refresh (F2.3 T2.3.3).</summary>
     public const string CapabilityProfilePinned = "capability_profile_pinned";
 
-    /// <summary>Capability pre-flight refused the operation/SOP class/transfer syntax before transfer (F2.3 T2.3.3, TPS-FR-144).</summary>
+    /// <summary>Capability pre-flight refused the operation before transfer (F2.3 T2.3.3, TPS-FR-144).</summary>
     public const string CapabilityOperationRefused = "interop.operation_unsupported";
+
+    /// <summary>Capability pre-flight refused an undeclared SOP class before transfer (F2.3 T2.3.3, TPS-FR-144).</summary>
+    public const string InteropSopClassUnsupported = "interop.sop_class_unsupported";
+
+    /// <summary>Capability pre-flight refused an undeclared transfer syntax before transfer (F2.3 T2.3.3, TPS-FR-144).</summary>
+    public const string InteropTransferSyntaxUnsupported = "interop.transfer_syntax_unsupported";
 
     /// <summary>Outbound transfer state transition is illegal (F2.3 T2.3.4 red line: failed transfers are never marked delivered).</summary>
     public const string OutboundInvalidTransition = "outbound.invalid_transition";
@@ -56,6 +62,12 @@ public static class RadPlanErrorCodes
 
     /// <summary>The resolved destination connector does not support push (F2.3 T2.3.4).</summary>
     public const string OutboundPushUnsupported = "outbound.push_unsupported";
+
+    /// <summary>A destination receipt did not cover every payload ref (F2.3 T2.3.4, TPS-FR-142: never infer success).</summary>
+    public const string OutboundReceiptMismatch = "outbound.receipt_mismatch";
+
+    /// <summary>An idempotency key was replayed with a different payload than the recorded transfer (F2.3 T2.3.4).</summary>
+    public const string OutboundIdempotencyConflict = "outbound.idempotency_conflict";
 
     public const string UnsupportedMediaType = "unsupported_media_type";
     public const string RateLimited = "rate_limited";

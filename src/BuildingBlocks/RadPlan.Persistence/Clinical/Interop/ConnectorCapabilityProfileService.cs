@@ -41,7 +41,8 @@ public sealed class ConnectorCapabilityProfileService
         IReadOnlyList<string> SupportedSopClasses,
         IReadOnlyList<string> SupportedTransferSyntaxes,
         IReadOnlyList<string> Protocols,
-        bool Pinned = false);
+        bool Pinned = false,
+        bool AcknowledgePinnedChange = false);
 
     /// <summary>PHI-free profile view (logs/API payloads).</summary>
     public sealed record ProfileView(
@@ -76,20 +77,27 @@ public sealed class ConnectorCapabilityProfileService
         var sourceKind = request.SourceKind.Trim();
         var sourceLabel = request.SourceLabel.Trim();
 
-        // Postgres advisory lock serialises concurrent refreshes of the same profile.
-        var lockKey = System.HashCode.Combine(sourceKind, sourceLabel) & 0x7FFFFFFF;
+        // The advisory lock only exists for the duration of a transaction: without an explicit
+        // transaction the xact lock is released as soon as the SELECT autocommits, so two
+        // concurrent refreshes could still interleave. hashtext() is deterministic across server
+        // processes (unlike string.GetHashCode) so every instance contends on the same key.
+        await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         await context.Database.ExecuteSqlRawAsync(
-            "SELECT pg_advisory_xact_lock({0})", new object[] { lockKey }, cancellationToken).ConfigureAwait(false);
+            "SELECT pg_advisory_xact_lock(hashtext({0}))",
+            new object[] { $"capability-profile\u001f{sourceKind}\u001f{sourceLabel}" },
+            cancellationToken).ConfigureAwait(false);
 
         var existing = await context.ConnectorCapabilityProfiles
             .SingleOrDefaultAsync(row => row.SourceKind == sourceKind && row.SourceLabel == sourceLabel, cancellationToken)
             .ConfigureAwait(false);
 
-        if (existing is not null && existing.Pinned && !request.Pinned)
+        // Pinned profiles are verified evidence: a refresh (or an unpin) only happens when the
+        // caller explicitly acknowledges that it is changing pinned evidence.
+        if (existing is not null && existing.Pinned && !request.AcknowledgePinnedChange)
         {
             throw new ClinicalConflictException(
                 RadPlanErrorCodes.CapabilityProfilePinned,
-                $"Capability profile for {sourceLabel} ({sourceKind}) is pinned; an operator must explicitly unpin it before refresh.");
+                $"Capability profile for {sourceLabel} ({sourceKind}) is pinned evidence; re-submit the refresh with explicit acknowledgement (acknowledgePinnedRefresh=true) to refresh or unpin it.");
         }
 
         if (existing is null)
@@ -119,6 +127,7 @@ public sealed class ConnectorCapabilityProfileService
         existing.UpdatedAt = now;
 
         await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
 
         _logger.LogInformation(
             "Recorded capability profile {ProfileId} for source {SourceLabel} ({SourceKind}) by {Actor}",
@@ -157,8 +166,8 @@ public sealed class ConnectorCapabilityProfileService
 
     /// <summary>
     /// Pre-flight gate: refuses an operation a recorded profile does not declare. Refusal is a
-    /// typed conflict — nothing has moved yet. Sources without a recorded profile pass through
-    /// (capability enforcement then rests on the connector's own declared capabilities).
+    /// typed conflict — nothing has moved yet. Sources without a recorded profile are refused
+    /// fail-closed (<see cref="ClinicalNotFoundException"/>): refresh the profile first.
     /// </summary>
     public async Task<ProfileView> EnsureOperationAllowedAsync(
         ClinicalActor actor,

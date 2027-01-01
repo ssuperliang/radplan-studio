@@ -45,8 +45,9 @@ public sealed class ConnectorCapabilityProfileRecord
     public List<string> Protocols { get; set; } = [];
 
     /// <summary>
-    /// Pinned profiles are verified evidence and refuse silent refreshes; changing them requires
-    /// an explicit unpinned refresh by an operator (compliance-visible, never automatic).
+    /// Pinned profiles are verified evidence and refuse silent refreshes; refreshing (or
+    /// unpinning) them requires an explicit operator acknowledgement (compliance-visible, never
+    /// automatic).
     /// </summary>
     public bool Pinned { get; set; }
 

@@ -104,6 +104,55 @@ public sealed class InteropEndpointTests
         Assert.Equal(HttpStatusCode.BadRequest, badOperation.StatusCode);
     }
 
+    [Fact]
+    public async Task Pinned_sources_refuse_silent_refresh_until_the_operator_acknowledges()
+    {
+        await using var database = await PostgresTestDatabase.CreateAsync();
+        if (!database.IsAvailable) return;
+
+        using var tempRoot = new TempDirectory();
+        using var factory = TestAuthentication.CreateFactory(
+            connectionString: database.ConnectionString,
+            extraConfiguration: new Dictionary<string, string?>
+            {
+                ["Interop:Sources:0:Kind"] = "folder",
+                ["Interop:Sources:0:Label"] = "pinned-share",
+                ["Interop:Sources:0:RootPath"] = tempRoot.Path,
+                ["Interop:Sources:0:Pinned"] = "true",
+            });
+        await ApplyMigrationsAsync(factory);
+        using var client = ClinicalTestHarness.CreateAuthenticatedClient(
+            factory, TestAuthentication.CreateToken(subject: "planner-interop", roles: ["planner"]));
+
+        // First refresh records the pinned profile.
+        using var initial = await client.SendAsync(ClinicalTestHarness.Json(
+            HttpMethod.Post, RefreshRoute, new { sourceKind = "folder", sourceLabel = "pinned-share" }));
+        Assert.Equal(HttpStatusCode.OK, initial.StatusCode);
+        using (var json = await ClinicalTestHarness.ReadJsonAsync(initial))
+        {
+            Assert.True(json.RootElement.GetProperty("pinned").GetBoolean());
+        }
+
+        // A second refresh without acknowledgement is refused as a conflict, not silently applied.
+        using var silent = await client.SendAsync(ClinicalTestHarness.Json(
+            HttpMethod.Post, RefreshRoute, new { sourceKind = "folder", sourceLabel = "pinned-share" }));
+        Assert.Equal(HttpStatusCode.Conflict, silent.StatusCode);
+        using (var json = await ClinicalTestHarness.ReadJsonAsync(silent))
+        {
+            Assert.Equal("capability_profile_pinned", json.RootElement.GetProperty("code").GetString());
+        }
+
+        // Explicit acknowledgement lets the operator refresh the pinned evidence.
+        using var acknowledged = await client.SendAsync(ClinicalTestHarness.Json(
+            HttpMethod.Post, RefreshRoute,
+            new { sourceKind = "folder", sourceLabel = "pinned-share", acknowledgePinnedRefresh = true }));
+        Assert.Equal(HttpStatusCode.OK, acknowledged.StatusCode);
+        using (var json = await ClinicalTestHarness.ReadJsonAsync(acknowledged))
+        {
+            Assert.True(json.RootElement.GetProperty("pinned").GetBoolean());
+        }
+    }
+
     private const string ConnectorSdkVersion = "1.0.0";
 
     private static Task ApplyMigrationsAsync(WebApplicationFactory<Program> factory) =>

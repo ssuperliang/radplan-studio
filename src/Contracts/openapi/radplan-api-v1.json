@@ -3771,6 +3771,10 @@
           },
           "sourceLabel": {
             "type": "string"
+          },
+          "acknowledgePinnedRefresh": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
