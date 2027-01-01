@@ -516,6 +516,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/workspaces": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ListWorkspaces"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspaceId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetWorkspace"];
+        put: operations["PutWorkspace"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/interoperability/capability-profiles": {
         parameters: {
             query?: never;
@@ -1284,6 +1316,13 @@ export interface components {
                 [key: string]: string[];
             };
         };
+        PutWorkspaceRequest: {
+            /** Format: uuid */
+            patientId: string;
+            /** Format: int32 */
+            expectedSnapshotVersion: number | string;
+            state: components["schemas"]["WorkspaceSnapshotState"];
+        };
         ReadinessItem: {
             name: string;
             status: string;
@@ -1354,6 +1393,111 @@ export interface components {
             operation: string;
             sopClassUid: null | string;
             transferSyntaxUid: null | string;
+        };
+        WorkspaceCrosshair: {
+            /** Format: double */
+            xMm: number | string;
+            /** Format: double */
+            yMm: number | string;
+            /** Format: double */
+            zMm: number | string;
+        };
+        WorkspaceHistoryEntry: {
+            /** Format: uuid */
+            entryId: string;
+            /** Format: uuid */
+            patientId: string;
+            /** Format: uuid */
+            objectId: string;
+            /** Format: uuid */
+            revisionId: null | string;
+            routeKind: string;
+            label: string;
+            state: components["schemas"]["WorkspaceViewState"];
+            /** Format: date-time */
+            visitedAt: string;
+        };
+        WorkspacePlanViewState: {
+            /** Format: uuid */
+            planObjectId: string;
+            /** Format: uuid */
+            revisionId: null | string;
+            activeTabId: string;
+            tabs: components["schemas"]["WorkspaceTabState"][];
+            state: components["schemas"]["WorkspaceViewState"];
+        };
+        WorkspaceSavedView: {
+            /** Format: uuid */
+            viewId: string;
+            label: string;
+            /** Format: uuid */
+            patientId: string;
+            /** Format: uuid */
+            planObjectId: null | string;
+            state: components["schemas"]["WorkspaceViewState"];
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        WorkspaceSnapshotResponse: {
+            /** Format: uuid */
+            workspaceId: string;
+            /** Format: uuid */
+            patientId: string;
+            /** Format: int32 */
+            snapshotVersion: number | string;
+            eTag: string;
+            state: components["schemas"]["WorkspaceSnapshotState"];
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        WorkspaceSnapshotState: {
+            /** Format: int32 */
+            stateVersion: number | string;
+            /** Format: uuid */
+            patientId: string;
+            activeTabId: string;
+            /** Format: uuid */
+            activePlanObjectId: null | string;
+            tabs: components["schemas"]["WorkspaceTabState"][];
+            savedViews: components["schemas"]["WorkspaceSavedView"][];
+            history: components["schemas"]["WorkspaceHistoryEntry"][];
+            /** Format: int32 */
+            historyIndex: number | string;
+            planViewStates: components["schemas"]["WorkspacePlanViewState"][];
+        };
+        WorkspaceTabState: {
+            tabId: string;
+            title: string;
+            state: components["schemas"]["WorkspaceViewState"];
+        };
+        WorkspaceViewportState: {
+            /** Format: double */
+            zoom: number | string;
+            /** Format: double */
+            windowCenter: number | string;
+            /** Format: double */
+            windowWidth: number | string;
+            /** Format: int32 */
+            sliceIndex: number | string;
+        };
+        WorkspaceViewState: {
+            /** Format: uuid */
+            activePlanObjectId: null | string;
+            /** Format: uuid */
+            activePlanRevisionId: null | string;
+            layout: string;
+            /** Format: uuid */
+            primarySeriesObjectId: null | string;
+            /** Format: uuid */
+            secondarySeriesObjectId: null | string;
+            linked: boolean;
+            overlayObjectIds: string[];
+            doseObjectIds: string[];
+            selectedObjectIds: string[];
+            crosshairMm: components["schemas"]["WorkspaceCrosshair"];
+            viewport: components["schemas"]["WorkspaceViewportState"];
         };
     };
     responses: never;
@@ -3176,6 +3320,211 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    ListWorkspaces: {
+        parameters: {
+            query: {
+                patientId: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceSnapshotResponse"][];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    GetWorkspace: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceSnapshotResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    PutWorkspace: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PutWorkspaceRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceSnapshotResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Precondition Failed */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Precondition Required */
+            428: {
                 headers: {
                     [name: string]: unknown;
                 };

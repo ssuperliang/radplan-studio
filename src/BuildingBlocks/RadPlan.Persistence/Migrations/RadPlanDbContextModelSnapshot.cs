@@ -1323,6 +1323,61 @@ namespace RadPlan.Persistence.Migrations
                     b.ToTable("user_scopes", "platform");
                 });
 
+            modelBuilder.Entity("RadPlan.Persistence.Workspace.WorkspaceSnapshotRecord", b =>
+                {
+                    b.Property<Guid>("WorkspaceId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("workspace_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("IdempotencyKey")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("idempotency_key");
+
+                    b.Property<string>("OwnerSubject")
+                        .IsRequired()
+                        .HasMaxLength(768)
+                        .HasColumnType("character varying(768)")
+                        .HasColumnName("owner_subject");
+
+                    b.Property<Guid>("PatientId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("patient_id");
+
+                    b.Property<int>("SnapshotVersion")
+                        .HasColumnType("integer")
+                        .HasColumnName("snapshot_version");
+
+                    b.Property<string>("StateFingerprint")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("state_fingerprint");
+
+                    b.Property<string>("StateJson")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("state_json");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("WorkspaceId");
+
+                    b.HasIndex("OwnerSubject", "PatientId")
+                        .IsUnique();
+
+                    b.HasIndex("OwnerSubject", "UpdatedAt");
+
+                    b.ToTable("workspace_snapshots", "workspace");
+                });
+
             modelBuilder.Entity("RadPlan.Persistence.Clinical.ClinicalDependencyRecord", b =>
                 {
                     b.HasOne("RadPlan.Persistence.Clinical.ClinicalRevisionRecord", null)

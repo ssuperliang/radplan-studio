@@ -4,6 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using RadPlan.Persistence.Clinical;
+using RadPlan.Persistence.Workspace;
 
 namespace RadPlan.Persistence;
 
@@ -65,6 +66,9 @@ public static class PersistenceServiceCollectionExtensions
 
         // Patient/course explorer read model (F2.4 T2.4.1): read-only projection of the graph.
         services.TryAddSingleton<PatientExplorerService>();
+
+        // Versioned workspace navigation state (F2.4 T2.4.5, IF-15): presentation only.
+        services.TryAddSingleton<WorkspaceSnapshotService>();
         return services;
     }
 }

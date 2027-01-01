@@ -24,6 +24,8 @@ export const multiviewIds = {
   doseNoFrame: "c0000004-1111-4111-8111-111111111111",
   regValid: "d0000001-1111-4111-8111-111111111111",
   regIncomplete: "d0000002-1111-4111-8111-111111111111",
+  planA: "f0000001-1111-4111-8111-111111111111",
+  planB: "f0000002-1111-4111-8111-111111111111",
   studySeriesCt1: "e1000001-1111-4111-8111-111111111111",
   studySeriesMr2: "e1000002-1111-4111-8111-111111111111",
   studySeriesCt3: "e1000003-1111-4111-8111-111111111111",
@@ -138,6 +140,8 @@ export function createMultiViewFixture(
     object(multiviewIds.dose2, "Dose", "Plan B dose", "FOR-B"),
     object(multiviewIds.dose3, "Dose", "Plan A boost dose", "FOR-A"),
     object(multiviewIds.doseNoFrame, "Dose", "Dose unknown frame", null),
+    object(multiviewIds.planA, "Plan", "Plan A", "FOR-A", { latestRevisionNo: 2, approvalState: "approved" }),
+    object(multiviewIds.planB, "Plan", "Plan B", "FOR-A"),
   ];
 
   const relations: ExplorerRelation[] = [

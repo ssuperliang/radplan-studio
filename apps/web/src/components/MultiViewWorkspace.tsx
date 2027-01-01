@@ -49,7 +49,13 @@ function CoordinateReadout({ xMm, yMm, zMm }: { xMm: number; yMm: number; zMm: n
  * inferred from UIDs or visual similarity. Rendering itself belongs to the F3.1 display pipeline;
  * this view pins datasets, frames, revisions and link state without fabricating clinical content.
  */
-export function MultiViewWorkspace({ view }: { view: ExplorerView }) {
+export interface MultiViewWorkspaceBinding {
+  tabs: MultiViewTab[];
+  activeTabId: string;
+  onTabsChange: (tabs: MultiViewTab[], activeTabId: string) => void;
+}
+
+export function MultiViewWorkspace({ view, binding }: { view: ExplorerView; binding?: MultiViewWorkspaceBinding }) {
   const { t } = useLocalization();
   const seriesOptions = useMemo(() => listImageSeries(view), [view]);
   const rtssObjects = useMemo(
@@ -64,26 +70,35 @@ export function MultiViewWorkspace({ view }: { view: ExplorerView }) {
     () => new Map<string, ExplorerObject>(view.objects.map((object: ExplorerObject) => [object.objectId, object])),
     [view],
   );
-  const [tabs, setTabs] = useState<MultiViewTab[]>(() => [
+  const [localTabs, setLocalTabs] = useState<MultiViewTab[]>(() => [
     createMultiViewTab(1, "tab-1", `${t("multiview.tab")} 1`, seriesOptions[0]?.object.objectId ?? null),
   ]);
-  const [activeTabId, setActiveTabId] = useState("tab-1");
+  const [localActiveTabId, setLocalActiveTabId] = useState("tab-1");
+  const tabs = binding?.tabs ?? localTabs;
+  const activeTabId = binding?.activeTabId ?? localActiveTabId;
   const active = tabs.find((tab) => tab.id === activeTabId) ?? tabs[0]!;
 
+  const commitTabs = (nextTabs: MultiViewTab[], nextActiveTabId = active.id) => {
+    if (binding) {
+      binding.onTabsChange(nextTabs, nextActiveTabId);
+    } else {
+      setLocalTabs(nextTabs);
+      setLocalActiveTabId(nextActiveTabId);
+    }
+  };
+
   const patchActive = (patch: Partial<Omit<MultiViewTab, "id">>) => {
-    setTabs((previous) => updateMultiViewTab(previous, active.id, patch));
+    commitTabs(updateMultiViewTab(tabs, active.id, patch));
   };
 
   const addTab = () => {
     const next = addMultiViewTab(tabs, t("multiview.tab"));
-    setTabs(next);
-    setActiveTabId(next[next.length - 1]!.id);
+    commitTabs(next, next[next.length - 1]!.id);
   };
 
   const closeTab = (tabId: string) => {
     const next = removeMultiViewTab(tabs, tabId);
-    setTabs(next);
-    if (active.id === tabId) setActiveTabId(next[next.length - 1]!.id);
+    commitTabs(next, active.id === tabId ? next[next.length - 1]!.id : active.id);
   };
 
   const primaryOption = seriesOptions.find((option) => option.object.objectId === active.primarySeriesObjectId);
@@ -129,7 +144,7 @@ export function MultiViewWorkspace({ view }: { view: ExplorerView }) {
                 id={`${tab.id}-tab`}
                 aria-selected={tab.id === active.id}
                 aria-controls={`${tab.id}-panel`}
-                onClick={() => setActiveTabId(tab.id)}
+                onClick={() => commitTabs(tabs, tab.id)}
               >
                 {tab.title}
               </button>

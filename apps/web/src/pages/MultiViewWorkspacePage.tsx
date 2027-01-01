@@ -9,8 +9,12 @@ import {
 import { useLocalization } from "../app/localization";
 import { ClinicalSessionGate } from "../auth/ClinicalSessionGate";
 import { DiagnosticNotice } from "../components/DiagnosticNotice";
-import { MultiViewWorkspace } from "../components/MultiViewWorkspace";
+import { MultiViewWorkspace, type MultiViewWorkspaceBinding } from "../components/MultiViewWorkspace";
+import { WorkspaceNavigationPanel } from "../components/WorkspaceNavigationPanel";
 import { useConnection } from "../connection/ConnectionContext";
+import { createInitialWorkspaceState, tabsFromState } from "../workspace/navigation-state";
+import { useWorkspaceNavigation } from "../workspace/WorkspaceNavigationContext";
+import { useWorkspaceSnapshotSync } from "../workspace/useWorkspaceSnapshotSync";
 
 type PatientExplorerView = components["schemas"]["PatientExplorerView"];
 
@@ -43,7 +47,7 @@ export function MultiViewWorkspaceView({ serverUrl = "", accessToken, fetch }: M
       {(client) => (
         <div className="page-stack">
           <section className="page-heading">
-            <p className="eyebrow">TPS-FR-014/015/095</p>
+            <p className="eyebrow">TPS-FR-002/014/015/095/168-174</p>
             <h1>{t("multiview.title")}</h1>
             <p>{t("multiview.subtitle")}</p>
             <p>
@@ -107,5 +111,50 @@ function WorkspaceLoader({ client, patientId }: { client: RadPlanClient; patient
   if (view === null) {
     return <p role="status">{t("multiview.loading")}</p>;
   }
-  return <MultiViewWorkspace view={view} />;
+  return <WorkspaceWithNavigation client={client} patientId={patientId} view={view} />;
+}
+
+/**
+ * Combines the multi-view workspace with persisted navigation state (F2.4 T2.4.5): plan switches
+ * restore each plan's previous tabs, layout, crosshair, overlays and viewport; saved views and
+ * back/forward history round-trip through the versioned workspace snapshot API.
+ */
+function WorkspaceWithNavigation({
+  client,
+  patientId,
+  view,
+}: {
+  client: RadPlanClient;
+  patientId: string;
+  view: PatientExplorerView;
+}) {
+  const { state } = useWorkspaceNavigation();
+  const sync = useWorkspaceSnapshotSync(client, patientId, true);
+  const currentState = state.patientId === patientId ? state : null;
+  // Never display tabs belonging to another patient's navigation state.
+  const tabs = tabsFromState(currentState ?? createInitialWorkspaceState(patientId));
+  const activeTabId = currentState?.activeTabId ?? tabs[0]?.id ?? "tab-1";
+
+  // Seed the first tab with the patient's primary image series until a snapshot is restored.
+  const effectiveTabs = tabs.map((tab, index) =>
+    index === 0 && !tab.primarySeriesObjectId
+      ? {
+          ...tab,
+          primarySeriesObjectId: view.studies[0]?.series[0]?.canonicalObjectId ?? tab.primarySeriesObjectId,
+        }
+      : tab,
+  );
+
+  const binding: MultiViewWorkspaceBinding = {
+    tabs: effectiveTabs,
+    activeTabId,
+    onTabsChange: (nextTabs, nextActiveTabId) => sync.updateTabs(nextTabs, nextActiveTabId),
+  };
+
+  return (
+    <>
+      <WorkspaceNavigationPanel view={view} state={state} sync={sync} />
+      <MultiViewWorkspace view={view} binding={binding} />
+    </>
+  );
 }

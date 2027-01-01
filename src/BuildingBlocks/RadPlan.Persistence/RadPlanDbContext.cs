@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore.ChangeTracking;
 using System.Text.Json;
 using RadPlan.Contracts.Persistence;
 using RadPlan.Persistence.Clinical;
+using RadPlan.Persistence.Workspace;
 
 namespace RadPlan.Persistence;
 
@@ -71,6 +72,10 @@ public sealed class RadPlanDbContext : DbContext
     // Outbound transfer journal (F2.3 T2.3.4): destination/checksum/receipt/retry/reconciliation
     // evidence for clinical data exchanges (TPS-FR-146).
     public DbSet<OutboundTransferRecord> OutboundTransfers => Set<OutboundTransferRecord>();
+
+    // Versioned UI navigation state (F2.4 T2.4.5, IF-15): presentation restoration only.
+    // This table never stores or mutates clinical objects, revisions or approvals.
+    public DbSet<WorkspaceSnapshotRecord> WorkspaceSnapshots => Set<WorkspaceSnapshotRecord>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -616,6 +621,23 @@ public sealed class RadPlanDbContext : DbContext
             entity.HasIndex(record => new { record.DestinationKind, record.DestinationLabel, record.IdempotencyKey }).IsUnique();
             entity.HasIndex(record => record.State);
             entity.HasIndex(record => record.UpdatedAt);
+        });
+
+        modelBuilder.Entity<WorkspaceSnapshotRecord>(entity =>
+        {
+            entity.ToTable("workspace_snapshots", ModuleSchemas.Workspace);
+            entity.HasKey(record => record.WorkspaceId);
+            entity.Property(record => record.WorkspaceId).HasColumnName("workspace_id");
+            entity.Property(record => record.OwnerSubject).HasColumnName("owner_subject").HasMaxLength(768).IsRequired();
+            entity.Property(record => record.PatientId).HasColumnName("patient_id");
+            entity.Property(record => record.SnapshotVersion).HasColumnName("snapshot_version").IsRequired();
+            entity.Property(record => record.IdempotencyKey).HasColumnName("idempotency_key").HasMaxLength(128);
+            entity.Property(record => record.StateFingerprint).HasColumnName("state_fingerprint").HasMaxLength(64).IsRequired();
+            entity.Property(record => record.StateJson).HasColumnName("state_json").IsRequired();
+            entity.Property(record => record.CreatedAt).HasColumnName("created_at").IsRequired();
+            entity.Property(record => record.UpdatedAt).HasColumnName("updated_at").IsRequired();
+            entity.HasIndex(record => new { record.OwnerSubject, record.PatientId }).IsUnique();
+            entity.HasIndex(record => new { record.OwnerSubject, record.UpdatedAt });
         });
     }
 }

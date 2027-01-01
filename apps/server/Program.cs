@@ -24,6 +24,7 @@ using RadPlan.Server.Persistence;
 using RadPlan.Server.ProblemDetails;
 using RadPlan.Server.Security;
 using RadPlan.Server.Versioning;
+using RadPlan.Server.Workspace;
 using Serilog;
 using Serilog.Events;
 
@@ -198,6 +199,7 @@ app.MapArtifactEndpoints();
 app.MapClinicalEndpoints();
 app.MapImportEndpoints();
 app.MapExplorerEndpoints();
+app.MapWorkspaceEndpoints();
 app.MapInteropEndpoints();
 app.MapOutboundTransferEndpoints();
 

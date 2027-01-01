@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import {
   RadPlanApiError,
@@ -14,6 +14,7 @@ import {
 } from "../app/object-routes";
 import { ClinicalSessionGate } from "../auth/ClinicalSessionGate";
 import { DiagnosticNotice } from "../components/DiagnosticNotice";
+import { useWorkspaceNavigation } from "../workspace/WorkspaceNavigationContext";
 import { useConnection } from "../connection/ConnectionContext";
 
 type ExplorerObjectView = components["schemas"]["ExplorerObjectView"];
@@ -78,11 +79,28 @@ function ObjectResolution({
   revisionId?: string;
 }) {
   const { t } = useLocalization();
+  const { recordObjectNavigation } = useWorkspaceNavigation();
+  const recordedRef = useRef<string | null>(null);
   const resolvedObjectId = objectId;
   const resolvedRevisionId = revisionId;
   const [view, setView] = useState<ExplorerObjectView | null>(null);
   const [error, setError] = useState<{ traceId?: string; detail?: string } | null>(null);
   const [attempt, setAttempt] = useState(0);
+
+  // Deep links participate in the shared navigation history (F2.4 T2.4.5) without mutating state.
+  useEffect(() => {
+    if (!view) return;
+    const key = `${patientId}|${view.object.objectId}|${view.revision?.revisionId ?? ""}`;
+    if (recordedRef.current === key) return;
+    recordedRef.current = key;
+    recordObjectNavigation({
+      patientId,
+      objectId: view.object.objectId,
+      revisionId: view.revision?.revisionId ?? null,
+      routeKind: "object",
+      label: view.object.logicalName ?? view.object.objectId,
+    });
+  }, [patientId, recordObjectNavigation, view]);
 
   useEffect(() => {
     const controller = new AbortController();

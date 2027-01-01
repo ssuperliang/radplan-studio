@@ -7,6 +7,7 @@ import { ObjectRoutePage } from "../pages/ObjectRoutePage";
 import { MultiViewWorkspacePage } from "../pages/MultiViewWorkspacePage";
 import { ConnectPage } from "../pages/ConnectPage";
 import { RequireWorkspace } from "../connection/RequireWorkspace";
+import { WorkspaceNavigationProvider } from "../workspace/WorkspaceNavigationContext";
 
 export function App() {
   return (
@@ -15,7 +16,9 @@ export function App() {
       <Route
         element={
           <RequireWorkspace>
-            <AppShell />
+            <WorkspaceNavigationProvider>
+              <AppShell />
+            </WorkspaceNavigationProvider>
           </RequireWorkspace>
         }
       >
