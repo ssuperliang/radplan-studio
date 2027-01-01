@@ -44,8 +44,12 @@ public sealed class ExplorerSearchEndpointTests
 
         // Patient B: same name and birth date, different identifier, MR study 2024-06-15, named plan/RTSS.
         var actor = new ClinicalActor("search-seed@example.org", justification: "search test");
-        string NewUid() => "1.2.826.0.1.3680043.10.556." + string.Concat(
-            Guid.NewGuid().ToByteArray().Select(b => (b % 10).ToString()));
+        // DICOM UIDs must be dot-separated digits with no leading zeros in any component.
+        string NewUid() => "1.2.826.0.1.3680043.10.556." + string.Join(".", Enumerable.Range(0, 3).Select(_ =>
+        {
+            var bytes = Guid.NewGuid().ToByteArray();
+            return (bytes[0] % 9 + 1).ToString() + string.Concat(bytes.Skip(1).Take(7).Select(b => (b % 10).ToString()));
+        }));
         var studyBUid = NewUid();
         var seriesBUid = NewUid();
         var sopBUid = NewUid();
