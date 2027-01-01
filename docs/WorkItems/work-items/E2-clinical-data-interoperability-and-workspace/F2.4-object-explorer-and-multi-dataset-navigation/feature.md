@@ -1,6 +1,6 @@
 # Feature F2.4: Object explorer and multi-dataset navigation
 
-**Status:** Review  
+**Status:** Done  
 **Epic:** E2  
 **Requirements:** TPS-FR-002,014-015,095,168-174  
 **Architecture baseline:** v0.3, proposed
@@ -23,16 +23,16 @@ Deliver the capability **Object explorer and multi-dataset navigation** through 
 
 ## Tasks (5)
 
-- [T2.4.1: Build patient/course explorer](T2.4.1-build-patient-course-explorer.md) — Review (`d6ca885`)
-- [T2.4.2: Implement object-centric routing](T2.4.2-implement-object-centric-routing.md) — Review (`22c591f`)
-- [T2.4.3: Implement multi-view workspace](T2.4.3-implement-multi-view-workspace.md) — Review (`9e6f3b7`)
-- [T2.4.4: Implement search and filters](T2.4.4-implement-search-and-filters.md) — Review (`2b576da`, `66f0eef`)
-- [T2.4.5: Implement navigation state and saved views](T2.4.5-implement-navigation-state-and-saved-views.md) — Review (`8fbf71d`)
+- [T2.4.1: Build patient/course explorer](T2.4.1-build-patient-course-explorer.md) — Done (`d6ca885`)
+- [T2.4.2: Implement object-centric routing](T2.4.2-implement-object-centric-routing.md) — Done (`22c591f`)
+- [T2.4.3: Implement multi-view workspace](T2.4.3-implement-multi-view-workspace.md) — Done (`9e6f3b7`)
+- [T2.4.4: Implement search and filters](T2.4.4-implement-search-and-filters.md) — Done (`2b576da`, `66f0eef`)
+- [T2.4.5: Implement navigation state and saved views](T2.4.5-implement-navigation-state-and-saved-views.md) — Done (`8fbf71d`)
 
 ## Implementation summary (2027-01-01)
 
-All five tasks implemented on `main`, one commit per task; statuses moved to **Review** for owner
-review (no self-approval to Done). No clinical object, revision, approval, dose result or active
+All five tasks implemented on `main`, one commit per task; submitted in **Review** and approved
+**Done** by owner @ssuperliang on 2027-01-01. No clinical object, revision, approval, dose result or active
 plan is created or mutated by this feature.
 
 | Interface | Contract | Permission / guard |
@@ -58,7 +58,7 @@ fabricating clinical content.
 ## Feature acceptance and evidence
 
 - All five child tasks implemented on `main` with their acceptance criteria checked in their task
-  documents; statuses are **Review** pending owner review.
+  documents; statuses are **Done** (owner approved 2027-01-01).
 - Full regression at `66f0eef`: .NET 15 projects / 563 tests green (Persistence 195, Server 137,
   Contract 16, Security 37, etc.), `@radplan/web` 88 tests + typecheck green,
   `@radplan/contracts-client` 22 tests green; CI run [53100508093](https://github.com/ssuperliang/radplan-studio/actions/runs/53100508093) success on `50f96d2`.
@@ -70,25 +70,26 @@ fabricating clinical content.
   (IF-01, IF-05, IF-07, IF-15); ADR-008/AR-006 (workspace snapshots, further crash-recovery
   orchestration belongs to F2.5).
 
-## Open items for owner review (decisions required before Done)
+## Owner review adjudication (2027-01-01 — approved Done)
 
-1. **F2.2 deferred exception #3 reactivation trigger** ("RT series not registered as canonical
-   `ImageSeries` objects; must be closed before F2.4 Done"): the F2.4 explorer provides
-   series-level navigation for RT series by mapping staged RT instances to their imaging series
-   anchors (`SopInstanceUid -> SeriesInstanceUid`) in the read model, so every object is reachable
-   without re-import. Canonical `ClinicalObjectRecord` registration of RT series as `ImageSeries`
-   was **not** changed in F2.4 (would alter the canonical graph and existing import expectations).
-   Owner adjudication: accept the read-model series navigation as closing the trigger, or require
-   canonical RT-series `ImageSeries` registration before F2.4 Done.
-2. **Search `roi` filter scope:** individual ROI/structure names are not modelled in the current
-   clinical schema; `roi` currently filters structure-set names. Owner adjudication: accept this
-   scope for F2.4 or defer ROI-name search until ROI geometry enters the model.
-3. **Display rendering boundary:** deep links and multi-view layouts pin exact revisions and
-   validated registration state but do not render pixels, contours or dose grids; F3.1 delivers
-   the display-manifest pipeline. Owner adjudication: confirm this boundary is acceptable for F2.4.
+Owner @ssuperliang approved F2.4 and all five child tasks as **Done** ("3 个事项都按你判断的来，直接核准 Done"),
+accepting the recommended resolution on each item:
+
+1. **F2.2 deferred exception #3 (RT series canonical `ImageSeries`) — closed for F2.4 via read-model
+   navigation.** Explorer series-level reachability for RT series is satisfied by mapping staged RT
+   instances to their imaging series anchors without re-import; every object remains reachable and
+   incomplete-reference red lines are unchanged. Canonical `ClinicalObjectKind.ImageSeries`
+   registration of RT series is not required for F2.4; it is revisited only if future RT workflows
+   require series-level canonical references. F2.2 feature.md records this adjudication.
+2. **Search `roi` filter scope — accepted as structure-set name filter for F2.4.** Individual ROI
+   names are not modelled in the current schema; ROI-name search is deferred until ROI-level names /
+   geometry enter the canonical model (contouring feature scope), with no change to F2.4 acceptance.
+3. **Display rendering boundary — confirmed.** F2.4 deep links and multi-view layouts pin exact
+   authorized revisions, coordinate frames (mm) and validated registration state; pixel, contour and
+   dose-grid rendering belongs to F3.1 display manifests and is not an F2.4 acceptance gap.
 
 ## Reviewer and approval
 
-- Owner: TBD
-- Engineering/clinical reviewers: TBD
-- Approval record: TBD
+- Owner: @ssuperliang
+- Engineering/clinical reviewers: owner feature review 2027-01-01 (CI run 53100508093 success)
+- Approval record: 2027-01-01 — owner @ssuperliang approved F2.4 Done ("3 个事项都按你判断的来，直接核准 Done"); all 3 adjudication items resolved per recommendation
