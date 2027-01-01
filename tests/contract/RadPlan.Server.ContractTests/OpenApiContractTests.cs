@@ -101,6 +101,13 @@ public sealed class OpenApiContractTests : IClassFixture<WebApplicationFactory<P
         Assert.Contains("/api/v1/import/staging/batches/{batchId}/resolution", paths.Select(pair => pair.Key));
         Assert.Contains("/api/v1/import/staging/batches/{batchId}/preview", paths.Select(pair => pair.Key));
         Assert.Contains("/api/v1/import/staging/batches/{batchId}/publish", paths.Select(pair => pair.Key));
+        Assert.Contains("/api/v1/interoperability/capability-profiles", paths.Select(pair => pair.Key));
+        Assert.Contains("/api/v1/interoperability/capability-profiles/refresh", paths.Select(pair => pair.Key));
+        Assert.Contains("/api/v1/interoperability/capability-profiles/verify", paths.Select(pair => pair.Key));
+        Assert.Contains("/api/v1/interoperability/outbound-transfers", paths.Select(pair => pair.Key));
+        Assert.Contains("/api/v1/interoperability/outbound-transfers/{id}/attempt", paths.Select(pair => pair.Key));
+        Assert.Contains("/api/v1/interoperability/outbound-transfers/{id}/retry", paths.Select(pair => pair.Key));
+        Assert.Contains("/api/v1/interoperability/outbound-transfers/{id}/reconcile", paths.Select(pair => pair.Key));
 
         // Conditional clinical writes declare the mandatory If-Match header (F2.1 T2.1.5).
         var contentUpdate = paths["/api/v1/clinical/revisions/{revisionId}/content"]!["put"]!;
@@ -181,6 +188,13 @@ public sealed class OpenApiContractTests : IClassFixture<WebApplicationFactory<P
             "/api/v1/import/staging/batches/{batchId}/resolution",
             "/api/v1/import/staging/batches/{batchId}/preview",
             "/api/v1/import/staging/batches/{batchId}/publish",
+            "/api/v1/interoperability/capability-profiles",
+            "/api/v1/interoperability/capability-profiles/refresh",
+            "/api/v1/interoperability/capability-profiles/verify",
+            "/api/v1/interoperability/outbound-transfers",
+            "/api/v1/interoperability/outbound-transfers/{id}/attempt",
+            "/api/v1/interoperability/outbound-transfers/{id}/retry",
+            "/api/v1/interoperability/outbound-transfers/{id}/reconcile",
         };
         var seen = new HashSet<string>(StringComparer.Ordinal);
 

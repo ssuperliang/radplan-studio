@@ -61,6 +61,7 @@ public static class PersistenceServiceCollectionExtensions
 
         // Interoperability contracts (F2.3): capability profile recording + pre-flight enforcement.
         services.TryAddSingleton<ConnectorCapabilityProfileService>();
+        services.TryAddSingleton<OutboundTransferJournalService>();
         return services;
     }
 }

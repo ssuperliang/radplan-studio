@@ -38,6 +38,8 @@ public sealed class ErrorCodeTests
             .ToList();
 
         Assert.NotEmpty(codes);
-        Assert.All(codes, code => Assert.Matches("^[a-z][a-z0-9_]*$", code));
+        // Codes may carry a dot namespace prefix (interop.operation_unsupported) — lowercase
+        // snake_case segments only, no spaces, dashes or uppercase anywhere.
+        Assert.All(codes, code => Assert.Matches("^[a-z][a-z0-9_]*([.][a-z0-9_]+)*$", code));
     }
 }

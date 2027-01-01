@@ -68,6 +68,10 @@ public sealed class RadPlanDbContext : DbContext
     // source endpoint, recorded before transfers and enforced pre-flight (TPS-FR-144).
     public DbSet<ConnectorCapabilityProfileRecord> ConnectorCapabilityProfiles => Set<ConnectorCapabilityProfileRecord>();
 
+    // Outbound transfer journal (F2.3 T2.3.4): destination/checksum/receipt/retry/reconciliation
+    // evidence for clinical data exchanges (TPS-FR-146).
+    public DbSet<OutboundTransferRecord> OutboundTransfers => Set<OutboundTransferRecord>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         ArgumentNullException.ThrowIfNull(modelBuilder);
@@ -560,6 +564,57 @@ public sealed class RadPlanDbContext : DbContext
             entity.Property(record => record.RecordedAt).HasColumnName("recorded_at").IsRequired();
             entity.Property(record => record.UpdatedAt).HasColumnName("updated_at").IsRequired();
             entity.HasIndex(record => new { record.SourceKind, record.SourceLabel }).IsUnique();
+            entity.HasIndex(record => record.UpdatedAt);
+        });
+
+        // Outbound transfer journal (F2.3 T2.3.4). Unique idempotency per destination; the state
+        // machine is additionally guarded by a DB CHECK so no path can persist an unknown state.
+        modelBuilder.Entity<OutboundTransferRecord>(entity =>
+        {
+            entity.ToTable("outbound_transfers", ModuleSchemas.Imaging, table =>
+                table.HasCheckConstraint(
+                    "ck_outbound_transfers_state",
+                    "state IN ('Pending','InFlight','Delivered','Failed','NeedsReconciliation')"));
+            entity.HasKey(record => record.TransferId);
+            entity.Property(record => record.TransferId).HasColumnName("transfer_id");
+            entity.Property(record => record.DestinationKind).HasColumnName("destination_kind").HasMaxLength(32).IsRequired();
+            entity.Property(record => record.DestinationLabel).HasColumnName("destination_label").HasMaxLength(256).IsRequired();
+            entity.Property(record => record.IdempotencyKey).HasColumnName("idempotency_key").HasMaxLength(128).IsRequired();
+            entity.Property(record => record.PayloadRefs)
+                .HasColumnName("payload_refs")
+                .HasConversion(
+                    refs => JsonSerializer.Serialize(refs, OutboundTransferJson.Options),
+                    json => string.IsNullOrWhiteSpace(json)
+                        ? new List<OutboundPayloadRef>()
+                        : JsonSerializer.Deserialize<List<OutboundPayloadRef>>(json, OutboundTransferJson.Options) ?? new List<OutboundPayloadRef>(),
+                    new ValueComparer<List<OutboundPayloadRef>>(
+                        (left, right) => left!.SequenceEqual(right!),
+                        refs => refs.Aggregate(0, (hash, reference) => hash ^ reference.GetHashCode()),
+                        refs => refs.ToList()));
+            entity.Property(record => record.StagedBatchId).HasColumnName("staged_batch_id");
+            entity.Property(record => record.State).HasColumnName("state").HasConversion<string>().HasMaxLength(32).IsRequired();
+            entity.Property(record => record.AttemptCount).HasColumnName("attempt_count").IsRequired();
+            entity.Property(record => record.MaxAttempts).HasColumnName("max_attempts").IsRequired();
+            entity.Property(record => record.Receipt)
+                .HasColumnName("receipt")
+                .HasConversion(
+                    receipt => receipt == null ? null : JsonSerializer.Serialize(receipt, OutboundTransferJson.Options),
+                    json => string.IsNullOrWhiteSpace(json)
+                        ? null
+                        : JsonSerializer.Deserialize<OutboundReceipt>(json, OutboundTransferJson.Options),
+                    new ValueComparer<OutboundReceipt?>(
+                        (left, right) => JsonSerializer.Serialize(left, OutboundTransferJson.Options) == JsonSerializer.Serialize(right, OutboundTransferJson.Options),
+                        receipt => receipt == null ? 0 : JsonSerializer.Serialize(receipt, OutboundTransferJson.Options).GetHashCode(),
+                        receipt => receipt == null ? null : JsonSerializer.Deserialize<OutboundReceipt>(JsonSerializer.Serialize(receipt, OutboundTransferJson.Options), OutboundTransferJson.Options)));
+            entity.Property(record => record.LastErrorCode).HasColumnName("last_error_code").HasMaxLength(64);
+            entity.Property(record => record.LastErrorMessage).HasColumnName("last_error_message").HasMaxLength(1024);
+            entity.Property(record => record.LastAttemptAt).HasColumnName("last_attempt_at");
+            entity.Property(record => record.DeliveredAt).HasColumnName("delivered_at");
+            entity.Property(record => record.CreatedByIdentity).HasColumnName("created_by_identity").HasMaxLength(768).IsRequired();
+            entity.Property(record => record.CreatedAt).HasColumnName("created_at").IsRequired();
+            entity.Property(record => record.UpdatedAt).HasColumnName("updated_at").IsRequired();
+            entity.HasIndex(record => new { record.DestinationKind, record.DestinationLabel, record.IdempotencyKey }).IsUnique();
+            entity.HasIndex(record => record.State);
             entity.HasIndex(record => record.UpdatedAt);
         });
     }

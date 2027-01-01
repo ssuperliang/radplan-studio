@@ -2089,6 +2089,191 @@
           }
         ]
       }
+    },
+    "/api/v1/interoperability/outbound-transfers": {
+      "get": {
+        "tags": [
+          "RadPlan.Server"
+        ],
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
+          },
+          {
+            "name": "destinationLabel",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "RadPlan.Server"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/CreateTransferRequest"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/interoperability/outbound-transfers/{id}/attempt": {
+      "post": {
+        "tags": [
+          "RadPlan.Server"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/AttemptTransferRequest"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/interoperability/outbound-transfers/{id}/retry": {
+      "post": {
+        "tags": [
+          "RadPlan.Server"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/interoperability/outbound-transfers/{id}/reconcile": {
+      "post": {
+        "tags": [
+          "RadPlan.Server"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/ReconcileTransferRequest"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
     }
   },
   "components": {
@@ -2110,6 +2295,35 @@
           "expiresAt": {
             "type": "string",
             "format": "date-time"
+          }
+        }
+      },
+      "AttemptObjectDto": {
+        "required": [
+          "sourceId",
+          "bytesBase64"
+        ],
+        "type": "object",
+        "properties": {
+          "sourceId": {
+            "type": "string"
+          },
+          "bytesBase64": {
+            "type": "string"
+          }
+        }
+      },
+      "AttemptTransferRequest": {
+        "required": [
+          "objects"
+        ],
+        "type": "object",
+        "properties": {
+          "objects": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AttemptObjectDto"
+            }
           }
         }
       },
@@ -2685,6 +2899,50 @@
             "items": {
               "$ref": "#/components/schemas/ClinicalProvenanceEntryView"
             }
+          }
+        }
+      },
+      "CreateTransferRequest": {
+        "required": [
+          "destinationKind",
+          "destinationLabel",
+          "idempotencyKey",
+          "payloadRefs",
+          "stagedBatchId",
+          "maxAttempts"
+        ],
+        "type": "object",
+        "properties": {
+          "destinationKind": {
+            "type": "string"
+          },
+          "destinationLabel": {
+            "type": "string"
+          },
+          "idempotencyKey": {
+            "type": "string"
+          },
+          "payloadRefs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OutboundPayloadRefDto"
+            }
+          },
+          "stagedBatchId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "maxAttempts": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
           }
         }
       },
@@ -3321,6 +3579,30 @@
           }
         }
       },
+      "OutboundPayloadRefDto": {
+        "required": [
+          "sourceId",
+          "checksumSha256",
+          "byteLength"
+        ],
+        "type": "object",
+        "properties": {
+          "sourceId": {
+            "type": "string"
+          },
+          "checksumSha256": {
+            "type": "string"
+          },
+          "byteLength": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int64"
+          }
+        }
+      },
       "PageResponseOfAuditEvent": {
         "required": [
           "items",
@@ -3412,6 +3694,67 @@
             "type": [
               "null",
               "string"
+            ]
+          }
+        }
+      },
+      "ReceiptDto": {
+        "required": [
+          "operationId",
+          "receivedAt",
+          "acceptedSourceIds",
+          "rejectedSourceIds"
+        ],
+        "type": "object",
+        "properties": {
+          "operationId": {
+            "type": "string"
+          },
+          "receivedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "acceptedSourceIds": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "rejectedSourceIds": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "ReconcileTransferRequest": {
+        "required": [
+          "reason",
+          "receipt"
+        ],
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "receipt": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ReceiptDto"
+              }
             ]
           }
         }

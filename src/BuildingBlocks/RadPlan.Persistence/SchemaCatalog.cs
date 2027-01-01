@@ -11,8 +11,8 @@ public static class SchemaCatalog
     /// <summary>Version recorded by the initial platform/module schema migration (T1.3.1).</summary>
     public const string InitialVersion = "1.0.0";
 
-    /// <summary>Semantic version of the schema expected by this server build (1.11.0 adds interoperability capability profiles).</summary>
-    public const string CurrentVersion = "1.11.0";
+    /// <summary>Semantic version of the schema expected by this server build (1.12.0 adds the outbound transfer journal).</summary>
+    public const string CurrentVersion = "1.12.0";
 
     /// <summary>Oldest database schema version this server can operate against.</summary>
     public const string MinimumSupportedVersion = InitialVersion;
@@ -35,6 +35,7 @@ public static class SchemaCatalog
             [ClinicalEditLeasesMigrationId] = "1.9.0",
             [ImportStagingMigrationId] = "1.10.0",
             [ConnectorCapabilityProfilesMigrationId] = "1.11.0",
+            [OutboundTransferJournalMigrationId] = "1.12.0",
         };
 
     /// <summary>EF migration id of the patient/course identity migration (F2.1 T2.1.1).</summary>
@@ -57,6 +58,9 @@ public static class SchemaCatalog
 
     /// <summary>EF migration id of the interoperability capability profiles migration (F2.3 T2.3.3).</summary>
     public const string ConnectorCapabilityProfilesMigrationId = "20270101000604_AddConnectorCapabilityProfiles";
+
+    /// <summary>EF migration id of the outbound transfer journal migration (F2.3 T2.3.4).</summary>
+    public const string OutboundTransferJournalMigrationId = "20270101001732_AddOutboundTransferJournal";
 
     /// <summary>Returns the schema version associated with a known migration id.</summary>
     public static bool TryGetVersionForMigration(string migrationId, out string version) =>

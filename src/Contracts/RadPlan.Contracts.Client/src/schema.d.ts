@@ -543,6 +543,176 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/interoperability/outbound-transfers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    limit?: number | string;
+                    destinationLabel?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": null | components["schemas"]["CreateTransferRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/interoperability/outbound-transfers/{id}/attempt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": null | components["schemas"]["AttemptTransferRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/interoperability/outbound-transfers/{id}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/interoperability/outbound-transfers/{id}/reconcile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": null | components["schemas"]["ReconcileTransferRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -552,6 +722,13 @@ export interface components {
             sha256: string;
             /** Format: date-time */
             expiresAt: string;
+        };
+        AttemptObjectDto: {
+            sourceId: string;
+            bytesBase64: string;
+        };
+        AttemptTransferRequest: {
+            objects: components["schemas"]["AttemptObjectDto"][];
         };
         AuditEvent: {
             /** Format: int64 */
@@ -701,6 +878,16 @@ export interface components {
             revisionToken: string;
             provenance: components["schemas"]["ClinicalProvenanceEntryView"][];
         };
+        CreateTransferRequest: {
+            destinationKind: string;
+            destinationLabel: string;
+            idempotencyKey: string;
+            payloadRefs: components["schemas"]["OutboundPayloadRefDto"][];
+            /** Format: uuid */
+            stagedBatchId: null | string;
+            /** Format: int32 */
+            maxAttempts: null | number | string;
+        };
         /**
          * Format: uuid
          * @description Canonical lowercase UUID string identifying a clinical or platform object. Opaque to clients and never a database integer.
@@ -846,6 +1033,12 @@ export interface components {
             readiness: components["schemas"]["ReadinessItem"][];
             schema: null | components["schemas"]["SchemaSnapshot"];
         };
+        OutboundPayloadRefDto: {
+            sourceId: string;
+            checksumSha256: string;
+            /** Format: int64 */
+            byteLength: number | string;
+        };
         PageResponseOfAuditEvent: {
             items: components["schemas"]["AuditEvent"][];
             nextCursor: null | string;
@@ -878,6 +1071,17 @@ export interface components {
             name: string;
             status: string;
             description: null | string;
+        };
+        ReceiptDto: {
+            operationId: string;
+            /** Format: date-time */
+            receivedAt: string;
+            acceptedSourceIds: null | string[];
+            rejectedSourceIds: null | string[];
+        };
+        ReconcileTransferRequest: {
+            reason: null | string;
+            receipt: null | components["schemas"]["ReceiptDto"];
         };
         RefreshProfileRequest: {
             sourceKind: string;

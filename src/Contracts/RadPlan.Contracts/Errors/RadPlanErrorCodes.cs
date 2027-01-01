@@ -44,6 +44,19 @@ public static class RadPlanErrorCodes
 
     /// <summary>Capability pre-flight refused the operation/SOP class/transfer syntax before transfer (F2.3 T2.3.3, TPS-FR-144).</summary>
     public const string CapabilityOperationRefused = "interop.operation_unsupported";
+
+    /// <summary>Outbound transfer state transition is illegal (F2.3 T2.3.4 red line: failed transfers are never marked delivered).</summary>
+    public const string OutboundInvalidTransition = "outbound.invalid_transition";
+
+    /// <summary>Outbound transfer exhausted its bounded attempts (F2.3 T2.3.4).</summary>
+    public const string OutboundAttemptsExhausted = "outbound.attempts_exhausted";
+
+    /// <summary>Server-side checksum verification failed before a push (F2.3 T2.3.4 red line: never push unverified bytes).</summary>
+    public const string OutboundChecksumMismatch = "outbound.checksum_mismatch";
+
+    /// <summary>The resolved destination connector does not support push (F2.3 T2.3.4).</summary>
+    public const string OutboundPushUnsupported = "outbound.push_unsupported";
+
     public const string UnsupportedMediaType = "unsupported_media_type";
     public const string RateLimited = "rate_limited";
     public const string InternalError = "internal_error";

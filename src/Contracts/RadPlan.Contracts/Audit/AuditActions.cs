@@ -80,6 +80,24 @@ public static class AuditActions
     /// <summary>An interoperability capability pre-flight refused a transfer before it started (F2.3 T2.3.3).</summary>
     public const string InteropCapabilityRefused = "interop.capability_refused";
 
+    /// <summary>An outbound transfer journal entry was recorded (F2.3 T2.3.4, TPS-FR-146).</summary>
+    public const string OutboundTransferRecorded = "interop.outbound_recorded";
+
+    /// <summary>An outbound transfer attempt was started after server-side checksum verification (F2.3 T2.3.4).</summary>
+    public const string OutboundAttemptStarted = "interop.outbound_attempt_started";
+
+    /// <summary>An outbound transfer was marked delivered from a matching destination receipt (F2.3 T2.3.4, TPS-FR-142).</summary>
+    public const string OutboundDelivered = "interop.outbound_delivered";
+
+    /// <summary>An outbound transfer attempt failed with typed diagnostics (F2.3 T2.3.4).</summary>
+    public const string OutboundFailed = "interop.outbound_failed";
+
+    /// <summary>An operator re-queued a failed outbound transfer within its bounded attempts (F2.3 T2.3.4).</summary>
+    public const string OutboundRetried = "interop.outbound_retried";
+
+    /// <summary>A delivered/in-flight outbound transfer was flagged for reconciliation (F2.3 T2.3.4).</summary>
+    public const string OutboundReconciliationFlagged = "interop.outbound_reconciliation_flagged";
+
     /// <summary>Every action slug in the taxonomy, for validation and documentation.</summary>
     public static IReadOnlyList<string> All { get; } =
     [
@@ -107,6 +125,12 @@ public static class AuditActions
         ImportPublishRefused,
         InteropProfileRefreshed,
         InteropCapabilityRefused,
+        OutboundTransferRecorded,
+        OutboundAttemptStarted,
+        OutboundDelivered,
+        OutboundFailed,
+        OutboundRetried,
+        OutboundReconciliationFlagged,
     ];
 
     /// <summary>Returns true when the slug is a known taxonomy member.</summary>

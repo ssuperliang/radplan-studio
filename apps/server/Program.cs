@@ -194,6 +194,7 @@ app.MapArtifactEndpoints();
 app.MapClinicalEndpoints();
 app.MapImportEndpoints();
 app.MapInteropEndpoints();
+app.MapOutboundTransferEndpoints();
 
 app.Run();
 
