@@ -250,6 +250,7 @@ public sealed class WorkspaceCommandJournalService(
             // Explicit rollback: no half-written revision, journal row or audit link survives.
             try { await transaction.RollbackAsync(CancellationToken.None).ConfigureAwait(false); }
             catch (InvalidOperationException) { /* already completed or connection aborted */ }
+            catch (System.Data.Common.DbException) { /* connection dropped / backend terminated during fault or network outage */ }
             throw;
         }
 

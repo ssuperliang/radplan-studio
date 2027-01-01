@@ -26,6 +26,7 @@
         "apps/server/**",
         "tests/unit/**",
         "tests/integration/**",
+        "tests/recovery/**",
         "tests/contract/**",
         "Directory.Build.props",
         "global.json",

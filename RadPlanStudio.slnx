@@ -63,6 +63,9 @@
     <Project Path="tests/integration/RadPlan.Security.Tests/RadPlan.Security.Tests.csproj" />
     <Project Path="tests/integration/RadPlan.Server.Tests/RadPlan.Server.Tests.csproj" />
   </Folder>
+  <Folder Name="/tests/recovery/">
+    <Project Path="tests/recovery/RadPlan.Recovery.Tests/RadPlan.Recovery.Tests.csproj" />
+  </Folder>
   <Folder Name="/tests/unit/">
     <Project Path="tests/unit/RadPlan.Audit.Tests/RadPlan.Audit.Tests.csproj" />
     <Project Path="tests/unit/RadPlan.Architecture.Tests/RadPlan.Architecture.Tests.csproj" />
