@@ -190,6 +190,152 @@ public sealed class OutboundTransferJournalServiceTests
     }
 
     [Fact]
+    public async Task Failed_transfers_are_never_settled_directly_and_need_reconciliation()
+    {
+        await using var database = await PostgresTestDatabase.CreateAsync();
+        if (!database.IsAvailable) return;
+
+        using var provider = BuildProvider(database.ConnectionString);
+        await ApplyMigrationsAsync(provider);
+        var journal = provider.GetRequiredService<OutboundTransferJournalService>();
+
+        var (created, _) = await journal.CreateAsync(Actor, Request("pacs-reconcile"));
+        await journal.StartAttemptAsync(Actor, created.TransferId);
+        await journal.MarkFailedAsync(Actor, created.TransferId, "outbound.push_error", "connection reset");
+
+        // Red line: a Failed transfer is never marked delivered directly from a receipt — even a
+        // receipt covering every payload. The operator must explicitly flag reconciliation.
+        var refused = await Assert.ThrowsAsync<ClinicalConflictException>(
+            () => journal.MarkFromReceiptAsync(Actor, created.TransferId, Receipt("obj-1", "obj-2")));
+        Assert.Equal(RadPlanErrorCodes.OutboundInvalidTransition, refused.ProblemCode);
+        Assert.Equal(OutboundTransferState.Failed, (await journal.GetAsync(created.TransferId)).State);
+
+        // Flagging a failed row for reconciliation is possible, and only then can a fresh receipt
+        // settle it to Delivered.
+        var flagged = await journal.FlagNeedsReconciliationAsync(Actor, created.TransferId, "destination reported the study present");
+        Assert.Equal(OutboundTransferState.NeedsReconciliation, flagged.State);
+
+        var settled = await journal.MarkFromReceiptAsync(
+            Actor, created.TransferId, Receipt("obj-1", "obj-2") with { OperationId = "op-reconciled" });
+        Assert.Equal(OutboundTransferState.Delivered, settled.State);
+        Assert.NotNull(settled.DeliveredAt);
+        Assert.Null(settled.LastErrorCode);
+    }
+
+    [Fact]
+    public async Task Reconciled_receipt_that_still_misses_payloads_clears_the_delivery_stamp()
+    {
+        await using var database = await PostgresTestDatabase.CreateAsync();
+        if (!database.IsAvailable) return;
+
+        using var provider = BuildProvider(database.ConnectionString);
+        await ApplyMigrationsAsync(provider);
+        var journal = provider.GetRequiredService<OutboundTransferJournalService>();
+
+        var (created, _) = await journal.CreateAsync(Actor, Request("pacs-reconcile-fail"));
+        await journal.StartAttemptAsync(Actor, created.TransferId);
+        await journal.MarkFromReceiptAsync(Actor, created.TransferId, Receipt("obj-1", "obj-2"));
+        await journal.FlagNeedsReconciliationAsync(Actor, created.TransferId, "destination lost the second object");
+
+        // Fresh receipt rejects obj-2: the row must fail and must NOT keep a stale delivered stamp.
+        var failed = await journal.MarkFromReceiptAsync(
+            Actor, created.TransferId, new OutboundReceipt("op-2", DateTimeOffset.UtcNow, ["obj-1"], ["obj-2"]));
+        Assert.Equal(OutboundTransferState.Failed, failed.State);
+        Assert.Equal(OutboundTransferRules.ReceiptMismatch, failed.LastErrorCode);
+        Assert.Null(failed.DeliveredAt);
+    }
+
+    [Fact]
+    public async Task Idempotency_keys_are_bound_to_the_payload_set()
+    {
+        await using var database = await PostgresTestDatabase.CreateAsync();
+        if (!database.IsAvailable) return;
+
+        using var provider = BuildProvider(database.ConnectionString);
+        await ApplyMigrationsAsync(provider);
+        var journal = provider.GetRequiredService<OutboundTransferJournalService>();
+
+        var (first, created) = await journal.CreateAsync(Actor, Request("pacs-idempotent"));
+        Assert.True(created);
+
+        // Same key, different payload definition: silent replay would lie about what was sent.
+        var conflict = await Assert.ThrowsAsync<ClinicalConflictException>(
+            () => journal.CreateAsync(Actor, Request("pacs-idempotent") with
+            {
+                PayloadRefs = [Ref1, new OutboundPayloadRef("obj-2", "ef" + new string('9', 62), 33)],
+            }));
+        Assert.Equal(RadPlanErrorCodes.OutboundIdempotencyConflict, conflict.ProblemCode);
+
+        // Same key, identical payload set in any order still replays the recorded row.
+        var (replay, replayCreated) = await journal.CreateAsync(Actor, Request("pacs-idempotent") with
+        {
+            PayloadRefs = [Ref2, Ref1],
+        });
+        Assert.False(replayCreated);
+        Assert.Equal(first.TransferId, replay.TransferId);
+    }
+
+    [Fact]
+    public async Task Concurrent_attempt_starts_have_exactly_one_winner()
+    {
+        await using var database = await PostgresTestDatabase.CreateAsync();
+        if (!database.IsAvailable) return;
+
+        using var provider = BuildProvider(database.ConnectionString);
+        await ApplyMigrationsAsync(provider);
+        var journal = provider.GetRequiredService<OutboundTransferJournalService>();
+
+        var (created, _) = await journal.CreateAsync(Actor, Request("pacs-race"));
+        var attempts = await Task.WhenAll(
+            StartAsync(journal, created.TransferId),
+            StartAsync(journal, created.TransferId),
+            StartAsync(journal, created.TransferId));
+
+        // Serialised transition: one drive call wins, the others see InFlight and conflict.
+        Assert.Equal(1, attempts.Count(exception => exception is null));
+        Assert.Equal(2, attempts.Count(exception => exception is ClinicalConflictException));
+
+        var view = await journal.GetAsync(created.TransferId);
+        Assert.Equal(OutboundTransferState.InFlight, view.State);
+        Assert.Equal(1, view.AttemptCount);
+    }
+
+    [Fact]
+    public async Task Overlong_failure_messages_are_truncated_instead_of_failing_the_transition()
+    {
+        await using var database = await PostgresTestDatabase.CreateAsync();
+        if (!database.IsAvailable) return;
+
+        using var provider = BuildProvider(database.ConnectionString);
+        await ApplyMigrationsAsync(provider);
+        var journal = provider.GetRequiredService<OutboundTransferJournalService>();
+
+        var (created, _) = await journal.CreateAsync(Actor, Request("pacs-long-error"));
+        await journal.StartAttemptAsync(Actor, created.TransferId);
+
+        // A remote exception message longer than the column must not abort the failure
+        // transition (which would leave the row stuck InFlight).
+        var failed = await journal.MarkFailedAsync(Actor, created.TransferId, "outbound.push_error", new string('x', 5000));
+        Assert.Equal(OutboundTransferState.Failed, failed.State);
+        Assert.True(failed.LastErrorMessage!.Length <= 1024);
+        var reloaded = await journal.GetAsync(created.TransferId);
+        Assert.Equal(OutboundTransferState.Failed, reloaded.State);
+    }
+
+    private static async Task<Exception?> StartAsync(OutboundTransferJournalService journal, Guid transferId)
+    {
+        try
+        {
+            await journal.StartAttemptAsync(Actor, transferId);
+            return null;
+        }
+        catch (Exception exception)
+        {
+            return exception;
+        }
+    }
+
+    [Fact]
     public async Task Listing_is_recent_first_and_filters_by_destination_label()
     {
         await using var database = await PostgresTestDatabase.CreateAsync();

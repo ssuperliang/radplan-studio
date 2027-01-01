@@ -70,7 +70,17 @@ public static class OutboundTransferEndpoints
                     // when the server holds the authoritative value).
                     if (request.StagedBatchId is { } batchId)
                     {
-                        var batch = await staging.GetBatchAsync(batchId, cancellationToken);
+                        RadPlan.Persistence.Clinical.ImportBatchView batch;
+                        try
+                        {
+                            batch = await staging.GetBatchAsync(batchId, cancellationToken);
+                        }
+                        catch (ClinicalNotFoundException exception)
+                        {
+                            return Problem(StatusCodes.Status404NotFound, "Not Found",
+                                detail: exception.Message, code: RadPlanErrorCodes.NotFound);
+                        }
+
                         var recorded = batch.Instances
                             .Select(instance => instance.ChecksumSha256)
                             .ToHashSet(StringComparer.Ordinal);
@@ -112,6 +122,11 @@ public static class OutboundTransferEndpoints
                             ? Results.Created($"{RoutePrefix}/{view.TransferId}", ToJson(view))
                             : Results.Ok(ToJson(view)); // idempotent replay: existing entry, never re-queued
                     }
+                    catch (ClinicalConflictException exception)
+                    {
+                        return Problem(StatusCodes.Status409Conflict, "Conflict",
+                            detail: exception.Message, code: exception.ProblemCode);
+                    }
                     catch (InvalidOperationException exception)
                     {
                         return Problem(StatusCodes.Status400BadRequest, "Bad Request",
@@ -137,6 +152,16 @@ public static class OutboundTransferEndpoints
                     {
                         return Problem(StatusCodes.Status400BadRequest, "Bad Request",
                             detail: "objects (sourceId + base64 bytes) are required to drive an attempt.",
+                            code: RadPlanErrorCodes.ValidationFailed);
+                    }
+
+                    if (request.Objects.Any(item => item is null
+                            || string.IsNullOrWhiteSpace(item.SourceId)
+                            || string.IsNullOrWhiteSpace(item.BytesBase64))
+                        || request.Objects.Select(item => item.SourceId).Distinct(StringComparer.Ordinal).Count() != request.Objects.Count)
+                    {
+                        return Problem(StatusCodes.Status400BadRequest, "Bad Request",
+                            detail: "every object requires a unique sourceId and non-empty base64 bytes.",
                             code: RadPlanErrorCodes.ValidationFailed);
                     }
 
@@ -183,7 +208,18 @@ public static class OutboundTransferEndpoints
                     var payloads = new List<DicomImportPayload>(request.Objects.Count);
                     foreach (var (item, reference) in JoinBySourceId(request.Objects, view.PayloadRefs, mismatches))
                     {
-                        var bytes = Convert.FromBase64String(item.BytesBase64);
+                        byte[] bytes;
+                        try
+                        {
+                            bytes = Convert.FromBase64String(item.BytesBase64);
+                        }
+                        catch (FormatException)
+                        {
+                            return Problem(StatusCodes.Status400BadRequest, "Bad Request",
+                                detail: $"Object {item.SourceId} does not carry valid base64 bytes.",
+                                code: RadPlanErrorCodes.ValidationFailed);
+                        }
+
                         var checksum = ToHex(SHA256.HashData(bytes));
                         if (!string.Equals(checksum, reference.ChecksumSha256, StringComparison.Ordinal)
                             || bytes.LongLength != reference.ByteLength)
@@ -246,13 +282,16 @@ public static class OutboundTransferEndpoints
                     }
                     catch (OperationCanceledException)
                     {
+                        // The caller's token is cancelled (client disconnect / abort): the failure
+                        // bookkeeping and its audit trail must NOT be cancelled with it, otherwise
+                        // the row would stay InFlight forever.
                         view = await journal.MarkFailedAsync(actor, id, "outbound.cancelled",
-                            "The push was cancelled before a receipt arrived.", cancellationToken);
+                            "The push was cancelled before a receipt arrived.", CancellationToken.None);
                     }
                     catch (Exception exception) when (exception is not ClinicalConflictException)
                     {
                         view = await journal.MarkFailedAsync(actor, id, "outbound.push_error",
-                            exception.Message, cancellationToken);
+                            exception.Message, CancellationToken.None);
                     }
 
                     await AppendAuditAsync(
@@ -268,7 +307,7 @@ public static class OutboundTransferEndpoints
                             ["state"] = view.State.ToString(),
                             ["lastErrorCode"] = view.LastErrorCode,
                             ["operationId"] = view.Receipt?.OperationId,
-                        }, cancellationToken);
+                        }, CancellationToken.None);
 
                     return Results.Ok(ToJson(view));
                 })
@@ -339,7 +378,13 @@ public static class OutboundTransferEndpoints
                                 receipt.AcceptedSourceIds ?? [], receipt.RejectedSourceIds ?? []), cancellationToken)
                             : await journal.FlagNeedsReconciliationAsync(actor, id, reason!, cancellationToken);
 
-                        await AppendAuditAsync(auditTrail, AuditActions.OutboundReconciliationFlagged, "ok", actor,
+                        var auditAction = view.State switch
+                        {
+                            OutboundTransferState.Delivered when receipt is not null => AuditActions.OutboundDelivered,
+                            OutboundTransferState.Failed when receipt is not null => AuditActions.OutboundFailed,
+                            _ => AuditActions.OutboundReconciliationFlagged,
+                        };
+                        await AppendAuditAsync(auditTrail, auditAction, "ok", actor,
                             targetObjectId: id.ToString(),
                             payload: new Dictionary<string, object?>
                             {

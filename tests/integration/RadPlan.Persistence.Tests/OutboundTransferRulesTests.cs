@@ -85,4 +85,26 @@ public sealed class OutboundTransferRulesTests
         Assert.Equal(OutboundTransferState.Delivered, state);
         Assert.Null(errorCode);
     }
+
+    [Fact]
+    public void A_contradictory_receipt_that_rejects_a_payload_never_resolves_delivered()
+    {
+        // Fail closed: a payload listed as both accepted and rejected is NOT delivered.
+        var contradictory = new OutboundReceipt(
+            "op-1", DateTimeOffset.UtcNow, ["obj-1", "obj-2"], ["obj-2"]);
+        var (state, errorCode) = OutboundTransferRules.ResolveReceiptOutcome(
+            Record(OutboundTransferState.InFlight), contradictory);
+        Assert.Equal(OutboundTransferState.Failed, state);
+        Assert.Equal(OutboundTransferRules.ReceiptMismatch, errorCode);
+    }
+
+    [Fact]
+    public void A_rejected_payload_without_acceptance_never_resolves_delivered()
+    {
+        var rejected = new OutboundReceipt("op-1", DateTimeOffset.UtcNow, ["obj-1"], ["obj-2"]);
+        var (state, errorCode) = OutboundTransferRules.ResolveReceiptOutcome(
+            Record(OutboundTransferState.NeedsReconciliation), rejected);
+        Assert.Equal(OutboundTransferState.Failed, state);
+        Assert.Equal(OutboundTransferRules.ReceiptMismatch, errorCode);
+    }
 }

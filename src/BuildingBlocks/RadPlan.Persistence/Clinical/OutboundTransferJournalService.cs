@@ -10,10 +10,17 @@ using RadPlan.Contracts.Errors;
 /// receipts, retries, idempotency and reconciliation for clinical data exchanges. The journal
 /// never touches transport itself — connectors push bytes; this service records what happened and
 /// enforces the state machine (a failed transfer is never marked delivered; delivered requires a
-/// matching receipt).
+/// matching receipt). Every mutation is a single transaction serialised on a per-transfer advisory
+/// lock, so concurrent drive/retry/reconcile calls can never clobber each other's transition.
 /// </summary>
 public sealed class OutboundTransferJournalService
 {
+    private const int MaxErrorCodeLength = 64;
+    private const int MaxErrorMessageLength = 1024;
+    private const int MaxDestinationKindLength = 32;
+    private const int MaxDestinationLabelLength = 256;
+    private const int MaxIdempotencyKeyLength = 128;
+
     private readonly IDbContextFactory<RadPlanDbContext> _contextFactory;
     private readonly TimeProvider _timeProvider;
     private readonly ILogger<OutboundTransferJournalService> _logger;
@@ -58,7 +65,8 @@ public sealed class OutboundTransferJournalService
 
     /// <summary>
     /// Records a new transfer or returns the existing entry for the same (destination,
-    /// idempotency key). Re-submitting a Delivered transfer NEVER re-queues it.
+    /// idempotency key). Re-submitting a Delivered transfer NEVER re-queues it; re-using a key
+    /// with a different payload set is refused as an idempotency conflict.
     /// </summary>
     public async Task<(TransferView View, bool Created)> CreateAsync(ClinicalActor actor, TransferCreateRequest request, CancellationToken cancellationToken = default)
     {
@@ -67,21 +75,30 @@ public sealed class OutboundTransferJournalService
         ArgumentException.ThrowIfNullOrWhiteSpace(request.DestinationKind);
         ArgumentException.ThrowIfNullOrWhiteSpace(request.DestinationLabel);
         ArgumentException.ThrowIfNullOrWhiteSpace(request.IdempotencyKey);
-        if (request.PayloadRefs.Count == 0)
+        ValidatePayloadRefs(request.PayloadRefs);
+
+        var destinationKind = request.DestinationKind.Trim();
+        var destinationLabel = request.DestinationLabel.Trim();
+        var idempotencyKey = request.IdempotencyKey.Trim();
+        if (destinationKind.Length > MaxDestinationKindLength
+            || destinationLabel.Length > MaxDestinationLabelLength
+            || idempotencyKey.Length > MaxIdempotencyKeyLength)
         {
-            throw new InvalidOperationException("An outbound transfer must reference at least one payload.");
+            throw new InvalidOperationException(
+                $"destinationKind (max {MaxDestinationKindLength}), destinationLabel (max {MaxDestinationLabelLength}) and idempotencyKey (max {MaxIdempotencyKeyLength}) exceed the allowed length.");
         }
 
         var now = _timeProvider.GetUtcNow();
         await using var context = await _contextFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
 
-        var destinationKind = request.DestinationKind.Trim();
-        var destinationLabel = request.DestinationLabel.Trim();
-        var idempotencyKey = request.IdempotencyKey.Trim();
-
-        var lockKey = System.HashCode.Combine(destinationKind, destinationLabel, idempotencyKey) & 0x7FFFFFFF;
+        // Explicit transaction: advisory xact locks are released at transaction end, so without
+        // one the lock would be gone before the lookup/insert even runs. hashtext() is stable
+        // across server processes so every instance serialises on the same key.
+        await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         await context.Database.ExecuteSqlRawAsync(
-            "SELECT pg_advisory_xact_lock({0})", new object[] { lockKey }, cancellationToken).ConfigureAwait(false);
+            "SELECT pg_advisory_xact_lock(hashtext({0}))",
+            new object[] { $"outbound-create\u001f{destinationKind}\u001f{destinationLabel}\u001f{idempotencyKey}" },
+            cancellationToken).ConfigureAwait(false);
 
         var existing = await context.OutboundTransfers
             .SingleOrDefaultAsync(row =>
@@ -92,6 +109,14 @@ public sealed class OutboundTransferJournalService
 
         if (existing is not null)
         {
+            if (!SamePayloadSet(existing.PayloadRefs, request.PayloadRefs))
+            {
+                throw new ClinicalConflictException(
+                    RadPlanErrorCodes.OutboundIdempotencyConflict,
+                    $"Idempotency key '{idempotencyKey}' for destination {destinationLabel} ({destinationKind}) is already bound to a different payload set; use a new idempotency key for a new transfer.");
+            }
+
+            await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
             return (ToView(existing), Created: false);
         }
 
@@ -112,6 +137,7 @@ public sealed class OutboundTransferJournalService
         };
         context.OutboundTransfers.Add(row);
         await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
 
         _logger.LogInformation(
             "Recorded outbound transfer {TransferId} to {DestinationLabel} ({DestinationKind}) with {Count} payloads by {Actor}",
@@ -120,152 +146,134 @@ public sealed class OutboundTransferJournalService
     }
 
     /// <summary>Marks an attempt in flight. Refuses exhausted attempts and illegal states.</summary>
-    public async Task<TransferView> StartAttemptAsync(ClinicalActor actor, Guid transferId, CancellationToken cancellationToken = default)
+    public Task<TransferView> StartAttemptAsync(ClinicalActor actor, Guid transferId, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(actor);
-        var row = await LoadAsync(actor, transferId, cancellationToken).ConfigureAwait(false);
-
-        if (!OutboundTransferRules.CanStartAttempt(row))
+        return MutateAsync(actor, transferId, (row, now) =>
         {
-            throw row.AttemptCount >= row.MaxAttempts
-                ? new ClinicalConflictException(
-                    RadPlanErrorCodes.OutboundAttemptsExhausted,
-                    $"Outbound transfer {transferId} exhausted its {row.MaxAttempts} attempts; raise the limit on a new transfer.")
-                : new ClinicalConflictException(
-                    RadPlanErrorCodes.OutboundInvalidTransition,
-                    $"Outbound transfer {transferId} is {row.State}; only pending transfers can start an attempt.");
-        }
+            if (!OutboundTransferRules.CanStartAttempt(row))
+            {
+                throw row.AttemptCount >= row.MaxAttempts
+                    ? new ClinicalConflictException(
+                        RadPlanErrorCodes.OutboundAttemptsExhausted,
+                        $"Outbound transfer {transferId} exhausted its {row.MaxAttempts} attempts; raise the limit on a new transfer.")
+                    : new ClinicalConflictException(
+                        RadPlanErrorCodes.OutboundInvalidTransition,
+                        $"Outbound transfer {transferId} is {row.State}; only pending transfers can start an attempt.");
+            }
 
-        row.State = OutboundTransferState.InFlight;
-        row.AttemptCount++;
-        row.LastAttemptAt = _timeProvider.GetUtcNow();
-        row.LastErrorCode = null;
-        row.LastErrorMessage = null;
-        row.UpdatedAt = _timeProvider.GetUtcNow();
-        await contextSaveAsync(actor, row, "attempt_started", cancellationToken).ConfigureAwait(false);
-        return ToView(row);
+            row.State = OutboundTransferState.InFlight;
+            row.AttemptCount++;
+            row.LastAttemptAt = now;
+            row.LastErrorCode = null;
+            row.LastErrorMessage = null;
+            return "attempt_started";
+        }, cancellationToken);
     }
 
     /// <summary>
     /// Marks a transfer Delivered FROM A MATCHING RECEIPT — the only path to Delivered. A receipt
-    /// that does not acknowledge every payload ref is recorded and the transfer fails instead
-    /// (TPS-FR-142: no inferred success from a missing/partial response).
+    /// that does not acknowledge every payload ref (or rejects one) is recorded and the transfer
+    /// fails instead (TPS-FR-142: no inferred success from a missing/partial response). A Failed
+    /// transfer is never settled here: it must first be flagged for reconciliation by an operator.
     /// </summary>
-    public async Task<TransferView> MarkFromReceiptAsync(ClinicalActor actor, Guid transferId, OutboundReceipt receipt, CancellationToken cancellationToken = default)
+    public Task<TransferView> MarkFromReceiptAsync(ClinicalActor actor, Guid transferId, OutboundReceipt receipt, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(actor);
         ArgumentNullException.ThrowIfNull(receipt);
-        var row = await LoadAsync(actor, transferId, cancellationToken).ConfigureAwait(false);
-
-        if (row.State is not (OutboundTransferState.InFlight or OutboundTransferState.NeedsReconciliation or OutboundTransferState.Failed))
+        return MutateAsync(actor, transferId, (row, now) =>
         {
-            throw new ClinicalConflictException(
-                RadPlanErrorCodes.OutboundInvalidTransition,
-                $"Outbound transfer {transferId} is {row.State}; a receipt can only settle in-flight or reconciliation states.");
-        }
+            if (row.State is OutboundTransferState.Failed)
+            {
+                throw new ClinicalConflictException(
+                    RadPlanErrorCodes.OutboundInvalidTransition,
+                    $"Outbound transfer {transferId} is Failed; a failed transfer is never marked delivered directly — flag it for reconciliation first.");
+            }
 
-        var (state, errorCode) = OutboundTransferRules.ResolveReceiptOutcome(row, receipt);
-        row.Receipt = receipt;
-        row.LastErrorCode = errorCode;
-        row.LastErrorMessage = errorCode is null
-            ? null
-            : $"Destination acknowledged {receipt.AcceptedSourceIds.Count} of {row.PayloadRefs.Count} payloads; missing: {string.Join(", ", row.PayloadRefs.Select(r => r.SourceId).Except(receipt.AcceptedSourceIds))}";
+            if (row.State is not (OutboundTransferState.InFlight or OutboundTransferState.NeedsReconciliation))
+            {
+                throw new ClinicalConflictException(
+                    RadPlanErrorCodes.OutboundInvalidTransition,
+                    $"Outbound transfer {transferId} is {row.State}; a receipt can only settle in-flight or reconciliation states.");
+            }
 
-        if (row.State is OutboundTransferState.InFlight && state is OutboundTransferState.Delivered)
-        {
-            row.State = OutboundTransferState.Delivered;
-            row.DeliveredAt = _timeProvider.GetUtcNow();
-        }
-        else if (row.State is OutboundTransferState.NeedsReconciliation or OutboundTransferState.Failed)
-        {
-            // Reconciliation may settle to Delivered/Failed; contradictory Delivered rows are
-            // flagged for reconciliation, never silently reset (T2.3.4 entry decision D4).
+            var (state, errorCode) = OutboundTransferRules.ResolveReceiptOutcome(row, receipt);
+            row.Receipt = receipt;
+            row.LastErrorCode = errorCode;
+            row.LastErrorMessage = errorCode is null ? null : BuildReceiptMismatchMessage(row, receipt);
+
             row.State = state;
-            row.DeliveredAt = state is OutboundTransferState.Delivered ? _timeProvider.GetUtcNow() : row.DeliveredAt;
-        }
-        else
-        {
-            row.State = OutboundTransferState.Failed;
-        }
-
-        row.UpdatedAt = _timeProvider.GetUtcNow();
-        await contextSaveAsync(actor, row, state is OutboundTransferState.Delivered ? "delivered" : "receipt_mismatch", cancellationToken).ConfigureAwait(false);
-        return ToView(row);
+            row.DeliveredAt = state is OutboundTransferState.Delivered ? now : null;
+            return state is OutboundTransferState.Delivered ? "delivered" : "receipt_mismatch";
+        }, cancellationToken);
     }
 
     /// <summary>Records an attempt failure with typed diagnostics.</summary>
-    public async Task<TransferView> MarkFailedAsync(ClinicalActor actor, Guid transferId, string errorCode, string errorMessage, CancellationToken cancellationToken = default)
+    public Task<TransferView> MarkFailedAsync(ClinicalActor actor, Guid transferId, string errorCode, string errorMessage, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(actor);
-        var row = await LoadAsync(actor, transferId, cancellationToken).ConfigureAwait(false);
-
-        if (row.State is not OutboundTransferState.InFlight)
+        return MutateAsync(actor, transferId, (row, _) =>
         {
-            throw new ClinicalConflictException(
-                RadPlanErrorCodes.OutboundInvalidTransition,
-                $"Outbound transfer {transferId} is {row.State}; only in-flight transfers can fail.");
-        }
+            if (row.State is not OutboundTransferState.InFlight)
+            {
+                throw new ClinicalConflictException(
+                    RadPlanErrorCodes.OutboundInvalidTransition,
+                    $"Outbound transfer {transferId} is {row.State}; only in-flight transfers can fail.");
+            }
 
-        row.State = OutboundTransferState.Failed;
-        row.LastErrorCode = errorCode;
-        row.LastErrorMessage = errorMessage;
-        row.UpdatedAt = _timeProvider.GetUtcNow();
-        await contextSaveAsync(actor, row, "attempt_failed", cancellationToken).ConfigureAwait(false);
-        return ToView(row);
+            row.State = OutboundTransferState.Failed;
+            row.LastErrorCode = Truncate(errorCode, MaxErrorCodeLength);
+            row.LastErrorMessage = Truncate(errorMessage, MaxErrorMessageLength);
+            return "attempt_failed";
+        }, cancellationToken);
     }
 
     /// <summary>Operator retry: re-queues a failed/reconciliation transfer (bounded attempts).</summary>
-    public async Task<TransferView> RetryAsync(ClinicalActor actor, Guid transferId, CancellationToken cancellationToken = default)
+    public Task<TransferView> RetryAsync(ClinicalActor actor, Guid transferId, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(actor);
-        var row = await LoadAsync(actor, transferId, cancellationToken).ConfigureAwait(false);
-
-        if (!OutboundTransferRules.CanRetry(row))
+        return MutateAsync(actor, transferId, (row, _) =>
         {
-            throw row.AttemptCount >= row.MaxAttempts
-                ? new ClinicalConflictException(
-                    RadPlanErrorCodes.OutboundAttemptsExhausted,
-                    $"Outbound transfer {transferId} exhausted its {row.MaxAttempts} attempts.")
-                : new ClinicalConflictException(
-                    RadPlanErrorCodes.OutboundInvalidTransition,
-                    $"Outbound transfer {transferId} is {row.State}; only failed or reconciliation transfers can be retried.");
-        }
+            if (!OutboundTransferRules.CanRetry(row))
+            {
+                throw row.AttemptCount >= row.MaxAttempts
+                    ? new ClinicalConflictException(
+                        RadPlanErrorCodes.OutboundAttemptsExhausted,
+                        $"Outbound transfer {transferId} exhausted its {row.MaxAttempts} attempts.")
+                    : new ClinicalConflictException(
+                        RadPlanErrorCodes.OutboundInvalidTransition,
+                        $"Outbound transfer {transferId} is {row.State}; only failed or reconciliation transfers can be retried.");
+            }
 
-        // A Delivered row is terminal evidence; retry is only meaningful for failure states.
-        if (row.State is OutboundTransferState.Delivered)
-        {
-            throw new ClinicalConflictException(
-                RadPlanErrorCodes.OutboundInvalidTransition,
-                $"Outbound transfer {transferId} is Delivered; use reconciliation to contradict it.");
-        }
-
-        row.State = OutboundTransferState.Pending;
-        row.LastErrorCode = null;
-        row.LastErrorMessage = null;
-        row.UpdatedAt = _timeProvider.GetUtcNow();
-        await contextSaveAsync(actor, row, "retried", cancellationToken).ConfigureAwait(false);
-        return ToView(row);
+            row.State = OutboundTransferState.Pending;
+            row.LastErrorCode = null;
+            row.LastErrorMessage = null;
+            return "retried";
+        }, cancellationToken);
     }
 
-    /// <summary>Flags a delivered transfer whose fresh destination state contradicts the journal.</summary>
-    public async Task<TransferView> FlagNeedsReconciliationAsync(ClinicalActor actor, Guid transferId, string reason, CancellationToken cancellationToken = default)
+    /// <summary>
+    /// Flags a transfer whose fresh destination state contradicts the journal (delivered or
+    /// in-flight rows), or a failed transfer that the destination actually received. Flagging
+    /// never deletes or resets: reconciliation settles later from a fresh receipt.
+    /// </summary>
+    public Task<TransferView> FlagNeedsReconciliationAsync(ClinicalActor actor, Guid transferId, string reason, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(actor);
-        var row = await LoadAsync(actor, transferId, cancellationToken).ConfigureAwait(false);
-
-        if (row.State is not (OutboundTransferState.Delivered or OutboundTransferState.InFlight))
+        return MutateAsync(actor, transferId, (row, _) =>
         {
-            throw new ClinicalConflictException(
-                RadPlanErrorCodes.OutboundInvalidTransition,
-                $"Outbound transfer {transferId} is {row.State}; only delivered or in-flight transfers can be flagged for reconciliation.");
-        }
+            if (row.State is not (OutboundTransferState.Delivered or OutboundTransferState.InFlight or OutboundTransferState.Failed))
+            {
+                throw new ClinicalConflictException(
+                    RadPlanErrorCodes.OutboundInvalidTransition,
+                    $"Outbound transfer {transferId} is {row.State}; only delivered, in-flight or failed transfers can be flagged for reconciliation.");
+            }
 
-        row.State = OutboundTransferState.NeedsReconciliation;
-        row.LastErrorCode = OutboundTransferRules.ReceiptMismatch;
-        row.LastErrorMessage = reason;
-        row.UpdatedAt = _timeProvider.GetUtcNow();
-        await contextSaveAsync(actor, row, "needs_reconciliation", cancellationToken).ConfigureAwait(false);
-        return ToView(row);
+            row.State = OutboundTransferState.NeedsReconciliation;
+            row.LastErrorCode = OutboundTransferRules.ReceiptMismatch;
+            row.LastErrorMessage = Truncate(reason, MaxErrorMessageLength);
+            return "needs_reconciliation";
+        }, cancellationToken);
     }
 
     /// <summary>Loads a single transfer by id (PHI-free view).</summary>
@@ -298,27 +306,111 @@ public sealed class OutboundTransferJournalService
         return rows.Select(ToView).ToList();
     }
 
-    private async Task<OutboundTransferRecord> LoadAsync(ClinicalActor actor, Guid transferId, CancellationToken cancellationToken)
+    /// <summary>
+    /// Single-transaction read-modify-write under a per-transfer advisory lock. The mutation
+    /// returns the audit outcome slug. Throwing inside the mutation rolls the transition back.
+    /// </summary>
+    private async Task<TransferView> MutateAsync(
+        ClinicalActor actor,
+        Guid transferId,
+        Func<OutboundTransferRecord, DateTimeOffset, string> mutate,
+        CancellationToken cancellationToken)
     {
         await using var context = await _contextFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
+        await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        await context.Database.ExecuteSqlRawAsync(
+            "SELECT pg_advisory_xact_lock(hashtext({0}))",
+            new object[] { $"outbound-transfer\u001f{transferId:N}" },
+            cancellationToken).ConfigureAwait(false);
+
         var row = await context.OutboundTransfers
             .SingleOrDefaultAsync(record => record.TransferId == transferId, cancellationToken)
             .ConfigureAwait(false)
             ?? throw new ClinicalNotFoundException($"Outbound transfer {transferId} does not exist.");
-        return row;
-    }
 
-    // Transitional helper: a fresh context per mutation keeps the caller-context transaction
-    // pattern of the F2.1/F2.2 services while the drive endpoint owns the transport window.
-    private async Task contextSaveAsync(ClinicalActor actor, OutboundTransferRecord row, string outcome, CancellationToken cancellationToken)
-    {
-        await using var context = await _contextFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
-        context.OutboundTransfers.Update(row);
+        var now = _timeProvider.GetUtcNow();
+        var outcome = mutate(row, now);
+        row.UpdatedAt = now;
         await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+
         _logger.LogInformation(
             "Outbound transfer {TransferId} is now {State} ({Outcome}) after {Attempts} attempt(s) by {Actor}",
             row.TransferId, row.State, outcome, row.AttemptCount, actor.Identity);
+        return ToView(row);
     }
+
+    private static void ValidatePayloadRefs(IReadOnlyList<OutboundPayloadRef>? references)
+    {
+        if (references is null || references.Count == 0)
+        {
+            throw new InvalidOperationException("An outbound transfer must reference at least one payload.");
+        }
+
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var reference in references)
+        {
+            if (reference is null
+                || string.IsNullOrWhiteSpace(reference.SourceId)
+                || string.IsNullOrWhiteSpace(reference.ChecksumSha256)
+                || reference.ByteLength < 0)
+            {
+                throw new InvalidOperationException(
+                    "Every payload reference requires a sourceId, a SHA-256 checksum and a non-negative byteLength.");
+            }
+
+            if (reference.ChecksumSha256.Length != 64 || !reference.ChecksumSha256.All(char.IsAsciiHexDigitLower))
+            {
+                throw new InvalidOperationException(
+                    $"Payload reference {reference.SourceId} has a malformed checksumSha256; expected 64 lowercase hex characters.");
+            }
+
+            if (!seen.Add(reference.SourceId))
+            {
+                throw new InvalidOperationException(
+                    $"Payload reference sourceId '{reference.SourceId}' appears more than once; payloads must be distinct.");
+            }
+        }
+    }
+
+    private static bool SamePayloadSet(IReadOnlyList<OutboundPayloadRef> recorded, IReadOnlyList<OutboundPayloadRef> requested)
+    {
+        if (recorded.Count != requested.Count)
+        {
+            return false;
+        }
+
+        var bySourceId = recorded.ToDictionary(reference => reference.SourceId, StringComparer.Ordinal);
+        foreach (var reference in requested)
+        {
+            if (!bySourceId.TryGetValue(reference.SourceId, out var existing)
+                || !string.Equals(existing.ChecksumSha256, reference.ChecksumSha256, StringComparison.Ordinal)
+                || existing.ByteLength != reference.ByteLength)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static string BuildReceiptMismatchMessage(OutboundTransferRecord row, OutboundReceipt receipt)
+    {
+        var accepted = new HashSet<string>(receipt.AcceptedSourceIds, StringComparer.Ordinal);
+        var rejected = new HashSet<string>(receipt.RejectedSourceIds, StringComparer.Ordinal);
+        var notDelivered = row.PayloadRefs
+            .Where(reference => !accepted.Contains(reference.SourceId) || rejected.Contains(reference.SourceId))
+            .Select(reference => reference.SourceId)
+            .ToList();
+        return Truncate(
+            $"Destination receipt {receipt.OperationId} did not acknowledge every payload "
+            + $"(accepted {receipt.AcceptedSourceIds.Count} of {row.PayloadRefs.Count}, rejected {receipt.RejectedSourceIds.Count}); "
+            + $"not delivered: {string.Join(", ", notDelivered)}",
+            MaxErrorMessageLength)!;
+    }
+
+    private static string? Truncate(string? value, int maxLength) =>
+        value is null || value.Length <= maxLength ? value : value[..maxLength];
 
     private static TransferView ToView(OutboundTransferRecord row) => new(
         row.TransferId,

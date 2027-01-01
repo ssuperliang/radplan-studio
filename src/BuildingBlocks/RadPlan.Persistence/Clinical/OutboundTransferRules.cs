@@ -1,5 +1,7 @@
 namespace RadPlan.Persistence.Clinical;
 
+using RadPlan.Contracts.Errors;
+
 /// <summary>
 /// Pure state-machine rules for the outbound transfer journal (T2.3.4). The red lines:
 /// <list type="bullet">
@@ -12,11 +14,11 @@ namespace RadPlan.Persistence.Clinical;
 /// </summary>
 public static class OutboundTransferRules
 {
-    /// <summary>Stable machine-readable refusal codes (PHI-free).</summary>
-    public const string InvalidTransition = "outbound.invalid_transition";
-    public const string AttemptsExhausted = "outbound.attempts_exhausted";
-    public const string ReceiptMismatch = "outbound.receipt_mismatch";
-    public const string IdempotentDuplicate = "outbound.idempotent_duplicate";
+    /// <summary>Stable machine-readable refusal codes (PHI-free); sourced from the contract registry.</summary>
+    public const string InvalidTransition = RadPlanErrorCodes.OutboundInvalidTransition;
+    public const string AttemptsExhausted = RadPlanErrorCodes.OutboundAttemptsExhausted;
+    public const string ReceiptMismatch = RadPlanErrorCodes.OutboundReceiptMismatch;
+    public const string IdempotencyConflict = RadPlanErrorCodes.OutboundIdempotencyConflict;
 
     /// <summary>True when an attempt may be started from this state.</summary>
     public static bool CanStartAttempt(OutboundTransferRecord transfer) =>
@@ -30,7 +32,8 @@ public static class OutboundTransferRules
 
     /// <summary>
     /// Derives the post-attempt state from a receipt: Delivered only when the receipt's accepted
-    /// ids cover every payload ref (a receipt is the ONLY path to Delivered).
+    /// ids cover every payload ref AND no payload ref is listed as rejected (a receipt is the ONLY
+    /// path to Delivered; a contradictory receipt fails closed).
     /// </summary>
     public static (OutboundTransferState State, string? ErrorCode) ResolveReceiptOutcome(
         OutboundTransferRecord transfer,
@@ -40,12 +43,13 @@ public static class OutboundTransferRules
         ArgumentNullException.ThrowIfNull(receipt);
 
         var accepted = new HashSet<string>(receipt.AcceptedSourceIds, StringComparer.Ordinal);
-        var missing = transfer.PayloadRefs
-            .Where(reference => !accepted.Contains(reference.SourceId))
+        var rejected = new HashSet<string>(receipt.RejectedSourceIds, StringComparer.Ordinal);
+        var unsatisfied = transfer.PayloadRefs
+            .Where(reference => !accepted.Contains(reference.SourceId) || rejected.Contains(reference.SourceId))
             .Select(reference => reference.SourceId)
             .ToList();
 
-        if (missing.Count > 0)
+        if (unsatisfied.Count > 0)
         {
             return (OutboundTransferState.Failed, ReceiptMismatch);
         }
