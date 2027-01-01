@@ -115,7 +115,17 @@ public sealed class CustomApiSourceConnector : ISourceConnector
         var operationId = Guid.NewGuid().ToString("N");
         RecordAudit("Discover", operationId, "Started");
 
-        var headers = await ListObjectsAsync(request?.Query?.Keys, cancellationToken).ConfigureAwait(false);
+        IReadOnlyList<DicomInstanceHeader> headers;
+        try
+        {
+            headers = await ListObjectsAsync(request?.Query?.Keys, cancellationToken).ConfigureAwait(false);
+        }
+        catch
+        {
+            RecordAudit("Discover", operationId, "Failed");
+            throw;
+        }
+
         RecordAudit("Discover", operationId, "Succeeded", $"count={headers.Count}");
         foreach (var header in headers)
         {
@@ -131,7 +141,17 @@ public sealed class CustomApiSourceConnector : ISourceConnector
         var operationId = Guid.NewGuid().ToString("N");
         RecordAudit("Query", operationId, "Started");
 
-        var headers = await ListObjectsAsync(query.Keys, cancellationToken).ConfigureAwait(false);
+        IReadOnlyList<DicomInstanceHeader> headers;
+        try
+        {
+            headers = await ListObjectsAsync(query.Keys, cancellationToken).ConfigureAwait(false);
+        }
+        catch
+        {
+            RecordAudit("Query", operationId, "Failed");
+            throw;
+        }
+
         RecordAudit("Query", operationId, "Succeeded", $"count={headers.Count}");
         foreach (var header in headers)
         {

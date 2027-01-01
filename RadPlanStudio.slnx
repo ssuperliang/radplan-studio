@@ -69,6 +69,7 @@
     <Project Path="tests/unit/RadPlan.Capabilities.Tests/RadPlan.Capabilities.Tests.csproj" />
     <Project Path="tests/unit/RadPlan.Connectors.Conformance.Tests/RadPlan.Connectors.Conformance.Tests.csproj" />
     <Project Path="tests/unit/RadPlan.Connectors.CustomApi.Tests/RadPlan.Connectors.CustomApi.Tests.csproj" />
+    <Project Path="tests/unit/RadPlan.Connectors.Security.Tests/RadPlan.Connectors.Security.Tests.csproj" />
     <Project Path="tests/unit/RadPlan.Contracts.Tests/RadPlan.Contracts.Tests.csproj" />
     <Project Path="tests/unit/RadPlan.Connectors.DicomFolder.Tests/RadPlan.Connectors.DicomFolder.Tests.csproj" />
     <Project Path="tests/unit/RadPlan.Connectors.Dimse.Tests/RadPlan.Connectors.Dimse.Tests.csproj" />
