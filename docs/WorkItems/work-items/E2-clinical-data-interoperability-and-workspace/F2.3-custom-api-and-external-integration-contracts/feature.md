@@ -1,6 +1,6 @@
 # Feature F2.3: Custom API and external integration contracts
 
-**Status:** Review  
+**Status:** Done  
 **Entry review:** [entry-review.md](entry-review.md) — accepted 2027-01-01 (SDK v1 additive versioning; custom API maps to DicomInstanceHeader, no synthetic Part 10; capability profiles + outbound journal in imaging schema)
 **Epic:** E2  
 **Requirements:** TPS-FR-140-147,149  
@@ -122,9 +122,8 @@ The two trade-offs flagged at review were resolved as recommended (commit eeb5dc
 
 ## Feature acceptance and evidence
 
-- All child tasks implemented with evidence above; independent review fixes applied; both
-  flagged design trade-offs resolved per owner direction (eeb5dc0); owner review and approval
-  pending.
+- All child tasks Done with evidence above; independent review fixes applied; both flagged
+  design trade-offs resolved per owner direction (eeb5dc0); owner accepted Done 2027-01-01.
 - Full regression green at eeb5dc0: Persistence 190, Server 129, contract 16, audit 18,
   capabilities 20, conformance 8, custom-api 23, security 13, folder 20, dicomweb 19, dimse 13,
   architecture 12, integration security 37, artifacts 11, contracts 21, TS client 22, web 49.
@@ -134,9 +133,29 @@ The two trade-offs flagged at review were resolved as recommended (commit eeb5dc
   destination verification settles Failed -> Delivered without a new push; recorded profile, not
   live capability read, gates drives).
 
+## Feature review record (2027-01-01)
+
+Owner accepted F2.3 Done after reviewing the implementation, the independent review fixes
+(8ea8852 / af50bfd / edcdeb6) and the two trade-off resolutions (eeb5dc0):
+
+1. **Connector SDK v1 additive versioning** — accepted; SDK 1.1.0 adds only the optional
+   `ITransferVerificationConnector` capability, the seven-method port is unchanged.
+2. **Custom API adapter maps to `DicomInstanceHeader`** — accepted (no synthetic Part 10);
+   wrong-object substitution and cross-origin redirects are refused.
+3. **Capability profiles as the single source of truth** — accepted; outbound drives are gated by
+   the recorded profile (operation + per-object SOP class / transfer syntax), failing closed when
+   no profile is recorded.
+4. **Outbound reconciliation from destination verification** — accepted; operator-supplied receipts
+   are removed from the contract, Delivered is only reachable from a matching receipt, and a
+   Failed row is only settled by live destination verification (`ReconcileFromVerificationAsync`).
+5. **DIMSE / folder connectors have no destination-verification capability** — accepted reviewed
+   limitation: C-STORE receipts are synchronous, failed pushes are retried or flagged
+   `NeedsReconciliation`, never settled by assertion. Reactivation trigger: an outbound
+   DIMSE/folder destination requires post-hoc settlement, or a connector query capability lands.
+
 ## Reviewer and approval
 
-- Owner: TBD (review requested 2027-01-01; independent review fixes applied 2027-01-01; both flagged
-  design trade-offs resolved per owner direction 2027-01-01)
-- Engineering/clinical reviewers: TBD
-- Approval record: TBD
+- Owner: @ssuperliang — accepted Done 2027-01-01 (see feature review record above)
+- Engineering/clinical reviewers: independent implementation self-review performed 2027-01-01
+  (8ea8852 / af50bfd / edcdeb6) and both flagged trade-offs resolved per owner direction (eeb5dc0)
+- Approval record: owner instruction 2027-01-01 — "F2.3 帮我核准为 Done"
