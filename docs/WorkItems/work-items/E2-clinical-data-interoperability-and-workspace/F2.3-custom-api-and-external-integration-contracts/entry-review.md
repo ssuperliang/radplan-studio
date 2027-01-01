@@ -55,3 +55,25 @@ No MOSAIQ/OIS product-specific integration (the custom API adapter + profiles ar
 ## Resulting edits
 - Files changed before implementation: `entry-review.md` (this file), `feature.md` (entry-review link + `Status: In progress`), T2.3.1–T2.3.5 task files (`Status: In progress`).
 - Follow-ups or release gates: real OIS/QA conformance validation against vendor systems remains a release gate; profile pinning mode is implemented but its rollout policy is a deployment decision.
+
+## Addendum 2027-01-01 — post-implementation trade-off resolutions (owner direction)
+
+The owner directed that both trade-offs flagged at review be resolved as recommended (commit
+eeb5dc0). These refine D1/D3/D4 without changing scope:
+
+- **D1 (SDK additive versioning)** — the seven-method port is unchanged; SDK 1.1.0 adds the
+  optional `ITransferVerificationConnector` capability + `TransferObjectKey` /
+  `TransferVerificationRequest` / `TransferVerificationResult` DTOs. Adapters that cannot query
+  their destination simply do not implement it (callers fail closed). Rejected: accepting
+  operator-typed receipts on `/reconcile` (an assertion, not a fresh destination receipt).
+- **D3 (capability profiles)** — the recorded profile is now the single source of truth for
+  outbound drives as well: `/attempt` enforces `EnsureOperationAllowedAsync(Push)` plus per-object
+  SOP class / transfer syntax checks (parsed from verified bytes); no recorded profile fails
+  closed. Rejected: reading live `GetCapabilitiesAsync` at drive time (two sources of truth that
+  can disagree).
+- **D4 (outbound journal)** — reconciliation derives a fresh receipt from destination
+  verification (DICOMweb QIDO-RS presence probes; object identities recorded server-side at
+  attempt start), settles Failed rows only through `ReconcileFromVerificationAsync` and only by
+  receipt matching; the operator-typed `receipt` field is removed from the API; a reason-only
+  request flags `NeedsReconciliation` and never settles. Rejected: trusting operator-supplied
+  receipts, and inferring delivery from absence of failure.

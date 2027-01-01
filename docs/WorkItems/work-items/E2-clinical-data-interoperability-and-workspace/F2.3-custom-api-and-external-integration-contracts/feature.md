@@ -91,18 +91,52 @@ A self-review of the F2.3 implementation found and fixed the following defects (
   endpoint drive happy-path + partial receipt + retry to Delivered (STOW-RS stub), validation and
   404 paths, pinned acknowledgement endpoints.
 
+## Design trade-off resolutions (2027-01-01, per owner direction)
+
+The two trade-offs flagged at review were resolved as recommended (commit eeb5dc0):
+
+- **Reconciliation derives a fresh receipt from the destination, not from an operator claim** —
+  the connector SDK gains an additive optional capability `ITransferVerificationConnector`
+  (`ConnectorSdkContracts.Version` 1.1.0; the seven-method port is unchanged). `DicomWebSourceConnector`
+  implements it with QIDO-RS instance presence probes. The drive endpoint parses the
+  checksum-verified bytes server-side and records each object's study/series/SOP identity on the
+  journal payload ref (no schema change: stored in the existing `payload_refs` document).
+  `POST /outbound-transfers/{id}/reconcile` no longer accepts an operator-supplied receipt (the
+  `receipt` request field and `ReceiptDto` schema were removed; OpenAPI + TS client synced):
+  it queries the destination for the recorded objects, counts only source ids proven present as
+  accepted (everything else is rejected, fail-closed), and settles through the new
+  `ReconcileFromVerificationAsync` — the only path that may settle a Failed row, and only by the
+  same receipt-matching rule. A destination that cannot verify returns
+  `outbound.verification_unsupported`; a failed verification query returns
+  `outbound.verification_unavailable` and settles nothing. A reason-only request only flags
+  `NeedsReconciliation` (never settles). A Delivered row that verification no longer finds is
+  flagged, never silently failed. DIMSE/folder connectors do not implement verification (C-STORE
+  receipts are synchronous; failed pushes are retried or flagged, never settled by assertion).
+- **Driving a transfer is gated by the recorded capability profile** — `/attempt` calls
+  `EnsureOperationAllowedAsync` against the recorded profile (T2.3.3) instead of reading the
+  connector's live capability declaration: no recorded profile fails closed (404, refresh first);
+  an undeclared Push returns `outbound.push_unsupported`; per-object SOP class / transfer syntax
+  (parsed from the verified bytes) is checked against the profile and refused with
+  `interop.sop_class_unsupported` / `interop.transfer_syntax_unsupported` before an attempt is
+  consumed. Profile refresh remains an explicit operator action.
+
 ## Feature acceptance and evidence
 
-- All child tasks implemented with evidence above; independent review fixes applied; owner review
-  and approval pending.
-- Full regression green at edcdeb6: Persistence 188, Server 128, contract 16, audit 18,
-  capabilities 20, conformance 8, custom-api 23, security 13, folder 20, dicomweb 17, dimse 13,
-  architecture 12, integration security 37, artifacts 11, TS client 22, web 49.
+- All child tasks implemented with evidence above; independent review fixes applied; both
+  flagged design trade-offs resolved per owner direction (eeb5dc0); owner review and approval
+  pending.
+- Full regression green at eeb5dc0: Persistence 190, Server 129, contract 16, audit 18,
+  capabilities 20, conformance 8, custom-api 23, security 13, folder 20, dicomweb 19, dimse 13,
+  architecture 12, integration security 37, artifacts 11, contracts 21, TS client 22, web 49.
 - Requirements, risk controls and architecture/interface traceability reviewed at entry review;
-  FR-145 negative paths proven by T2.3.5; FR-142/144/146 red lines re-verified by the review tests.
+  FR-145 negative paths proven by T2.3.5; FR-142/144/146 red lines re-verified by the review tests
+  and the destination-verification reconciliation tests (operator claims cannot settle; live
+  destination verification settles Failed -> Delivered without a new push; recorded profile, not
+  live capability read, gates drives).
 
 ## Reviewer and approval
 
-- Owner: TBD (review requested 2027-01-01; independent review fixes applied 2027-01-01)
+- Owner: TBD (review requested 2027-01-01; independent review fixes applied 2027-01-01; both flagged
+  design trade-offs resolved per owner direction 2027-01-01)
 - Engineering/clinical reviewers: TBD
 - Approval record: TBD
