@@ -580,6 +580,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/workspaces/{workspaceId}/recovery": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["RecoverWorkspace"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/interoperability/capability-profiles": {
         parameters: {
             query?: never;
@@ -1501,6 +1517,73 @@ export interface components {
             referencedRevisionId?: null | string;
             artifactSha256?: null | string;
             detail?: null | string;
+        };
+        WorkspaceReconciledJob: {
+            /** Format: uuid */
+            jobId: string;
+            jobKind: string;
+            previousState: string;
+            recoveryAction: string;
+            safeStateNote: string;
+        };
+        WorkspaceRecoveredCommand: {
+            /** Format: uuid */
+            commandId: string;
+            commandKind: string;
+            /** Format: uuid */
+            objectId: string;
+            /** Format: uuid */
+            resultingRevisionId: string;
+            resultingRevisionToken: string;
+            currentRevisionToken: null | string;
+            revisionStatus: string;
+            isLatestRevisionForObject: boolean;
+        };
+        WorkspaceRecoveredReference: {
+            role: string;
+            /** Format: uuid */
+            objectId: string;
+            /** Format: uuid */
+            pinnedRevisionId: null | string;
+            /** Format: uuid */
+            currentLatestRevisionId: null | string;
+            /** Format: uuid */
+            currentApprovedRevisionId: null | string;
+            classification: string;
+            revisionStatus: null | string;
+            isStale: boolean;
+            keptInRestoredView: boolean;
+            cacheAction: string;
+            diagnostic: string;
+        };
+        WorkspaceRecoveryReport: {
+            /** Format: uuid */
+            workspaceId: string;
+            /** Format: uuid */
+            patientId: string;
+            /** Format: int32 */
+            snapshotVersion: number | string;
+            eTag: string;
+            stateSchemaVersion: string;
+            contextKind: string;
+            /** Format: uuid */
+            courseId: null | string;
+            status: string;
+            canRestoreUi: boolean;
+            restoredState: null | components["schemas"]["WorkspaceSnapshotState"];
+            references: components["schemas"]["WorkspaceRecoveredReference"][];
+            commands: components["schemas"]["WorkspaceRecoveredCommand"][];
+            jobs: components["schemas"]["WorkspaceReconciledJob"][];
+            /** Format: int32 */
+            staleSweepNewlyStale: number | string;
+            /** Format: int32 */
+            staleSweepRestoredCurrent: number | string;
+            hasDraftWork: boolean;
+            /** Format: int32 */
+            droppedOverlayCount: number | string;
+            /** Format: int32 */
+            droppedDoseCount: number | string;
+            summaryMessage: string;
         };
         WorkspaceSavedView: {
             /** Format: uuid */
@@ -3796,6 +3879,64 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WorkspaceCommandResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    RecoverWorkspace: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceRecoveryReport"];
                 };
             };
             /** @description Unauthorized */

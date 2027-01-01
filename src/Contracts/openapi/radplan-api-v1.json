@@ -3023,6 +3023,82 @@
         ]
       }
     },
+    "/api/v1/workspaces/{workspaceId}/recovery": {
+      "post": {
+        "tags": [
+          "Workspace"
+        ],
+        "operationId": "RecoverWorkspace",
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceRecoveryReport"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
     "/api/v1/interoperability/capability-profiles": {
       "get": {
         "tags": [
@@ -5908,6 +5984,276 @@
               "null",
               "string"
             ]
+          }
+        }
+      },
+      "WorkspaceReconciledJob": {
+        "required": [
+          "jobId",
+          "jobKind",
+          "previousState",
+          "recoveryAction",
+          "safeStateNote"
+        ],
+        "type": "object",
+        "properties": {
+          "jobId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "jobKind": {
+            "type": "string"
+          },
+          "previousState": {
+            "type": "string"
+          },
+          "recoveryAction": {
+            "type": "string"
+          },
+          "safeStateNote": {
+            "type": "string"
+          }
+        }
+      },
+      "WorkspaceRecoveredCommand": {
+        "required": [
+          "commandId",
+          "commandKind",
+          "objectId",
+          "resultingRevisionId",
+          "resultingRevisionToken",
+          "currentRevisionToken",
+          "revisionStatus",
+          "isLatestRevisionForObject"
+        ],
+        "type": "object",
+        "properties": {
+          "commandId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "commandKind": {
+            "type": "string"
+          },
+          "objectId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "resultingRevisionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "resultingRevisionToken": {
+            "type": "string"
+          },
+          "currentRevisionToken": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "revisionStatus": {
+            "type": "string"
+          },
+          "isLatestRevisionForObject": {
+            "type": "boolean"
+          }
+        }
+      },
+      "WorkspaceRecoveredReference": {
+        "required": [
+          "role",
+          "objectId",
+          "pinnedRevisionId",
+          "currentLatestRevisionId",
+          "currentApprovedRevisionId",
+          "classification",
+          "revisionStatus",
+          "isStale",
+          "keptInRestoredView",
+          "cacheAction",
+          "diagnostic"
+        ],
+        "type": "object",
+        "properties": {
+          "role": {
+            "type": "string"
+          },
+          "objectId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "pinnedRevisionId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "currentLatestRevisionId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "currentApprovedRevisionId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "classification": {
+            "type": "string"
+          },
+          "revisionStatus": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "isStale": {
+            "type": "boolean"
+          },
+          "keptInRestoredView": {
+            "type": "boolean"
+          },
+          "cacheAction": {
+            "type": "string"
+          },
+          "diagnostic": {
+            "type": "string"
+          }
+        }
+      },
+      "WorkspaceRecoveryReport": {
+        "required": [
+          "workspaceId",
+          "patientId",
+          "snapshotVersion",
+          "eTag",
+          "stateSchemaVersion",
+          "contextKind",
+          "courseId",
+          "status",
+          "canRestoreUi",
+          "restoredState",
+          "references",
+          "commands",
+          "jobs",
+          "staleSweepNewlyStale",
+          "staleSweepRestoredCurrent",
+          "hasDraftWork",
+          "droppedOverlayCount",
+          "droppedDoseCount",
+          "summaryMessage"
+        ],
+        "type": "object",
+        "properties": {
+          "workspaceId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "patientId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "snapshotVersion": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "eTag": {
+            "type": "string"
+          },
+          "stateSchemaVersion": {
+            "type": "string"
+          },
+          "contextKind": {
+            "type": "string"
+          },
+          "courseId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string"
+          },
+          "canRestoreUi": {
+            "type": "boolean"
+          },
+          "restoredState": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/WorkspaceSnapshotState"
+              }
+            ]
+          },
+          "references": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkspaceRecoveredReference"
+            }
+          },
+          "commands": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkspaceRecoveredCommand"
+            }
+          },
+          "jobs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkspaceReconciledJob"
+            }
+          },
+          "staleSweepNewlyStale": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "staleSweepRestoredCurrent": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "hasDraftWork": {
+            "type": "boolean"
+          },
+          "droppedOverlayCount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "droppedDoseCount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "summaryMessage": {
+            "type": "string"
           }
         }
       },

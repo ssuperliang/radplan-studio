@@ -115,6 +115,7 @@ public sealed class OpenApiContractTests : IClassFixture<WebApplicationFactory<P
         Assert.Contains("/api/v1/workspaces/{workspaceId}", paths.Select(pair => pair.Key));
         Assert.Contains("/api/v1/workspace-commands", paths.Select(pair => pair.Key));
         Assert.Contains("/api/v1/workspace-commands/{commandId}", paths.Select(pair => pair.Key));
+        Assert.Contains("/api/v1/workspaces/{workspaceId}/recovery", paths.Select(pair => pair.Key));
 
         var workspaceCommand = paths["/api/v1/workspace-commands"]!["post"]!;
         var wsCmdParams = workspaceCommand["parameters"]!.AsArray();
@@ -219,6 +220,7 @@ public sealed class OpenApiContractTests : IClassFixture<WebApplicationFactory<P
             "/api/v1/workspaces/{workspaceId}",
             "/api/v1/workspace-commands",
             "/api/v1/workspace-commands/{commandId}",
+            "/api/v1/workspaces/{workspaceId}/recovery",
             "/api/v1/explorer/patients/{patientId}/objects/{objectId}",
             "/api/v1/explorer/patients/{patientId}/objects/{objectId}/revisions/{revisionId}",
         };

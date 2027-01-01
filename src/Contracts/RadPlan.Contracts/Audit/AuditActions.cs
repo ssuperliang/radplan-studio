@@ -101,6 +101,9 @@ public static class AuditActions
     /// <summary>A durable workspace edit command and its draft revision committed atomically (F2.5 T2.5.2; only committed commands are journaled).</summary>
     public const string WorkspaceCommandCommitted = "workspace.command_committed";
 
+    /// <summary>A workspace startup recovery ran and produced a reconciliation summary (F2.5 T2.5.3).</summary>
+    public const string WorkspaceRecoveryCompleted = "workspace.recovery_completed";
+
     /// <summary>Every action slug in the taxonomy, for validation and documentation.</summary>
     public static IReadOnlyList<string> All { get; } =
     [
@@ -135,6 +138,7 @@ public static class AuditActions
         OutboundRetried,
         OutboundReconciliationFlagged,
         WorkspaceCommandCommitted,
+        WorkspaceRecoveryCompleted,
     ];
 
     /// <summary>Returns true when the slug is a known taxonomy member.</summary>

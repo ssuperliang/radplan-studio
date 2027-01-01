@@ -120,7 +120,22 @@ export function WorkspaceNavigationPanel({
         <button type="button" onClick={() => void sync.reload()}>
           {t("workspace.reloadSnapshot")}
         </button>
+        <button
+          type="button"
+          data-testid="recover-workspace-button"
+          disabled={sync.recovering || !sync.workspaceId}
+          onClick={() => void sync.recover()}
+        >
+          {t(sync.recovering ? "workspace.recovering" : "workspace.recoverAfterCrash")}
+        </button>
       </div>
+
+      {sync.recoveryReport && (
+        <div data-testid="recovery-summary" data-has-draft={String(sync.recoveryReport.hasDraftWork)}>
+          <p>{t("workspace.recoverySummary")}: {sync.recoveryReport.summaryMessage}</p>
+          {sync.recoveryReport.hasDraftWork && <p>{t("workspace.recoveryDraftNotice")}</p>}
+        </div>
+      )}
 
       {sync.diagnostic && (
         <DiagnosticNotice

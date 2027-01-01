@@ -23,6 +23,9 @@ function renderPanel(options?: { status?: WorkspaceSnapshotSync["status"]; diagn
     updateTabs: vi.fn(),
     saveNow: vi.fn(async () => undefined),
     reload: vi.fn(async () => undefined),
+    recover: vi.fn(async () => true),
+    recovering: false,
+    recoveryReport: null,
   };
   const state = {
     ...createInitialWorkspaceState(patient.patientId),

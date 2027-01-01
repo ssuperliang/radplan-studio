@@ -343,6 +343,13 @@ const messages = {
     "workspace.errorConsequence": "No clinical object, revision or approval was changed; local view state is preserved.",
     "workspace.errorAction": "Check the connection and permissions, then retry the save.",
     "workspace.conflictAction": "Another session saved a newer snapshot. Reload the workspace before saving again.",
+    "workspace.recoverAfterCrash": "Run startup recovery",
+    "workspace.recovering": "Running startup recovery…",
+    "workspace.recoverySummary": "Recovery summary",
+    "workspace.recoveryDraftNotice": "Recovered unsaved/unapproved work is still draft and has not been approved or released.",
+    "workspace.recoveryRefusedTitle": "Workspace could not be restored automatically",
+    "workspace.recoveryRefusedAction": "Review the server recovery message, check patient/context and permissions, then reload.",
+    "workspace.recoveryErrorTitle": "Startup recovery failed",
   },
   "zh-CN": {
     "app.name": "RadPlan Studio",
@@ -683,6 +690,13 @@ const messages = {
     "workspace.errorConsequence": "未更改任何临床对象、版本或批准；本地视图状态保留。",
     "workspace.errorAction": "请检查连接和权限后重试保存。",
     "workspace.conflictAction": "另一个会话已保存更新的快照，请先重新加载工作区再保存。",
+    "workspace.recoverAfterCrash": "执行启动恢复",
+    "workspace.recovering": "正在执行启动恢复…",
+    "workspace.recoverySummary": "恢复摘要",
+    "workspace.recoveryDraftNotice": "恢复出的未保存/未审批内容仍为草稿，未被批准或发布。",
+    "workspace.recoveryRefusedTitle": "工作区无法自动恢复",
+    "workspace.recoveryRefusedAction": "请查看服务端恢复说明，核对患者/上下文与权限后重新加载。",
+    "workspace.recoveryErrorTitle": "启动恢复失败",
   },
 } as const;
 

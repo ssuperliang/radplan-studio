@@ -201,6 +201,7 @@ app.MapImportEndpoints();
 app.MapExplorerEndpoints();
 app.MapWorkspaceEndpoints();
 app.MapWorkspaceCommandEndpoints();
+app.MapWorkspaceRecoveryEndpoints();
 app.MapInteropEndpoints();
 app.MapOutboundTransferEndpoints();
 

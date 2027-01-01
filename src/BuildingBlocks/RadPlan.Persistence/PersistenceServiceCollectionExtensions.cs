@@ -72,6 +72,7 @@ public static class PersistenceServiceCollectionExtensions
 
         // Durable clinical draft edit command journal (F2.5 T2.5.2).
         services.TryAddSingleton<WorkspaceCommandJournalService>();
+        services.TryAddSingleton<WorkspaceRecoveryService>();
         return services;
     }
 }

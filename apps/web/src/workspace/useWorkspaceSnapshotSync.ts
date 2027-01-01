@@ -12,6 +12,7 @@ import {
   type WorkspaceSnapshotState,
 } from "./navigation-state";
 import { useWorkspaceNavigation } from "./WorkspaceNavigationContext";
+import { canHydrateRecovery, type WorkspaceRecoveryReport } from "./recovery-state";
 import type { MultiViewTab } from "./multi-view";
 
 export type WorkspaceSyncStatus = "idle" | "loading" | "saving" | "saved" | "conflict" | "error";
@@ -37,6 +38,9 @@ export interface WorkspaceSnapshotSync {
   updateTabs: (tabs: readonly MultiViewTab[], activeTabId: string) => void;
   saveNow: () => Promise<void>;
   reload: () => Promise<void>;
+  recover: () => Promise<boolean>;
+  recovering: boolean;
+  recoveryReport: WorkspaceRecoveryReport | null;
 }
 
 /**
@@ -55,6 +59,8 @@ export function useWorkspaceSnapshotSync(
   const [version, setVersion] = useState(0);
   const [workspaceId, setWorkspaceId] = useState<string | null>(null);
   const [diagnostic, setDiagnostic] = useState<WorkspaceSyncDiagnostic | null>(null);
+  const [recovering, setRecovering] = useState(false);
+  const [recoveryReport, setRecoveryReport] = useState<WorkspaceRecoveryReport | null>(null);
 
   const versionRef = useRef(0);
   const workspaceIdRef = useRef<string | null>(null);
@@ -198,10 +204,54 @@ export function useWorkspaceSnapshotSync(
     [patientId, setState, state, writeSnapshot],
   );
 
+  const recover = useCallback(async (): Promise<boolean> => {
+    const id = workspaceIdRef.current;
+    if (!enabled || !patientId || !id || recovering) return false;
+    setRecovering(true);
+    try {
+      const response = await client.POST("/api/v1/workspaces/{workspaceId}/recovery", {
+        params: { path: { workspaceId: id } },
+      });
+      const report = response.data as unknown as WorkspaceRecoveryReport | undefined;
+      if (response.data && canHydrateRecovery(report, patientId)) {
+        workspaceIdRef.current = report.workspaceId;
+        versionRef.current = report.snapshotVersion;
+        dirtyRef.current = null;
+        pendingKeyRef.current = null;
+        setWorkspaceId(report.workspaceId);
+        setVersion(report.snapshotVersion);
+        hydrate(patientId, report.restoredState);
+        setRecoveryReport(report);
+        setStatus("saved");
+        setDiagnostic(null);
+        return true;
+      }
+      const summary = (response.data as unknown as WorkspaceRecoveryReport | undefined)?.summaryMessage;
+      setRecoveryReport(null);
+      setStatus("conflict");
+      setDiagnostic({
+        titleKey: "workspace.recoveryRefusedTitle",
+        consequenceKey: "workspace.errorConsequence",
+        actionKey: "workspace.recoveryRefusedAction",
+        detail: summary,
+      });
+      return false;
+    } catch (error) {
+      setStatus("error");
+      setDiagnostic(problemDiagnostic(error, "workspace.recoveryErrorTitle"));
+      return false;
+    } finally {
+      setRecovering(false);
+    }
+  }, [client, enabled, hydrate, patientId, problemDiagnostic, recovering]);
+
   return {
     status,
     version,
     workspaceId,
+    recover,
+    recovering,
+    recoveryReport,
     diagnostic,
     switchPlan: (planObjectId, options) =>
       commit((current) => switchPlan(current, planObjectId, options)),
