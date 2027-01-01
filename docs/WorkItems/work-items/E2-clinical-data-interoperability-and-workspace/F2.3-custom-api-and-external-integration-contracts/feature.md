@@ -56,16 +56,53 @@ All five tasks implemented on `main`, one commit per task, awaiting owner review
   refused in both cases. Discovered connector gap fixed: Discover/Query failures now record Failed
   audit events.
 
+## Independent review response (2027-01-01)
+
+A self-review of the F2.3 implementation found and fixed the following defects (commits
+8ea8852, af50bfd, edcdeb6):
+
+- **Connector boundary (8ea8852)** — TLS certificate failures were classified as transient
+  `HttpRequestException` and retried; now a typed non-retryable `ConnectorAuthenticationException`
+  after exactly one attempt. Request timeout did not cover the response body; now the whole
+  response is bounded. Malformed manifest JSON escaped as raw `JsonException`; now wrapped in
+  `ConnectorFailureException`. Added a wrong-object substitution guard (manifest UID must match the
+  requested UID), post-redirect origin check plus no-auto-redirect on the `InteropSource` client
+  (SSRF containment), Failed audit for status-check failures, and the custom-api adapter now runs
+  in the SDK conformance suite.
+- **Capability profiles (af50bfd)** — `pg_advisory_xact_lock` was executed outside a transaction
+  (lock released before the lookup/insert); now inside an explicit transaction with a
+  cross-process `hashtext` key. Pinned evidence was refreshed without acknowledgement (endpoint
+  passed config `Pinned`) and could not be unpinned; refresh now requires explicit
+  acknowledgement (`acknowledgePinnedRefresh`), with acknowledged refresh and unpin both
+  supported. Refusal codes centralised in `RadPlanErrorCodes`; OpenAPI + TS client synced.
+- **Outbound journal (edcdeb6)** — transitions were read-modify-write across separate DbContexts
+  with no lock (concurrent calls could duplicate pushes / lose attempt counts); every mutation is
+  now transactional under a per-transfer advisory lock. A Failed transfer could be settled to
+  Delivered directly by a receipt (violating the red line); receipts now only settle InFlight or
+  NeedsReconciliation rows, Failed rows must be flagged for reconciliation first. Contradictory
+  receipts (accepted ∩ rejected) fail closed; a failed reconciliation clears stale `DeliveredAt`.
+  Idempotency keys are bound to the payload set (`outbound.idempotency_conflict` on mismatch);
+  payload refs and lengths are validated. Drive endpoint: malformed base64 / duplicate source ids
+  return 400, cancelled requests persist Failed + audit with `CancellationToken.None` (no stuck
+  InFlight rows), overlong messages are truncated. Create endpoint returns 404 for an unknown
+  staged batch and 409 for idempotency conflicts. Reconcile audits under Delivered/Failed slugs.
+- **Test coverage added** — Failed-never-directly-delivered, contradictory receipt, reconciliation
+  settle/clear, payload-bound idempotency, concurrent attempt single-winner, message truncation,
+  endpoint drive happy-path + partial receipt + retry to Delivered (STOW-RS stub), validation and
+  404 paths, pinned acknowledgement endpoints.
+
 ## Feature acceptance and evidence
 
-- All child tasks implemented with evidence above; owner review pending.
-- Full regression green at cdbfd09: Persistence 181, Server 124, contract 16, audit 18,
-  TS client 22, web 49, security 13, connector/architecture suites green.
+- All child tasks implemented with evidence above; independent review fixes applied; owner review
+  and approval pending.
+- Full regression green at edcdeb6: Persistence 188, Server 128, contract 16, audit 18,
+  capabilities 20, conformance 8, custom-api 23, security 13, folder 20, dicomweb 17, dimse 13,
+  architecture 12, integration security 37, artifacts 11, TS client 22, web 49.
 - Requirements, risk controls and architecture/interface traceability reviewed at entry review;
-  FR-145 negative paths proven by T2.3.5.
+  FR-145 negative paths proven by T2.3.5; FR-142/144/146 red lines re-verified by the review tests.
 
 ## Reviewer and approval
 
-- Owner: TBD (review requested 2027-01-01)
+- Owner: TBD (review requested 2027-01-01; independent review fixes applied 2027-01-01)
 - Engineering/clinical reviewers: TBD
 - Approval record: TBD
