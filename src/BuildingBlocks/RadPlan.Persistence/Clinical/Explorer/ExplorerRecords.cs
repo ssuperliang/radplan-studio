@@ -137,3 +137,52 @@ public sealed record ExplorerObjectView(
     Guid? RequestedRevisionId,
     bool IsHistorical,
     string ResolvedFrom);
+
+/// <summary>
+/// Explorer search filters (F2.4 T2.4.4). Every supplied filter must match at least one entity of
+/// a patient (AND across filter categories): <c>query</c> is free text over patient identity,
+/// studies/series and object names/UIDs; <c>identifier</c> matches issuer-qualified patient
+/// identifiers; <c>modality</c> and <c>studyFrom</c>/<c>studyTo</c> (inclusive ISO dates) select
+/// series/studies; <c>roi</c> matches structure-set names; <c>plan</c> matches plan names;
+/// <c>approval</c> matches the latest revision state (<c>draft</c>/<c>in_review</c>/<c>approved</c>/
+/// <c>none</c>); <c>source</c> matches the observed import source. Individual ROI geometry lookup
+/// is not modeled yet; <c>roi</c> searches structure-set names only.
+/// </summary>
+public sealed record ExplorerSearchCriteria(
+    string? Query = null,
+    string? Identifier = null,
+    string? Modality = null,
+    DateOnly? StudyFrom = null,
+    DateOnly? StudyTo = null,
+    string? Roi = null,
+    string? Plan = null,
+    string? Approval = null,
+    string? Source = null)
+{
+    public bool HasAnyFilter =>
+        !string.IsNullOrWhiteSpace(Query)
+        || !string.IsNullOrWhiteSpace(Identifier)
+        || !string.IsNullOrWhiteSpace(Modality)
+        || StudyFrom is not null
+        || StudyTo is not null
+        || !string.IsNullOrWhiteSpace(Roi)
+        || !string.IsNullOrWhiteSpace(Plan)
+        || !string.IsNullOrWhiteSpace(Approval)
+        || !string.IsNullOrWhiteSpace(Source);
+}
+
+/// <summary>
+/// One patient search hit. The full patient identity (identifiers, birth date, internal ID) is
+/// always returned so similarly named patients stay distinguishable. <see cref="MatchedSeries"/>
+/// lists series satisfying the modality/date filters; <see cref="MatchedObjects"/> lists objects
+/// satisfying the object filters; <see cref="MatchReasons"/> names the filter categories that
+/// matched (query, identifier, modality, studyDate, roi, plan, approval, source).
+/// </summary>
+public sealed record ExplorerSearchResult(
+    ExplorerPatient Patient,
+    IReadOnlyList<ExplorerSeries> MatchedSeries,
+    IReadOnlyList<ExplorerObject> MatchedObjects,
+    IReadOnlyList<string> MatchReasons);
+
+/// <summary>Search response envelope for the explorer search endpoint.</summary>
+public sealed record ExplorerSearchResponse(IReadOnlyList<ExplorerSearchResult> Results);

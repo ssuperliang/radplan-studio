@@ -351,6 +351,179 @@ public sealed class PatientExplorerService
             resolvedFrom);
     }
 
+    /// <summary>
+    /// Searches active patients across the navigation projection (F2.4 T2.4.4). Each supplied
+    /// filter must match at least one entity of the patient; filters combine with AND across
+    /// categories so callers can narrow by identity, modality/date, ROI/structure set, plan,
+    /// approval state and source. Similarly named patients are never merged: every hit carries
+    /// its own identifiers, birth date and internal patient ID. The search is read-only.
+    /// </summary>
+    public async Task<ExplorerSearchResponse> SearchAsync(
+        ExplorerSearchCriteria criteria,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(criteria);
+        var query = NormalizeText(criteria.Query);
+        var identifier = NormalizeText(criteria.Identifier);
+        var modality = NormalizeText(criteria.Modality);
+        var roi = NormalizeText(criteria.Roi);
+        var plan = NormalizeText(criteria.Plan);
+        var approval = NormalizeText(criteria.Approval)?.ToLowerInvariant();
+        var source = NormalizeText(criteria.Source)?.ToLowerInvariant();
+
+        var patients = await ListPatientsAsync(cancellationToken).ConfigureAwait(false);
+        var results = new List<ExplorerSearchResult>();
+        foreach (var patient in patients)
+        {
+            var view = await GetPatientExplorerAsync(patient.PatientId, cancellationToken).ConfigureAwait(false);
+            var reasons = new List<string>();
+            var matched = true;
+
+            if (query is not null)
+            {
+                var queryMatched = PatientIdentityMatches(view.Patient, query)
+                    || view.Studies.Any(study =>
+                        ContainsText(study.Description, query)
+                        || ContainsText(study.StudyInstanceUid, query)
+                        || study.Series.Any(series =>
+                            ContainsText(series.Modality, query)
+                            || ContainsText(series.SeriesInstanceUid, query)))
+                    || view.Objects.Any(item =>
+                        ContainsText(item.LogicalName, query)
+                        || ContainsText(item.DicomUid, query)
+                        || ContainsText(item.Kind, query));
+                if (!queryMatched) matched = false;
+                else reasons.Add("query");
+            }
+
+            if (identifier is not null)
+            {
+                var identifierMatched = view.Patient.Identifiers.Any(item =>
+                    ContainsText(item.Identifier, identifier)
+                    || ContainsText(item.Issuer, identifier)
+                    || ContainsText($"{item.Issuer} / {item.Identifier}", identifier));
+                if (!identifierMatched) matched = false;
+                else reasons.Add("identifier");
+            }
+
+            var matchedSeries = new List<ExplorerSeries>();
+            if (modality is not null || criteria.StudyFrom is not null || criteria.StudyTo is not null)
+            {
+                foreach (var study in view.Studies)
+                {
+                    if (!StudyMatchesDate(study, criteria.StudyFrom, criteria.StudyTo))
+                    {
+                        continue;
+                    }
+                    matchedSeries.AddRange(study.Series.Where(series =>
+                        modality is null || string.Equals(series.Modality.Trim(), modality, StringComparison.OrdinalIgnoreCase)));
+                }
+                if (matchedSeries.Count == 0)
+                {
+                    matched = false;
+                }
+                else
+                {
+                    if (modality is not null) reasons.Add("modality");
+                    if (criteria.StudyFrom is not null || criteria.StudyTo is not null) reasons.Add("studyDate");
+                }
+            }
+
+            var matchedObjectIds = new HashSet<Guid>();
+            var orderedMatchedObjects = new List<ExplorerObject>();
+            void AddMatches(IEnumerable<ExplorerObject> matches, string reason)
+            {
+                var added = false;
+                foreach (var item in matches)
+                {
+                    added = true;
+                    if (matchedObjectIds.Add(item.ObjectId))
+                    {
+                        orderedMatchedObjects.Add(item);
+                    }
+                }
+                if (!added)
+                {
+                    matched = false;
+                }
+                else
+                {
+                    reasons.Add(reason);
+                }
+            }
+
+            if (roi is not null)
+            {
+                AddMatches(
+                    view.Objects.Where(item => item.Kind == "StructureSet" && ContainsText(item.LogicalName, roi)),
+                    "roi");
+            }
+            if (plan is not null)
+            {
+                AddMatches(
+                    view.Objects.Where(item => item.Kind == "Plan" && ContainsText(item.LogicalName, plan)),
+                    "plan");
+            }
+            if (approval is not null)
+            {
+                AddMatches(
+                    view.Objects.Where(item => string.Equals(item.ApprovalState, approval, StringComparison.OrdinalIgnoreCase)),
+                    "approval");
+            }
+            if (source is not null)
+            {
+                AddMatches(
+                    view.Objects.Where(item => string.Equals(item.SourceKind, source, StringComparison.OrdinalIgnoreCase)),
+                    "source");
+            }
+
+            if (!matched)
+            {
+                continue;
+            }
+
+            // Preserve the explorer's stable object order, keeping only matched objects.
+            var ordered = view.Objects.Where(item => matchedObjectIds.Contains(item.ObjectId)).ToList();
+            results.Add(new ExplorerSearchResult(view.Patient, matchedSeries, ordered, reasons));
+        }
+
+        return new ExplorerSearchResponse(results);
+    }
+
+    private static string? NormalizeText(string? value)
+    {
+        var trimmed = value?.Trim();
+        return string.IsNullOrWhiteSpace(trimmed) ? null : trimmed;
+    }
+
+    private static bool ContainsText(string? value, string needle) =>
+        !string.IsNullOrWhiteSpace(value) && value.Contains(needle, StringComparison.OrdinalIgnoreCase);
+
+    private static bool PatientIdentityMatches(ExplorerPatient patient, string needle) =>
+        ContainsText(patient.DisplayName, needle)
+        || ContainsText(patient.DisplayLabel, needle)
+        || ContainsText(patient.PatientId.ToString(), needle)
+        || patient.Identifiers.Any(item =>
+            ContainsText(item.Identifier, needle)
+            || ContainsText(item.Issuer, needle)
+            || ContainsText($"{item.Issuer} / {item.Identifier}", needle));
+
+    private static bool StudyMatchesDate(ExplorerStudy study, DateOnly? from, DateOnly? to)
+    {
+        if (from is null && to is null)
+        {
+            return true;
+        }
+        if (study.StudyDate is null)
+        {
+            return false;
+        }
+        var date = DateOnly.FromDateTime(study.StudyDate.Value.DateTime);
+        if (from is { } start && date < start) return false;
+        if (to is { } end && date > end) return false;
+        return true;
+    }
+
     private async Task<IReadOnlyList<ExplorerPatient>> BuildPatientSummariesAsync(
         RadPlanDbContext context,
         IReadOnlyList<PatientRecord> patients,

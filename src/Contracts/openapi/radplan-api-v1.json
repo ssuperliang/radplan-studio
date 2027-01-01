@@ -2141,6 +2141,136 @@
         ]
       }
     },
+    "/api/v1/explorer/search": {
+      "get": {
+        "tags": [
+          "Explorer"
+        ],
+        "operationId": "SearchExplorer",
+        "parameters": [
+          {
+            "name": "query",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "identifier",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "modality",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "studyFrom",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "studyTo",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "roi",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "plan",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "approval",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "source",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExplorerSearchResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
     "/api/v1/explorer/patients/{patientId}/objects/{objectId}": {
       "get": {
         "tags": [
@@ -3653,6 +3783,52 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/ExplorerProvenanceEntry"
+            }
+          }
+        }
+      },
+      "ExplorerSearchResponse": {
+        "required": [
+          "results"
+        ],
+        "type": "object",
+        "properties": {
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExplorerSearchResult"
+            }
+          }
+        }
+      },
+      "ExplorerSearchResult": {
+        "required": [
+          "patient",
+          "matchedSeries",
+          "matchedObjects",
+          "matchReasons"
+        ],
+        "type": "object",
+        "properties": {
+          "patient": {
+            "$ref": "#/components/schemas/ExplorerPatient"
+          },
+          "matchedSeries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExplorerSeries"
+            }
+          },
+          "matchedObjects": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExplorerObject"
+            }
+          },
+          "matchReasons": {
+            "type": "array",
+            "items": {
+              "type": "string"
             }
           }
         }

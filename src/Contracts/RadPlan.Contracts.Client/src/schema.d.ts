@@ -468,6 +468,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/explorer/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SearchExplorer"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/explorer/patients/{patientId}/objects/{objectId}": {
         parameters: {
             query?: never;
@@ -1050,6 +1066,15 @@ export interface components {
             /** Format: date-time */
             createdAt: string;
             provenance: components["schemas"]["ExplorerProvenanceEntry"][];
+        };
+        ExplorerSearchResponse: {
+            results: components["schemas"]["ExplorerSearchResult"][];
+        };
+        ExplorerSearchResult: {
+            patient: components["schemas"]["ExplorerPatient"];
+            matchedSeries: components["schemas"]["ExplorerSeries"][];
+            matchedObjects: components["schemas"]["ExplorerObject"][];
+            matchReasons: string[];
         };
         ExplorerSeries: {
             /** Format: uuid */
@@ -2966,6 +2991,72 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    SearchExplorer: {
+        parameters: {
+            query?: {
+                query?: string;
+                identifier?: string;
+                modality?: string;
+                studyFrom?: string;
+                studyTo?: string;
+                roi?: string;
+                plan?: string;
+                approval?: string;
+                source?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExplorerSearchResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
